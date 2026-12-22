@@ -53,6 +53,7 @@ struct LampPointer: View {
             }
         }
         .onAppear { blink() }
+        .keepScreenAwake()
     }
 
     /// Hold telefonen så lampen er i bildet: appen blinker den og finner den selv.

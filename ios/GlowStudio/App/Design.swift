@@ -251,3 +251,16 @@ extension Color {
         return Color(red: r / n, green: g / n, blue: b / n)
     }
 }
+
+/// Holder skjermen våken så lenge visningen vises (scanning og utpeking av lamper).
+struct KeepAwake: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
+            .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+    }
+}
+
+extension View {
+    func keepScreenAwake() -> some View { modifier(KeepAwake()) }
+}

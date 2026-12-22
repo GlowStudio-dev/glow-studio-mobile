@@ -186,6 +186,7 @@ struct ScanRoomView: View {
                 }
             }
         }
+        .keepScreenAwake()
     }
 
     private var saveSheet: some View {

@@ -131,6 +131,7 @@ struct MeasureRoomView: View {
             }
         }
         .onAppear { controller.onChange = { n in DispatchQueue.main.async { count = n } } }
+        .keepScreenAwake()
     }
 
     private func save() {
