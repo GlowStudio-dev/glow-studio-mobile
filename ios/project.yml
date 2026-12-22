@@ -35,7 +35,7 @@ targets:
         NSBonjourServices: [_hue._tcp]
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
-        CFBundleLocalizations: [en, nb]
+        CFBundleLocalizations: [en, nb, de, fr, es, pt, pt-BR, ru]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: no.hildrehyn.glowstudio
