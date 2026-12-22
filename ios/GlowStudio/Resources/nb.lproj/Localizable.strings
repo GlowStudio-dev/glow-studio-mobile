@@ -66,3 +66,4 @@
 "%lld of %lld on" = "%lld av %lld på";
 "%lld corners – go around the room. Tap Done at the last corner." = "%lld hjørner – gå rundt i rommet. Trykk Ferdig ved siste hjørne.";
 "for Philips Hue" = "for Philips Hue";
+"No Bridge found. Check that Glow Studio may use the local network: Settings → Privacy & Security → Local Network. You can also type the IP address below – Glow Studio on your PC shows it under Settings." = "Fant ingen Bridge. Sjekk at Glow Studio får bruke lokalt nettverk: Innstillinger → Personvern og sikkerhet → Lokalt nettverk. Du kan også skrive inn IP-adressen nedenfor – Glow Studio på PC-en viser den under Innstillinger.";

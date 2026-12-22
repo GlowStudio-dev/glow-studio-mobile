@@ -27,7 +27,11 @@ struct ConnectBridgeView: View {
                             LabeledContent(b.name, value: b.ip)
                         }
                     }
-                    Button(String(localized: "Search again")) { Task { await search() } }
+                    if !searching && found.isEmpty {
+                        Text(String(localized: "No Bridge found. Check that Glow Studio may use the local network: Settings → Privacy & Security → Local Network. You can also type the IP address below – Glow Studio on your PC shows it under Settings."))
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                    Button(String(localized: "Search again")) { Task { await search() } }.disabled(searching)
                 }
                 Section(String(localized: "Or enter the IP address")) {
                     TextField("192.168.1.20", text: $ip).keyboardType(.decimalPad)
