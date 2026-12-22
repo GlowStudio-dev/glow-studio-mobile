@@ -80,12 +80,13 @@ struct Plan3DView: UIViewRepresentable {
             let amb = SCNNode()
             amb.light = SCNLight()
             amb.light?.type = .ambient
-            amb.light?.intensity = 140
+            amb.light?.intensity = 320
+            amb.light?.color = UIColor(red: 0.75, green: 0.8, blue: 1.0, alpha: 1)
             root.addChildNode(amb)
             let cam = SCNNode()
             cam.camera = SCNCamera()
             cam.camera?.fieldOfView = 50
-            cam.position = SCNVector3(cx + span * 0.35, span * 1.05, cz + span * 0.95)
+            cam.position = SCNVector3(cx + span * 0.3, span * 1.45, cz + span * 1.05)
             cam.look(at: SCNVector3(cx, 0, cz))
             root.addChildNode(cam)
             view?.scene = scene
@@ -123,7 +124,7 @@ struct Plan3DView: UIViewRepresentable {
             for p in pts.dropFirst() { path.addLine(to: CGPoint(x: p[0], y: p[1])) }
             path.close()
             let shape = SCNShape(path: path, extrusionDepth: 0.02)
-            shape.materials = [material(r.outdoor == true ? UIColor(red: 0.09, green: 0.16, blue: 0.11, alpha: 1) : UIColor(white: 0.16, alpha: 1))]
+            shape.materials = [material(r.outdoor == true ? UIColor(red: 0.09, green: 0.16, blue: 0.11, alpha: 1) : UIColor(white: 0.24, alpha: 1))]
             let n = SCNNode(geometry: shape)
             n.eulerAngles.x = .pi / 2                                 // plan (x, y) -> verden (x, z)
             return n
@@ -143,7 +144,7 @@ struct Plan3DView: UIViewRepresentable {
                 let m = material(UIColor(red: 0.65, green: 0.55, blue: 0.98, alpha: 1)); m.transparency = 0.35
                 box.materials = [m]
             default:
-                let plain = material(UIColor(white: 0.82, alpha: 1), rough: 0.9)
+                let plain = material(UIColor(white: 0.62, alpha: 1), rough: 0.95)
                 if let tex = image(w.tex) {
                     // bildet er tatt fra innsiden; (x1, y1) er til venstre sett derfra = boksens forside (+Z)
                     let front = material(.white, rough: 0.9)
@@ -223,7 +224,7 @@ struct Plan3DView: UIViewRepresentable {
             n.addChildNode(head)
             let light = SCNLight()
             light.attenuationStartDistance = 0.2
-            light.attenuationEndDistance = 5
+            light.attenuationEndDistance = 4.5
             light.attenuationFalloffExponent = 2
             switch LampStyle.beam(a) {
             case .omni: light.type = .omni
@@ -258,7 +259,7 @@ struct Plan3DView: UIViewRepresentable {
                 }()]
                 let l = n.childNode(withName: "light", recursively: false)?.light
                 l?.color = col
-                l?.intensity = on ? CGFloat(300 + 1100 * (info?.brightness ?? 50) / 100) : 0
+                l?.intensity = on ? CGFloat(70 + 330 * (info?.brightness ?? 50) / 100) : 0
                 head?.opacity = selected.wrappedValue == lid ? 0.6 : 1
             }
         }
