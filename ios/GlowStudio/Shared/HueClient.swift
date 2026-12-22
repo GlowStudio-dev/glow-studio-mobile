@@ -32,12 +32,19 @@ final class HueClient: NSObject, URLSessionDelegate {
         return c
     }(), delegate: self, delegateQueue: nil)
     var onPinned: ((String) -> Void)?
+    /// Satt når vi er borte: kommandoene går via Philips' sky i stedet for rett til Bridgen.
+    var remote: RemoteAuth?
+    var isRemote: Bool { remote != nil }
+    private var appKey: String { remote?.appKey ?? info.key }
 
     init(info: BridgeInfo) { self.info = info }
 
     // MARK: TLS – fest sertifikatet til Bridge
     func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge,
                     completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        if challenge.protectionSpace.host != info.ip {              // Philips' sky: vanlig sertifikatsjekk
+            completionHandler(.performDefaultHandling, nil); return
+        }
         guard challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
               let trust = challenge.protectionSpace.serverTrust,
               let chain = SecTrustCopyCertificateChain(trust) as? [SecCertificate], let leaf = chain.first else {
@@ -57,11 +64,14 @@ final class HueClient: NSObject, URLSessionDelegate {
     }
 
     // MARK: forespørsler
-    private func request(_ method: String, _ path: String, body: Any? = nil, auth: Bool = true) async throws -> Any {
-        guard let url = URL(string: "https://\(info.ip)\(path)") else { throw HueError.bad("URL") }
+    private func request(_ method: String, _ path: String, body: Any? = nil, auth: Bool = true, timeout: TimeInterval? = nil) async throws -> Any {
+        let host = remote != nil ? "\(HueRemote.base)/route" : "https://\(info.ip)"
+        guard let url = URL(string: host + path) else { throw HueError.bad("URL") }
         var r = URLRequest(url: url)
         r.httpMethod = method
-        if auth { r.setValue(info.key, forHTTPHeaderField: "hue-application-key") }
+        if let timeout { r.timeoutInterval = timeout }
+        if let remote { r.setValue("Bearer \(remote.access)", forHTTPHeaderField: "Authorization") }
+        if auth { r.setValue(appKey, forHTTPHeaderField: "hue-application-key") }
         if let body {
             r.httpBody = try JSONSerialization.data(withJSONObject: body)
             r.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -70,6 +80,14 @@ final class HueClient: NSObject, URLSessionDelegate {
         let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(code) else { throw HueError.http(code) }
         return try JSONSerialization.jsonObject(with: data.isEmpty ? Data("{}".utf8) : data)
+    }
+
+    /// Rask sjekk av om Bridgen svarer på hjemmenettet.
+    func reachableLocally() async -> Bool {
+        guard let url = URL(string: "https://\(info.ip)/api/config") else { return false }
+        var r = URLRequest(url: url)
+        r.timeoutInterval = 2.5
+        return (try? await session.data(for: r)).map { ($0.1 as? HTTPURLResponse)?.statusCode == 200 } ?? false
     }
 
     func get(_ type: String) async throws -> [[String: Any]] {
@@ -97,7 +115,7 @@ final class HueClient: NSObject, URLSessionDelegate {
         AsyncThrowingStream { cont in
             let task = Task {
                 do {
-                    guard let url = URL(string: "https://\(info.ip)/eventstream/clip/v2") else { throw HueError.bad("URL") }
+                    guard self.remote == nil, let url = URL(string: "https://\(info.ip)/eventstream/clip/v2") else { throw HueError.bad("remote") }
                     var r = URLRequest(url: url)
                     r.timeoutInterval = 300                       // Bridge sender «hi» jevnlig; vi kobler til på nytt ved stillhet
                     r.setValue(info.key, forHTTPHeaderField: "hue-application-key")
@@ -124,7 +142,7 @@ final class HueClient: NSObject, URLSessionDelegate {
     /// v1-API (bare tidsplaner): /api/<nøkkel>/schedules ...
     func v1(_ method: String, _ path: String, body: Any? = nil) async throws -> Any {
         guard path.hasPrefix("/schedules") else { throw HueError.bad("v1") }
-        return try await request(method, "/api/\(info.key)\(path)", body: body, auth: false)
+        return try await request(method, "/api/\(appKey)\(path)", body: body, auth: false)
     }
 
     /// Trykk på knappen på Bridge først. Gir nøkkel og klientnøkkel.

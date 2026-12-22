@@ -230,3 +230,17 @@
 "Standing" = "Напольная";
 "Hanging" = "Подвесная";
 "Ceiling" = "Потолок";
+
+"Control from away" = "Управление вне дома";
+"Via your Hue account" = "Через ваш аккаунт Hue";
+"At home now" = "Сейчас дома";
+"Turn off control from away" = "Отключить управление вне дома";
+"Away from home" = "Вне дома";
+"Off by default. When you turn it on, you sign in with your own Hue account on Philips’ page, and Glow Studio can control your lights when you’re not home. At home, Glow Studio still talks directly to the Bridge. Music and screen sync only work at home." = "По умолчанию выключено. Когда вы включаете эту функцию, вы входите со своим аккаунтом Hue на странице Philips, и Glow Studio может управлять светом, когда вас нет дома. Дома Glow Studio по-прежнему работает напрямую с Bridge. Синхронизация с музыкой и экраном работает только дома.";
+"Hue account only when away" = "Аккаунт Hue только вне дома";
+"Away" = "Вне дома";
+"Via Hue account" = "Через аккаунт Hue";
+"Control from away isn’t available in this version." = "Управление вне дома недоступно в этой версии.";
+"Sign-in was cancelled." = "Вход отменён.";
+"Access was not granted in the Hue account." = "Доступ в аккаунте Hue не предоставлен.";
+"Couldn’t connect via the Hue account (%@)." = "Не удалось подключиться через аккаунт Hue (%@).";

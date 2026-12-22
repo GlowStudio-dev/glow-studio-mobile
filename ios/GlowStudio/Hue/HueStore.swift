@@ -86,7 +86,9 @@ final class HueStore: ObservableObject {
                         }
                     }
                 } catch {}
-                try? await Task.sleep(nanoseconds: 3_000_000_000)    // brudd: prøv igjen om litt
+                // brudd: prøv igjen om litt. Borte (via skyen) finnes ingen hendelser, så vi henter på nytt jevnlig.
+                let away = self?.client?.isRemote ?? false
+                try? await Task.sleep(nanoseconds: away ? 15_000_000_000 : 3_000_000_000)
                 await self?.refresh()
             }
         }
@@ -164,6 +166,7 @@ final class HueStore: ObservableObject {
 
     func forget() {
         stopEvents()
+        unlinkRemote()
         Keychain.set(nil, for: "bridge")
         bridge = nil; client = nil; demo = false
         rooms = []; lights = [:]; scenes = []
@@ -194,8 +197,37 @@ final class HueStore: ObservableObject {
                   HueScene(id: "s3", name: String(localized: "Concentrate"), groupId: "r2", colors: [.white, .cyan])]
     }
 
+    // MARK: hjemme eller borte
+    @Published var away = false                       // kommandoene går via Philips' sky nå
+    @Published var remoteLinked = HueRemote.saved != nil
+
+    /// Bruk hjemmenettet når Bridgen svarer der, ellers Hue-kontoen (hvis brukeren har slått på «Styr hjemmefra»).
+    func chooseRoute() async {
+        guard let c = client, !demo, HueRemote.saved != nil else { away = false; return }
+        if await c.reachableLocally() {
+            c.remote = nil
+        } else if let a = try? await HueRemote.fresh(), a.appKey != nil {
+            c.remote = a
+        }
+        away = c.isRemote
+    }
+
+    func linkRemote() async throws {
+        _ = try await HueRemote.signIn(device: UIDeviceName.current)
+        remoteLinked = true
+        await refresh()
+    }
+
+    func unlinkRemote() {
+        HueRemote.signOut()
+        client?.remote = nil
+        remoteLinked = false
+        away = false
+    }
+
     func refresh() async {
         guard let c = client else { return }
+        await chooseRoute()
         do {
             async let r = c.get("room")
             async let z = c.get("zone")

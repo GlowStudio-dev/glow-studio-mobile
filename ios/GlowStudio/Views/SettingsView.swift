@@ -5,6 +5,8 @@ struct SettingsView: View {
     @EnvironmentObject var hue: HueStore
     @EnvironmentObject var sync: SyncStore
     @State private var scanningQR = false
+    @State private var remoteBusy = false
+    @State private var remoteMessage: String?
 
     private var version: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
@@ -42,6 +44,38 @@ struct SettingsView: View {
                     }
                 }
 
+                if !hue.demo && hue.bridge != nil {
+                    Section {
+                        if hue.remoteLinked {
+                            row(hue.away ? "globe.europe.africa.fill" : "house.fill", hue.away ? .blue : .green,
+                                String(localized: "Control from away"),
+                                hue.away ? String(localized: "Via your Hue account") : String(localized: "At home now"))
+                            Button(role: .destructive) { hue.unlinkRemote() } label: {
+                                row("xmark.circle.fill", .red, String(localized: "Turn off control from away"), nil)
+                            }
+                        } else {
+                            Button {
+                                Task {
+                                    remoteBusy = true
+                                    defer { remoteBusy = false }
+                                    do { try await hue.linkRemote(); remoteMessage = nil } catch { remoteMessage = error.localizedDescription }
+                                }
+                            } label: {
+                                HStack {
+                                    row("globe.europe.africa.fill", .blue, String(localized: "Control from away"), nil, chevron: !remoteBusy)
+                                    if remoteBusy { ProgressView() }
+                                }
+                            }
+                            .disabled(remoteBusy || !HueRemote.isConfigured)
+                        }
+                        if let m = remoteMessage { Text(m).font(.footnote).foregroundStyle(.orange) }
+                    } header: {
+                        Text(String(localized: "Away from home"))
+                    } footer: {
+                        Text(String(localized: "Off by default. When you turn it on, you sign in with your own Hue account on Philips’ page, and Glow Studio can control your lights when you’re not home. At home, Glow Studio still talks directly to the Bridge. Music and screen sync only work at home."))
+                    }
+                }
+
                 Section {
                     if let p = sync.peer {
                         row("desktopcomputer", .teal, String(localized: "PC"), p.name)
@@ -58,7 +92,8 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    row("lock.shield.fill", .gray, String(localized: "Privacy"), String(localized: "No account, no cloud"))
+                    row("lock.shield.fill", .gray, String(localized: "Privacy"),
+                        hue.remoteLinked ? String(localized: "Hue account only when away") : String(localized: "No account, no cloud"))
                     row("exclamationmark.triangle.fill", .orange, String(localized: "Health warning"), nil)
                     Text(String(localized: "Health warning: some light effects can cause discomfort and, in rare cases, trigger seizures in people with photosensitive epilepsy."))
                         .font(.footnote).foregroundStyle(.secondary)

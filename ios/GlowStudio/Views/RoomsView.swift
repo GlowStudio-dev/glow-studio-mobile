@@ -53,6 +53,9 @@ struct RoomsView: View {
                 }
                 .buttonStyle(PressableStyle())
                 .sensoryFeedback(.impact(weight: .heavy), trigger: lightsOn == 0)
+                if hue.away {
+                    StatusChip(symbol: "globe.europe.africa.fill", title: String(localized: "Away"), value: String(localized: "Via Hue account"), active: true)
+                }
                 if hue.demo {
                     StatusChip(symbol: "play.circle.fill", title: String(localized: "Demo mode"), value: String(localized: "Simulated"), active: false)
                 }

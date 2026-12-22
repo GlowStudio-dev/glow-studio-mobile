@@ -230,3 +230,17 @@
 "Standing" = "Stehend";
 "Hanging" = "Hängend";
 "Ceiling" = "Decke";
+
+"Control from away" = "Von unterwegs steuern";
+"Via your Hue account" = "Über dein Hue-Konto";
+"At home now" = "Jetzt zu Hause";
+"Turn off control from away" = "Steuerung von unterwegs ausschalten";
+"Away from home" = "Unterwegs";
+"Off by default. When you turn it on, you sign in with your own Hue account on Philips’ page, and Glow Studio can control your lights when you’re not home. At home, Glow Studio still talks directly to the Bridge. Music and screen sync only work at home." = "Standardmäßig aus. Wenn du es einschaltest, meldest du dich auf der Philips-Seite mit deinem eigenen Hue-Konto an, und Glow Studio kann deine Lichter steuern, wenn du nicht zu Hause bist. Zu Hause spricht Glow Studio weiterhin direkt mit der Bridge. Musik- und Bildschirm-Sync funktionieren nur zu Hause.";
+"Hue account only when away" = "Hue-Konto nur unterwegs";
+"Away" = "Unterwegs";
+"Via Hue account" = "Über Hue-Konto";
+"Control from away isn’t available in this version." = "Steuerung von unterwegs ist in dieser Version nicht verfügbar.";
+"Sign-in was cancelled." = "Die Anmeldung wurde abgebrochen.";
+"Access was not granted in the Hue account." = "Im Hue-Konto wurde kein Zugriff gewährt.";
+"Couldn’t connect via the Hue account (%@)." = "Verbindung über das Hue-Konto fehlgeschlagen (%@).";

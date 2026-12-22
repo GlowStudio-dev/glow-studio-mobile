@@ -37,6 +37,8 @@ targets:
           NSAllowsLocalNetworking: true
         CFBundleLocalizations: [en, nb, de, fr, es, pt, pt-BR, ru]
         GlowKeychainGroup: $(AppIdentifierPrefix)no.hildrehyn.glowstudio.shared
+        HueClientID: 148c64ab-bcb5-4147-a3e4-9b84b7323565
+        HueClientSecret: $(HUE_CLIENT_SECRET)
     entitlements:
       path: GlowStudio/GlowStudio.entitlements
       properties:
