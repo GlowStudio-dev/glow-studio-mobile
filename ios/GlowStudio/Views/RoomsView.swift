@@ -87,7 +87,7 @@ struct RoomsView: View {
     }
 
     private func grid(_ rooms: [HueRoom]) -> some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 160, maximum: 320), spacing: 12)], spacing: 12) {
             ForEach(rooms) { room in RoomTile(room: room) }
         }
     }

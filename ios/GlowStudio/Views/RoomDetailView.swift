@@ -54,7 +54,7 @@ struct RoomDetailView: View {
                     if !scenes.isEmpty {
                         VStack(alignment: .leading, spacing: 10) {
                             SectionTitle(text: String(localized: "Scenes"))
-                            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 160, maximum: 320), spacing: 10)], spacing: 10) {
                                 ForEach(scenes) { s in
                                     Button { withAnimation { hue.recall(s) } } label: { SceneCard(scene: s) }
                                         .buttonStyle(PressableStyle())
@@ -88,7 +88,7 @@ struct RoomDetailView: View {
 
                     VStack(alignment: .leading, spacing: 10) {
                         SectionTitle(text: String(localized: "Lights"))
-                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 160, maximum: 320), spacing: 10)], spacing: 10) {
                             ForEach(lights) { l in LightTile(light: l) }
                         }
                     }

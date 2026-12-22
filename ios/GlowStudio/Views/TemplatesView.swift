@@ -26,7 +26,7 @@ struct TemplatesView: View {
                 if let message {
                     Label(message, systemImage: "checkmark.circle.fill").font(.footnote).foregroundStyle(.secondary)
                 }
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 160, maximum: 320), spacing: 12)], spacing: 12) {
                     ForEach(Moods.all) { m in
                         VStack(alignment: .leading, spacing: 0) {
                             LinearGradient(colors: m.colors.map { Color(hex: $0) }, startPoint: .topLeading, endPoint: .bottomTrailing)

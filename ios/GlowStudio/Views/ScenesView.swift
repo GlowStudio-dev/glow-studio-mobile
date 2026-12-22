@@ -30,7 +30,7 @@ struct ScenesView: View {
                                     Text(room.name).font(.title3.bold())
                                 }
                                 .padding(.horizontal, 4)
-                                LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                                LazyVGrid(columns: [GridItem(.adaptive(minimum: 160, maximum: 320), spacing: 10)], spacing: 10) {
                                     ForEach(scenes) { s in
                                         Button { withAnimation { hue.recall(s) } } label: { SceneCard(scene: s) }
                                             .buttonStyle(PressableStyle())
