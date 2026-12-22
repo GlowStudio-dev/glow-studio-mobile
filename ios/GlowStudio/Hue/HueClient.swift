@@ -81,6 +81,23 @@ final class HueClient: NSObject, URLSessionDelegate {
         _ = try await request("PUT", "/clip/v2/resource/\(type)/\(id)", body: body)
     }
 
+    @discardableResult
+    func post(_ type: String, _ body: [String: Any]) async throws -> String {
+        let obj = try await request("POST", "/clip/v2/resource/\(type)", body: body) as? [String: Any]
+        if let errs = obj?["errors"] as? [[String: Any]], let e = errs.first?["description"] as? String { throw HueError.bad(e) }
+        return ((obj?["data"] as? [[String: Any]])?.first?["rid"] as? String) ?? ""
+    }
+
+    func delete(_ type: String, _ id: String) async throws {
+        _ = try await request("DELETE", "/clip/v2/resource/\(type)/\(id)")
+    }
+
+    /// v1-API (bare tidsplaner): /api/<nøkkel>/schedules ...
+    func v1(_ method: String, _ path: String, body: Any? = nil) async throws -> Any {
+        guard path.hasPrefix("/schedules") else { throw HueError.bad("v1") }
+        return try await request(method, "/api/\(info.key)\(path)", body: body, auth: false)
+    }
+
     /// Trykk på knappen på Bridge først. Gir nøkkel og klientnøkkel.
     static func pair(ip: String, device: String) async throws -> BridgeInfo {
         let c = HueClient(info: BridgeInfo(ip: ip, key: ""))

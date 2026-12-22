@@ -14,6 +14,7 @@ struct RoomsView: View {
             }
             .background(Theme.background)
             .navigationTitle(String(localized: "Home"))
+            .navigationDestination(for: String.self) { RoomDetailView(roomId: $0) }
             .refreshable { await hue.refresh() }
             .toolbar {
                 Button { hue.rooms.forEach { hue.setRoom($0, on: false) } } label: { Image(systemName: "power") }
@@ -36,7 +37,13 @@ struct RoomCard: View {
                 Spacer()
                 Toggle("", isOn: Binding(get: { on }, set: { hue.setRoom(room, on: $0) })).labelsHidden()
             }
-            Text(room.name).font(.headline)
+            NavigationLink(value: room.id) {
+                HStack(spacing: 4) {
+                    Text(room.name).font(.headline).lineLimit(1)
+                    Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
+                }
+            }
+            .buttonStyle(.plain)
             Text(on ? String(localized: "\(colors.count) of \(room.lightIds.count) on") : String(localized: "Off"))
                 .font(.caption).foregroundStyle(.secondary)
             Slider(value: Binding(get: { hue.roomBrightness(room) }, set: { hue.setRoom(room, brightness: $0) }), in: 1...100)

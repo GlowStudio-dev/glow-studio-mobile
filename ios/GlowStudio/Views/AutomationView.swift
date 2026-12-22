@@ -1,0 +1,160 @@
+import SwiftUI
+
+/// Automatisering: tidsplaner og døgnrytme – begge lagres på Bridge og virker selv om telefonen er av.
+struct AutomationView: View {
+    @EnvironmentObject var hue: HueStore
+    @State private var schedules: [GlowSchedule] = []
+    @State private var editing: GlowSchedule?
+    @State private var loading = false
+    @State private var message: String?
+    @State private var busyRoom: String?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    if schedules.isEmpty && !loading {
+                        Text(String(localized: "No schedules yet.")).foregroundStyle(.secondary)
+                    }
+                    ForEach(schedules) { s in
+                        Button { editing = s } label: { row(s) }.buttonStyle(.plain)
+                            .swipeActions {
+                                Button(role: .destructive) { Task { await hue.deleteSchedule(s); await reload() } } label: {
+                                    Label(String(localized: "Delete"), systemImage: "trash")
+                                }
+                            }
+                    }
+                    Button { editing = GlowSchedule(group: hue.rooms.first?.id) } label: {
+                        Label(String(localized: "New schedule"), systemImage: "plus")
+                    }
+                } header: { Text(String(localized: "Schedules")) }
+                footer: { Text(String(localized: "Stored on the Hue Bridge and works even with the PC off. They also show in the Hue app.")) }
+
+                Section {
+                    ForEach(hue.rooms.filter { !$0.isZone }) { r in
+                        HStack {
+                            Text(r.name)
+                            Spacer()
+                            if busyRoom == r.id { ProgressView() }
+                            else if hue.hasDaylight(r) {
+                                Button(String(localized: "Remove from Bridge"), role: .destructive) { Task { await toggleDaylight(r, on: false) } }
+                                    .buttonStyle(.bordered).font(.caption)
+                            } else {
+                                Button(String(localized: "Save to Bridge")) { Task { await toggleDaylight(r, on: true) } }
+                                    .buttonStyle(.borderedProminent).font(.caption)
+                            }
+                        }
+                    }
+                } header: { Text(String(localized: "Daylight rhythm")) }
+                footer: { Text(String(localized: "Warm in the evening, crisp by day. The Bridge runs the rhythm itself and it shows up as a smart scene in the Hue app.")) }
+
+                if let message { Section { Text(message).font(.footnote).foregroundStyle(.secondary) } }
+            }
+            .navigationTitle(String(localized: "Automation"))
+            .refreshable { await reload() }
+            .task { await reload() }
+            .sheet(item: $editing) { s in
+                ScheduleEditor(schedule: s) { saved in
+                    Task {
+                        do { try await hue.saveSchedule(saved); message = nil } catch { message = error.localizedDescription }
+                        await reload()
+                    }
+                }
+            }
+        }
+    }
+
+    private func row(_ s: GlowSchedule) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: s.kind.icon).frame(width: 30, height: 30).background(Theme.panel, in: Circle())
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(s.timeText)  \(s.name)").font(.headline)
+                Text([dayText(s.days), hue.rooms.first { $0.id == s.group }?.name ?? "–"].joined(separator: " · "))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Image(systemName: s.enabled ? "checkmark.circle.fill" : "pause.circle").foregroundStyle(s.enabled ? Theme.accent : .secondary)
+        }
+    }
+
+    private func dayText(_ d: Set<Int>) -> String {
+        if d.count == 7 { return String(localized: "Every day") }
+        if d == Set(0..<5) { return String(localized: "Weekdays") }
+        if d == [5, 6] { return String(localized: "Weekends") }
+        let f = DateFormatter()
+        let names = f.shortWeekdaySymbols ?? []
+        return d.sorted().compactMap { names.indices.contains(($0 + 1) % 7) ? names[($0 + 1) % 7] : nil }.joined(separator: ", ")
+    }
+
+    private func reload() async {
+        loading = true
+        schedules = await hue.loadSchedules()
+        loading = false
+    }
+
+    private func toggleDaylight(_ r: HueRoom, on: Bool) async {
+        busyRoom = r.id
+        defer { busyRoom = nil }
+        do {
+            if on { try await hue.saveDaylight(room: r); message = String(localized: "The rhythm is saved to the Bridge. You’ll find it in the Hue app.") }
+            else { await hue.removeDaylight(room: r); message = nil }
+        } catch { message = error.localizedDescription }
+    }
+}
+
+struct ScheduleEditor: View {
+    @EnvironmentObject var hue: HueStore
+    @Environment(\.dismiss) private var dismiss
+    @State var schedule: GlowSchedule
+    var onSave: (GlowSchedule) -> Void
+
+    private var time: Binding<Date> {
+        Binding(get: { Calendar.current.date(bySettingHour: schedule.hour, minute: schedule.minute, second: 0, of: Date()) ?? Date() },
+                set: { let c = Calendar.current.dateComponents([.hour, .minute], from: $0); schedule.hour = c.hour ?? 7; schedule.minute = c.minute ?? 0 })
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Picker(String(localized: "Type"), selection: $schedule.kind) {
+                    ForEach(GlowSchedule.Kind.allCases) { Label($0.title, systemImage: $0.icon).tag($0) }
+                }
+                TextField(String(localized: "Name"), text: $schedule.name)
+                DatePicker(String(localized: "Time"), selection: time, displayedComponents: .hourAndMinute)
+                Section(String(localized: "Days")) {
+                    HStack {
+                        ForEach(0..<7, id: \.self) { d in
+                            let names = DateFormatter().veryShortWeekdaySymbols ?? []
+                            Button(names.indices.contains((d + 1) % 7) ? names[(d + 1) % 7] : "\(d)") {
+                                if schedule.days.contains(d) { schedule.days.remove(d) } else { schedule.days.insert(d) }
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 34)
+                            .background(Circle().fill(schedule.days.contains(d) ? Theme.accent : Theme.panel))
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                Picker(String(localized: "Room"), selection: $schedule.group) {
+                    ForEach(hue.rooms) { Text($0.name).tag(Optional($0.id)) }
+                }
+                if schedule.kind == .scene {
+                    Picker(String(localized: "Scene"), selection: $schedule.scene) {
+                        Text("–").tag(String?.none)
+                        ForEach(hue.scenes.filter { $0.groupId == schedule.group }) { Text($0.name).tag(Optional($0.id)) }
+                    }
+                }
+                if schedule.kind != .on && schedule.kind != .off {
+                    Stepper(String(localized: "Transition: \(schedule.minutes) min"), value: $schedule.minutes, in: 0...60, step: 5)
+                }
+                Toggle(String(localized: "On"), isOn: $schedule.enabled)
+            }
+            .navigationTitle(schedule.id.isEmpty ? String(localized: "New schedule") : schedule.name)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(String(localized: "Cancel")) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(String(localized: "Save")) { onSave(schedule); dismiss() }.disabled(schedule.days.isEmpty || schedule.group == nil)
+                }
+            }
+        }
+    }
+}

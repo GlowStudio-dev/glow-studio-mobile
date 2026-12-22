@@ -30,6 +30,7 @@ struct RootView: View {
                 RoomsView().tabItem { Label(String(localized: "Home"), systemImage: "house") }
                 ScenesView().tabItem { Label(String(localized: "Scenes"), systemImage: "photo.on.rectangle") }
                 PlanView().tabItem { Label(String(localized: "My home"), systemImage: "square.split.bottomrightquarter") }
+                AutomationView().tabItem { Label(String(localized: "Automation"), systemImage: "clock") }
                 SettingsView().tabItem { Label(String(localized: "Settings"), systemImage: "gearshape") }
             }
         }

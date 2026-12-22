@@ -7,6 +7,7 @@ struct HueRoom: Identifiable, Hashable {
     var groupedLight: String?
     var lightIds: [String]
     var isZone = false
+    var idV1: String?
 }
 
 struct HueLight: Identifiable, Hashable {
@@ -15,6 +16,12 @@ struct HueLight: Identifiable, Hashable {
     var on: Bool
     var brightness: Double          // 0–100
     var color: Color
+    var hasColor = true
+    var hasCT = true
+    var mirek: ClosedRange<Double> = 153...500
+    var effects: [String] = []
+    var effect = "no_effect"
+    var archetype = ""
 }
 
 struct HueScene: Identifiable, Hashable {
@@ -22,6 +29,7 @@ struct HueScene: Identifiable, Hashable {
     var name: String
     var groupId: String
     var colors: [Color]
+    var idV1: String?
 }
 
 @MainActor
@@ -34,7 +42,7 @@ final class HueStore: ObservableObject {
     @Published var groupBri: [String: Double] = [:]
     @Published var scenes: [HueScene] = []
     @Published var error: String?
-    private var client: HueClient?
+    private(set) var client: HueClient?
 
     func start() async {
         if let saved = Keychain.codable(BridgeInfo.self, "bridge") { connect(saved) }
@@ -105,7 +113,7 @@ final class HueStore: ObservableObject {
                 }
                 let gl = (g["services"] as? [[String: Any]] ?? []).first { $0["rtype"] as? String == "grouped_light" }?["rid"] as? String
                 return HueRoom(id: g["id"] as? String ?? "", name: meta["name"] as? String ?? "", archetype: meta["archetype"] as? String ?? "",
-                               groupedLight: gl, lightIds: ids, isZone: zone)
+                               groupedLight: gl, lightIds: ids, isZone: zone, idV1: g["id_v1"] as? String)
             }
             self.rooms = rooms.map { parseGroup($0, zone: false) }.sorted { $0.name < $1.name } +
                          zones.map { parseGroup($0, zone: true) }.sorted { $0.name < $1.name }
@@ -121,7 +129,14 @@ final class HueStore: ObservableObject {
                 } else if let m = (l["color_temperature"] as? [String: Any])?["mirek"] as? Double {
                     col = ColorMath.mirekToColor(m)
                 }
-                ls[id] = HueLight(id: id, name: (l["metadata"] as? [String: Any])?["name"] as? String ?? "", on: on, brightness: bri, color: col)
+                let ct = l["color_temperature"] as? [String: Any]
+                let sch = ct?["mirek_schema"] as? [String: Any]
+                let fx = l["effects"] as? [String: Any]
+                ls[id] = HueLight(id: id, name: (l["metadata"] as? [String: Any])?["name"] as? String ?? "", on: on, brightness: bri, color: col,
+                                  hasColor: l["color"] != nil, hasCT: ct != nil,
+                                  mirek: (sch?["mirek_minimum"] as? Double ?? 153)...(sch?["mirek_maximum"] as? Double ?? 500),
+                                  effects: fx?["effect_values"] as? [String] ?? [], effect: fx?["status"] as? String ?? "no_effect",
+                                  archetype: (l["metadata"] as? [String: Any])?["archetype"] as? String ?? "")
             }
             self.lights = ls
             for g in groups {
@@ -140,7 +155,7 @@ final class HueStore: ObservableObject {
                     if let m = (act["color_temperature"] as? [String: Any])?["mirek"] as? Double { return ColorMath.mirekToColor(m) }
                     return nil
                 }
-                return HueScene(id: id, name: name, groupId: grp, colors: cols.isEmpty ? [.orange] : cols)
+                return HueScene(id: id, name: name, groupId: grp, colors: cols.isEmpty ? [.orange] : cols, idV1: s["id_v1"] as? String)
             }.sorted { $0.name < $1.name }
             error = nil
         } catch {
