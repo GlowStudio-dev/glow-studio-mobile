@@ -1,0 +1,218 @@
+import SwiftUI
+
+struct HueRoom: Identifiable, Hashable {
+    let id: String
+    var name: String
+    var archetype: String
+    var groupedLight: String?
+    var lightIds: [String]
+    var isZone = false
+}
+
+struct HueLight: Identifiable, Hashable {
+    let id: String
+    var name: String
+    var on: Bool
+    var brightness: Double          // 0–100
+    var color: Color
+}
+
+struct HueScene: Identifiable, Hashable {
+    let id: String
+    var name: String
+    var groupId: String
+    var colors: [Color]
+}
+
+@MainActor
+final class HueStore: ObservableObject {
+    @Published var bridge: BridgeInfo?
+    @Published var demo = false
+    @Published var rooms: [HueRoom] = []
+    @Published var lights: [String: HueLight] = [:]
+    @Published var groupOn: [String: Bool] = [:]          // grouped_light id -> på
+    @Published var groupBri: [String: Double] = [:]
+    @Published var scenes: [HueScene] = []
+    @Published var error: String?
+    private var client: HueClient?
+
+    func start() async {
+        if let saved = Keychain.codable(BridgeInfo.self, "bridge") { connect(saved) }
+    }
+
+    func connect(_ info: BridgeInfo) {
+        bridge = info
+        demo = false
+        let c = HueClient(info: info)
+        c.onPinned = { [weak self] _ in
+            Task { @MainActor in
+                guard let self, let i = self.client?.info else { return }
+                self.bridge = i
+                Keychain.setCodable(i, for: "bridge")
+            }
+        }
+        client = c
+        Keychain.setCodable(info, for: "bridge")
+        Task { await refresh() }
+    }
+
+    func forget() {
+        Keychain.set(nil, for: "bridge")
+        bridge = nil; client = nil; demo = false
+        rooms = []; lights = [:]; scenes = []
+    }
+
+    func startDemo() {
+        demo = true
+        let pal: [Color] = [.pink, .purple, .cyan, .orange, .yellow, .mint]
+        rooms = [HueRoom(id: "r1", name: String(localized: "Living room"), archetype: "living_room", groupedLight: "g1", lightIds: ["l1", "l2", "l3", "l4"]),
+                 HueRoom(id: "r2", name: String(localized: "Kitchen"), archetype: "kitchen", groupedLight: "g2", lightIds: ["l5", "l6", "l7"]),
+                 HueRoom(id: "r3", name: String(localized: "Bedroom"), archetype: "bedroom", groupedLight: "g3", lightIds: ["l8", "l9"])]
+        lights = [:]
+        for (i, id) in (1...9).map({ "l\($0)" }).enumerated() {
+            lights[id] = HueLight(id: id, name: String(localized: "Light") + " \(i + 1)", on: i < 7, brightness: 70, color: pal[i % pal.count])
+        }
+        groupOn = ["g1": true, "g2": true, "g3": false]
+        groupBri = ["g1": 70, "g2": 60, "g3": 40]
+        scenes = [HueScene(id: "s1", name: "Neon", groupId: "r1", colors: [.pink, .purple, .cyan]),
+                  HueScene(id: "s2", name: String(localized: "Relax"), groupId: "r1", colors: [.orange, .yellow]),
+                  HueScene(id: "s3", name: String(localized: "Concentrate"), groupId: "r2", colors: [.white, .cyan])]
+    }
+
+    func refresh() async {
+        guard let c = client else { return }
+        do {
+            async let r = c.get("room")
+            async let z = c.get("zone")
+            async let l = c.get("light")
+            async let g = c.get("grouped_light")
+            async let s = c.get("scene")
+            async let d = c.get("device")
+            let (rooms, zones, lights, groups, scenes, devices) = try await (r, z, l, g, s, d)
+            var lightOfDevice: [String: [String]] = [:]
+            for dev in devices {
+                let id = dev["id"] as? String ?? ""
+                let svc = (dev["services"] as? [[String: Any]] ?? []).filter { $0["rtype"] as? String == "light" }
+                lightOfDevice[id] = svc.compactMap { $0["rid"] as? String }
+            }
+            func parseGroup(_ g: [String: Any], zone: Bool) -> HueRoom {
+                let meta = g["metadata"] as? [String: Any] ?? [:]
+                let children = g["children"] as? [[String: Any]] ?? []
+                var ids: [String] = []
+                for ch in children {
+                    let rid = ch["rid"] as? String ?? ""
+                    if ch["rtype"] as? String == "device" { ids += lightOfDevice[rid] ?? [] } else if ch["rtype"] as? String == "light" { ids.append(rid) }
+                }
+                let gl = (g["services"] as? [[String: Any]] ?? []).first { $0["rtype"] as? String == "grouped_light" }?["rid"] as? String
+                return HueRoom(id: g["id"] as? String ?? "", name: meta["name"] as? String ?? "", archetype: meta["archetype"] as? String ?? "",
+                               groupedLight: gl, lightIds: ids, isZone: zone)
+            }
+            self.rooms = rooms.map { parseGroup($0, zone: false) }.sorted { $0.name < $1.name } +
+                         zones.map { parseGroup($0, zone: true) }.sorted { $0.name < $1.name }
+            var ls: [String: HueLight] = [:]
+            for l in lights {
+                let id = l["id"] as? String ?? ""
+                let on = (l["on"] as? [String: Any])?["on"] as? Bool ?? false
+                let bri = (l["dimming"] as? [String: Any])?["brightness"] as? Double ?? 100
+                var col = Color(red: 1, green: 0.82, blue: 0.6)
+                if let xy = ((l["color"] as? [String: Any])?["xy"] as? [String: Any]), let x = xy["x"] as? Double, let y = xy["y"] as? Double,
+                   (l["color_temperature"] as? [String: Any])?["mirek_valid"] as? Bool != true {
+                    col = ColorMath.xyToColor(x: x, y: y)
+                } else if let m = (l["color_temperature"] as? [String: Any])?["mirek"] as? Double {
+                    col = ColorMath.mirekToColor(m)
+                }
+                ls[id] = HueLight(id: id, name: (l["metadata"] as? [String: Any])?["name"] as? String ?? "", on: on, brightness: bri, color: col)
+            }
+            self.lights = ls
+            for g in groups {
+                let id = g["id"] as? String ?? ""
+                groupOn[id] = (g["on"] as? [String: Any])?["on"] as? Bool ?? false
+                groupBri[id] = (g["dimming"] as? [String: Any])?["brightness"] as? Double ?? 0
+            }
+            self.scenes = scenes.compactMap { s in
+                guard let id = s["id"] as? String, let grp = (s["group"] as? [String: Any])?["rid"] as? String else { return nil }
+                let name = (s["metadata"] as? [String: Any])?["name"] as? String ?? ""
+                let cols: [Color] = (s["actions"] as? [[String: Any]] ?? []).prefix(5).compactMap { a in
+                    let act = a["action"] as? [String: Any] ?? [:]
+                    if let xy = (act["color"] as? [String: Any])?["xy"] as? [String: Any], let x = xy["x"] as? Double, let y = xy["y"] as? Double {
+                        return ColorMath.xyToColor(x: x, y: y)
+                    }
+                    if let m = (act["color_temperature"] as? [String: Any])?["mirek"] as? Double { return ColorMath.mirekToColor(m) }
+                    return nil
+                }
+                return HueScene(id: id, name: name, groupId: grp, colors: cols.isEmpty ? [.orange] : cols)
+            }.sorted { $0.name < $1.name }
+            error = nil
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    // MARK: handlinger
+    func setRoom(_ room: HueRoom, on: Bool) {
+        guard let g = room.groupedLight else { return }
+        groupOn[g] = on
+        for id in room.lightIds { lights[id]?.on = on }
+        guard !demo, let c = client else { return }
+        Task { try? await c.put("grouped_light", g, ["on": ["on": on]]) }
+    }
+
+    func setRoom(_ room: HueRoom, brightness: Double) {
+        guard let g = room.groupedLight else { return }
+        groupBri[g] = brightness
+        for id in room.lightIds { lights[id]?.brightness = brightness }
+        guard !demo, let c = client else { return }
+        Task { try? await c.put("grouped_light", g, ["dimming": ["brightness": max(1, brightness)], "on": ["on": true]]) }
+    }
+
+    func toggleLight(_ id: String) {
+        guard var l = lights[id] else { return }
+        l.on.toggle()
+        lights[id] = l
+        guard !demo, let c = client else { return }
+        Task { try? await c.put("light", id, ["on": ["on": l.on]]) }
+    }
+
+    func recall(_ scene: HueScene) {
+        if demo {
+            if let r = rooms.first(where: { $0.id == scene.groupId }) {
+                for (i, id) in r.lightIds.enumerated() {
+                    lights[id]?.on = true
+                    lights[id]?.color = scene.colors[i % scene.colors.count]
+                }
+                if let g = r.groupedLight { groupOn[g] = true }
+            }
+            return
+        }
+        guard let c = client else { return }
+        Task {
+            try? await c.put("scene", scene.id, ["recall": ["action": "active"]])
+            try? await Task.sleep(nanoseconds: 600_000_000)
+            await refresh()
+        }
+    }
+
+    func roomOn(_ r: HueRoom) -> Bool { r.groupedLight.flatMap { groupOn[$0] } ?? false }
+    func roomBrightness(_ r: HueRoom) -> Double { r.groupedLight.flatMap { groupBri[$0] } ?? 0 }
+}
+
+enum ColorMath {
+    static func xyToColor(x: Double, y: Double) -> Color {
+        let z = 1.0 - x - y
+        let Y = 1.0
+        let X = (Y / max(y, 0.0001)) * x
+        let Z = (Y / max(y, 0.0001)) * z
+        var r = X * 1.656492 - Y * 0.354851 - Z * 0.255038
+        var g = -X * 0.707196 + Y * 1.655397 + Z * 0.036152
+        var b = X * 0.051713 - Y * 0.121364 + Z * 1.011530
+        let m = max(r, g, b, 1)
+        r /= m; g /= m; b /= m
+        func gamma(_ v: Double) -> Double { v <= 0.0031308 ? 12.92 * v : 1.055 * pow(v, 1 / 2.4) - 0.055 }
+        return Color(red: max(0, gamma(r)), green: max(0, gamma(g)), blue: max(0, gamma(b)))
+    }
+
+    static func mirekToColor(_ mirek: Double) -> Color {
+        let t = min(1, max(0, (mirek - 153) / (500 - 153)))
+        return Color(red: 1, green: 0.95 - 0.25 * t, blue: 0.95 - 0.6 * t)
+    }
+}

@@ -1,0 +1,243 @@
+import SwiftUI
+import RoomPlan
+
+/// «Min bolig»: planløsningen sett ovenfra med lyset i hvert rom – samme plan som på PC-en.
+struct PlanView: View {
+    @EnvironmentObject var hue: HueStore
+    @EnvironmentObject var home: HomeStore
+    @EnvironmentObject var sync: SyncStore
+    @State private var editing = false
+    @State private var scanning = false
+    @State private var measuring = false
+    @State private var drag: DragTarget?
+
+    enum DragTarget { case lamp(String, CGSize), room(String, CGSize) }
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 10) {
+                if let f = home.floor {
+                    if home.plan.floors.count > 1 {
+                        Picker("", selection: $home.floorIndex) {
+                            ForEach(home.plan.floors.indices, id: \.self) { Text(home.plan.floors[$0].name).tag($0) }
+                        }.pickerStyle(.segmented).padding(.horizontal)
+                    }
+                    GeometryReader { geo in
+                        let map = PlanMap(bounds: f.bounds, size: geo.size)
+                        Canvas { ctx, _ in draw(f, map, &ctx) }
+                            .background(Color(red: 0.06, green: 0.07, blue: 0.09))
+                            .gesture(gesture(f, map))
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 18))
+                    .padding(.horizontal)
+                    unplaced(f)
+                } else {
+                    empty
+                }
+                if let s = sync.status { Text(s).font(.footnote).foregroundStyle(.secondary).padding(.horizontal) }
+            }
+            .navigationTitle(String(localized: "My home"))
+            .toolbar {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    if home.floor != nil {
+                        Button { editing.toggle() } label: { Image(systemName: editing ? "checkmark.circle.fill" : "pencil") }
+                    }
+                    Menu {
+                        Button { startScan() } label: { Label(String(localized: "Scan a room"), systemImage: "viewfinder") }
+                        Divider()
+                        Button { Task { await sync.send(home: home) } } label: { Label(String(localized: "Send to PC"), systemImage: "arrow.up.circle") }
+                        Button { Task { await sync.fetch(home: home) } } label: { Label(String(localized: "Fetch from PC"), systemImage: "arrow.down.circle") }
+                    } label: { Image(systemName: "ellipsis.circle") }
+                }
+            }
+            .fullScreenCover(isPresented: $scanning) { ScanRoomView() }
+            .fullScreenCover(isPresented: $measuring) { MeasureRoomView() }
+        }
+    }
+
+    private var hasLiDAR: Bool { RoomCaptureSession.isSupported }
+
+    private func startScan() {
+        if hasLiDAR { scanning = true } else { measuring = true }
+    }
+
+    private var empty: some View {
+        VStack(spacing: 16) {
+            Spacer()
+            Image(systemName: "cube.transparent").font(.system(size: 56)).foregroundStyle(Theme.accent)
+            Text(String(localized: "Scan your home")).font(.title2.bold())
+            Text(hasLiDAR ? String(localized: "Walk around the room with the camera. Glow Studio finds the walls, doors and windows and draws the floor plan.")
+                          : String(localized: "Point the camera at each corner of the floor and tap. Glow Studio draws the walls."))
+                .multilineTextAlignment(.center).foregroundStyle(.secondary).padding(.horizontal, 30)
+            Button { startScan() } label: { Label(String(localized: "Scan a room"), systemImage: "viewfinder") }
+                .buttonStyle(.borderedProminent)
+            if sync.peer != nil {
+                Button(String(localized: "Fetch the floor plan from the PC")) { Task { await sync.fetch(home: home) } }
+            }
+            Spacer()
+        }
+    }
+
+    // MARK: tegning
+    private func roomPath(_ r: PlanRoom, _ m: PlanMap) -> Path {
+        var p = Path()
+        if let poly = r.poly, poly.count >= 3 {
+            p.move(to: m.pt(poly[0][0], poly[0][1]))
+            for q in poly.dropFirst() { p.addLine(to: m.pt(q[0], q[1])) }
+            p.closeSubpath()
+        } else {
+            p.addRect(CGRect(origin: m.pt(r.x, r.y), size: CGSize(width: CGFloat(r.w) * m.scale, height: CGFloat(r.h) * m.scale)))
+        }
+        return p
+    }
+
+    private func draw(_ f: Floor, _ m: PlanMap, _ ctx: inout GraphicsContext) {
+        for r in f.rooms {
+            ctx.fill(roomPath(r, m), with: .color(r.outdoor == true ? Color(red: 0.09, green: 0.14, blue: 0.11) : Color(red: 0.1, green: 0.11, blue: 0.15)))
+        }
+        // lys på gulvet
+        for l in f.lamps {
+            guard let light = hue.lights[l.lid], light.on else { continue }
+            let c = m.pt(l.x, l.y)
+            let rad = m.scale * CGFloat(2.6 + 1.6 * light.brightness / 100)
+            var g = ctx
+            if let room = f.rooms.last(where: { $0.rect.contains(CGPoint(x: CGFloat(l.x), y: CGFloat(l.y))) }) { g.clip(to: roomPath(room, m)) }
+            g.blendMode = .plusLighter
+            g.fill(Path(ellipseIn: CGRect(x: c.x - rad, y: c.y - rad, width: rad * 2, height: rad * 2)),
+                   with: .radialGradient(Gradient(colors: [light.color.opacity(0.2 + 0.5 * light.brightness / 100), light.color.opacity(0)]),
+                                         center: c, startRadius: 0, endRadius: rad))
+        }
+        for w in f.walls ?? [] {
+            var p = Path()
+            p.move(to: m.pt(w.x1, w.y1)); p.addLine(to: m.pt(w.x2, w.y2))
+            switch w.kind {
+            case "window": ctx.stroke(p, with: .color(Color(red: 0.49, green: 0.83, blue: 0.99)), lineWidth: 4)
+            case "door": ctx.stroke(p, with: .color(Color(red: 0.65, green: 0.55, blue: 0.98)), style: StrokeStyle(lineWidth: 3, dash: [6, 4]))
+            case "opening": ctx.stroke(p, with: .color(.white.opacity(0.25)), style: StrokeStyle(lineWidth: 2, dash: [2, 4]))
+            default: ctx.stroke(p, with: .color(Color(white: 0.92)), style: StrokeStyle(lineWidth: 6, lineCap: .square))
+            }
+        }
+        let scanned = !(f.walls ?? []).isEmpty
+        for r in f.rooms {
+            ctx.stroke(roomPath(r, m), with: .color(scanned ? .white.opacity(0.2) : Color(white: 0.8)),
+                       style: StrokeStyle(lineWidth: scanned ? 1 : 3, dash: scanned || r.outdoor == true ? [5, 4] : []))
+            ctx.draw(Text(r.name).font(.caption.bold()).foregroundColor(.white), at: m.pt(r.x, r.y) + CGSize(width: 8, height: 8), anchor: .topLeading)
+        }
+        for l in f.lamps {
+            let c = m.pt(l.x, l.y)
+            let light = hue.lights[l.lid]
+            let on = light?.on ?? false
+            let dot = Path(ellipseIn: CGRect(x: c.x - 9, y: c.y - 9, width: 18, height: 18))
+            ctx.fill(dot, with: .color(on ? (light?.color ?? .gray) : Color(white: 0.17)))
+            ctx.stroke(dot, with: .color(.black.opacity(0.6)), lineWidth: 2)
+            if on { ctx.fill(Path(ellipseIn: CGRect(x: c.x - 3, y: c.y - 3, width: 6, height: 6)), with: .color(.white.opacity(0.7))) }
+        }
+    }
+
+    // MARK: berøring
+    private func gesture(_ f: Floor, _ m: PlanMap) -> some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { v in
+                if drag == nil {
+                    let p = m.meters(v.startLocation)
+                    if let l = f.lamps.last(where: { hypot(m.pt($0.x, $0.y).x - v.startLocation.x, m.pt($0.x, $0.y).y - v.startLocation.y) < 16 }) {
+                        drag = .lamp(l.lid, CGSize(width: Double(p.x) - l.x, height: Double(p.y) - l.y))
+                    } else if let r = home.roomAt(p) {
+                        drag = .room(r.id, CGSize(width: Double(p.x) - r.x, height: Double(p.y) - r.y))
+                    }
+                }
+                guard editing, let d = drag, hypot(v.translation.width, v.translation.height) > 4 else { return }
+                let p = m.meters(v.location)
+                move(d, to: p)
+            }
+            .onEnded { v in
+                defer { drag = nil }
+                if hypot(v.translation.width, v.translation.height) <= 4, let d = drag {
+                    switch d {
+                    case .lamp(let lid, _): hue.toggleLight(lid)
+                    case .room(let rid, _):
+                        if let r = home.floor?.rooms.first(where: { $0.id == rid }), let gid = r.gid,
+                           let hr = hue.rooms.first(where: { $0.id == gid }) { hue.setRoom(hr, on: !hue.roomOn(hr)) }
+                    }
+                } else if editing {
+                    home.save()
+                }
+            }
+    }
+
+    private func move(_ d: DragTarget, to p: CGPoint) {
+        var f = home.plan.floors[home.floorIndex]
+        switch d {
+        case .lamp(let lid, let off):
+            if let i = f.lamps.firstIndex(where: { $0.lid == lid }) {
+                f.lamps[i].x = Double(p.x - off.width)
+                f.lamps[i].y = Double(p.y - off.height)
+            }
+        case .room(let rid, let off):
+            guard let i = f.rooms.firstIndex(where: { $0.id == rid }) else { return }
+            let nx = Double(p.x - off.width) * 2, ny = Double(p.y - off.height) * 2
+            let dx: Double = nx.rounded() / 2 - f.rooms[i].x
+            let dy: Double = ny.rounded() / 2 - f.rooms[i].y
+            guard dx != 0 || dy != 0 else { return }
+            let old = f.rooms[i].rect
+            f.rooms[i].x += dx; f.rooms[i].y += dy
+            f.rooms[i].poly = f.rooms[i].poly?.map { [$0[0] + dx, $0[1] + dy] }
+            for j in f.lamps.indices where old.contains(CGPoint(x: CGFloat(f.lamps[j].x), y: CGFloat(f.lamps[j].y))) {
+                f.lamps[j].x += dx; f.lamps[j].y += dy
+            }
+            if f.rooms[i].model != nil, var walls = f.walls {     // skannede vegger følger rommet sitt
+                for k in walls.indices where old.insetBy(dx: -0.3, dy: -0.3).contains(CGPoint(x: CGFloat(walls[k].x1), y: CGFloat(walls[k].y1))) {
+                    walls[k].x1 += dx; walls[k].x2 += dx; walls[k].y1 += dy; walls[k].y2 += dy
+                }
+                f.walls = walls
+            }
+        }
+        home.plan.floors[home.floorIndex] = f
+    }
+
+    @ViewBuilder private func unplaced(_ f: Floor) -> some View {
+        let placed = Set(home.plan.floors.flatMap { $0.lamps.map(\.lid) })
+        let rest = hue.lights.values.filter { !placed.contains($0.id) }.sorted { $0.name < $1.name }
+        if editing && !rest.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack {
+                    Text(String(localized: "Not placed:")).font(.caption).foregroundStyle(.secondary)
+                    ForEach(rest) { l in
+                        Button(l.name) {
+                            let b = f.bounds
+                            home.plan.floors[home.floorIndex].lamps.append(PlanLamp(lid: l.id, x: Double(b.midX), y: Double(b.midY)))
+                            home.save()
+                        }
+                        .buttonStyle(.bordered).font(.caption)
+                    }
+                }.padding(.horizontal)
+            }
+        }
+    }
+}
+
+/// Meter ↔ skjermpunkter, med litt luft rundt.
+struct PlanMap {
+    let origin: CGPoint
+    let scale: CGFloat
+    let offset: CGSize
+
+    init(bounds: CGRect, size: CGSize) {
+        let b = bounds.insetBy(dx: -0.8, dy: -0.8)
+        scale = min(size.width / max(b.width, 1), size.height / max(b.height, 1))
+        origin = b.origin
+        offset = CGSize(width: (size.width - b.width * scale) / 2, height: (size.height - b.height * scale) / 2)
+    }
+
+    func pt(_ x: Double, _ y: Double) -> CGPoint {
+        CGPoint(x: offset.width + (CGFloat(x) - origin.x) * scale, y: offset.height + (CGFloat(y) - origin.y) * scale)
+    }
+
+    func meters(_ p: CGPoint) -> CGPoint {
+        CGPoint(x: (p.x - offset.width) / scale + origin.x, y: (p.y - offset.height) / scale + origin.y)
+    }
+}
+
+extension CGPoint {
+    static func + (a: CGPoint, b: CGSize) -> CGPoint { CGPoint(x: a.x + b.width, y: a.y + b.height) }
+}

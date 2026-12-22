@@ -1,0 +1,100 @@
+import Foundation
+import CryptoKit
+
+struct BridgeInfo: Codable, Equatable {
+    var ip: String
+    var key: String              // hue-application-key
+    var clientKey: String?       // til Entertainment-strømming senere
+    var pin: String?             // SHA-256 av Bridge-sertifikatet (festes første gang)
+    var name: String?
+}
+
+enum HueError: LocalizedError {
+    case linkButton, http(Int), bad(String), notConnected
+
+    var errorDescription: String? {
+        switch self {
+        case .linkButton: return String(localized: "Press the round button on the Hue Bridge, then try again.")
+        case .http(let c): return String(localized: "The Bridge answered with an error (\(c)).")
+        case .bad(let s): return s
+        case .notConnected: return String(localized: "Not connected to a Hue Bridge.")
+        }
+    }
+}
+
+/// Snakker med Hue Bridge (CLIP v2) på det lokale nettet. Sertifikatet festes første gang (som i PC-appen).
+final class HueClient: NSObject, URLSessionDelegate {
+    private(set) var info: BridgeInfo
+    private lazy var session = URLSession(configuration: {
+        let c = URLSessionConfiguration.ephemeral
+        c.timeoutIntervalForRequest = 8
+        c.httpMaximumConnectionsPerHost = 4
+        return c
+    }(), delegate: self, delegateQueue: nil)
+    var onPinned: ((String) -> Void)?
+
+    init(info: BridgeInfo) { self.info = info }
+
+    // MARK: TLS – fest sertifikatet til Bridge
+    func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge,
+                    completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        guard challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
+              let trust = challenge.protectionSpace.serverTrust,
+              let chain = SecTrustCopyCertificateChain(trust) as? [SecCertificate], let leaf = chain.first else {
+            completionHandler(.cancelAuthenticationChallenge, nil); return
+        }
+        let der = SecCertificateCopyData(leaf) as Data
+        let fp = SHA256.hash(data: der).map { String(format: "%02x", $0) }.joined()
+        if let pin = info.pin, pin != fp {
+            completionHandler(.cancelAuthenticationChallenge, nil)      // et annet sertifikat enn sist: stopp
+            return
+        }
+        if info.pin == nil {
+            info.pin = fp
+            onPinned?(fp)
+        }
+        completionHandler(.useCredential, URLCredential(trust: trust))
+    }
+
+    // MARK: forespørsler
+    private func request(_ method: String, _ path: String, body: Any? = nil, auth: Bool = true) async throws -> Any {
+        guard let url = URL(string: "https://\(info.ip)\(path)") else { throw HueError.bad("URL") }
+        var r = URLRequest(url: url)
+        r.httpMethod = method
+        if auth { r.setValue(info.key, forHTTPHeaderField: "hue-application-key") }
+        if let body {
+            r.httpBody = try JSONSerialization.data(withJSONObject: body)
+            r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
+        let (data, resp) = try await session.data(for: r)
+        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(code) else { throw HueError.http(code) }
+        return try JSONSerialization.jsonObject(with: data.isEmpty ? Data("{}".utf8) : data)
+    }
+
+    func get(_ type: String) async throws -> [[String: Any]] {
+        let obj = try await request("GET", "/clip/v2/resource/\(type)") as? [String: Any]
+        return obj?["data"] as? [[String: Any]] ?? []
+    }
+
+    func put(_ type: String, _ id: String, _ body: [String: Any]) async throws {
+        _ = try await request("PUT", "/clip/v2/resource/\(type)/\(id)", body: body)
+    }
+
+    /// Trykk på knappen på Bridge først. Gir nøkkel og klientnøkkel.
+    static func pair(ip: String, device: String) async throws -> BridgeInfo {
+        let c = HueClient(info: BridgeInfo(ip: ip, key: ""))
+        guard let arr = try await c.request("POST", "/api", body: ["devicetype": "glow_studio#\(device.prefix(19))",
+                                                                   "generateclientkey": true], auth: false) as? [[String: Any]],
+              let first = arr.first else { throw HueError.bad("pair") }
+        if let err = first["error"] as? [String: Any] {
+            if (err["type"] as? Int) == 101 { throw HueError.linkButton }
+            throw HueError.bad(err["description"] as? String ?? "pair")
+        }
+        guard let ok = first["success"] as? [String: Any], let user = ok["username"] as? String else { throw HueError.bad("pair") }
+        var info = c.info
+        info.key = user
+        info.clientKey = ok["clientkey"] as? String
+        return info
+    }
+}
