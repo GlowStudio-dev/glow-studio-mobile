@@ -31,6 +31,28 @@ struct HueScene: Identifiable, Hashable {
     var groupId: String
     var colors: [Color]
     var idV1: String?
+    var lastUsed: Double = 0
+}
+
+/// Sist brukte scener først: tidspunkt fra Bridge (status.last_recall, gjelder også Philips Hue-appen) eller fra denne appen.
+enum SceneUsage {
+    private static let key = "sceneLastUsed"
+    static func local() -> [String: Double] { UserDefaults.standard.dictionary(forKey: key) as? [String: Double] ?? [:] }
+    static func mark(_ id: String) {
+        var d = local(); d[id] = Date().timeIntervalSince1970
+        UserDefaults.standard.set(d, forKey: key)
+    }
+    static func parse(_ s: String?) -> Double {
+        guard let s else { return 0 }
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let d = f.date(from: s) { return d.timeIntervalSince1970 }
+        f.formatOptions = [.withInternetDateTime]
+        return f.date(from: s)?.timeIntervalSince1970 ?? 0
+    }
+    static func sort(_ a: [HueScene]) -> [HueScene] {
+        a.sorted { $0.lastUsed != $1.lastUsed ? $0.lastUsed > $1.lastUsed : $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
 }
 
 @MainActor
@@ -292,6 +314,7 @@ final class HueStore: ObservableObject {
                 groupOn[id] = (g["on"] as? [String: Any])?["on"] as? Bool ?? false
                 groupBri[id] = (g["dimming"] as? [String: Any])?["brightness"] as? Double ?? 0
             }
+            let used = SceneUsage.local()
             self.scenes = scenes.compactMap { s in
                 guard let id = s["id"] as? String, let grp = (s["group"] as? [String: Any])?["rid"] as? String else { return nil }
                 let name = (s["metadata"] as? [String: Any])?["name"] as? String ?? ""
@@ -303,8 +326,11 @@ final class HueStore: ObservableObject {
                     if let m = (act["color_temperature"] as? [String: Any])?["mirek"] as? Double { return ColorMath.mirekToColor(m) }
                     return nil
                 }
-                return HueScene(id: id, name: name, groupId: grp, colors: cols.isEmpty ? [.orange] : cols, idV1: s["id_v1"] as? String)
-            }.sorted { $0.name < $1.name }
+                let bridgeUsed = SceneUsage.parse((s["status"] as? [String: Any])?["last_recall"] as? String)
+                return HueScene(id: id, name: name, groupId: grp, colors: cols.isEmpty ? [.orange] : cols, idV1: s["id_v1"] as? String,
+                                lastUsed: max(bridgeUsed, used[id] ?? 0))
+            }
+            self.scenes = SceneUsage.sort(self.scenes)
             error = nil
         } catch {
             self.error = error.localizedDescription
@@ -355,6 +381,11 @@ final class HueStore: ObservableObject {
     }
 
     func recall(_ scene: HueScene) {
+        SceneUsage.mark(scene.id)
+        if let i = scenes.firstIndex(where: { $0.id == scene.id }) {
+            scenes[i].lastUsed = Date().timeIntervalSince1970
+            withAnimation(.snappy) { scenes = SceneUsage.sort(scenes) }
+        }
         if demo {
             if let r = rooms.first(where: { $0.id == scene.groupId }) {
                 for (i, id) in r.lightIds.enumerated() {

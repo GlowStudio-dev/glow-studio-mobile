@@ -97,7 +97,11 @@ final class TVStore: ObservableObject {
             }
             rooms = rs.compactMap { make($0, zone: false) }.sorted { $0.name < $1.name } + zs.compactMap { make($0, zone: true) }.sorted { $0.name < $1.name }
             lightsOfRoom = lor
-            scenes = ss.compactMap { x in
+            // Sist brukte scener først.
+            let lastUsed: ([String: Any]) -> String = { ($0["status"] as? [String: Any])?["last_recall"] as? String ?? "" }
+            let nm: ([String: Any]) -> String = { ($0["metadata"] as? [String: Any])?["name"] as? String ?? "" }
+            let ssSorted = ss.sorted { lastUsed($0) != lastUsed($1) ? lastUsed($0) > lastUsed($1) : nm($0) < nm($1) }
+            scenes = ssSorted.compactMap { x in
                 guard let id = x["id"] as? String, let grp = (x["group"] as? [String: Any])?["rid"] as? String else { return nil }
                 let cols: [Color] = (x["actions"] as? [[String: Any]] ?? []).prefix(4).compactMap { a in
                     guard let xy = (((a["action"] as? [String: Any])?["color"] as? [String: Any])?["xy"] as? [String: Any]),
@@ -106,7 +110,7 @@ final class TVStore: ObservableObject {
                 }
                 return TVScene(id: id, name: (x["metadata"] as? [String: Any])?["name"] as? String ?? "", group: grp,
                                colors: cols.isEmpty ? [.orange, .pink] : cols)
-            }.sorted { $0.name < $1.name }
+            }
             error = nil
         } catch { self.error = error.localizedDescription }
     }

@@ -105,7 +105,11 @@ final class WatchBridge: NSObject, WCSessionDelegate {
         }
         let all = rooms.compactMap { room($0, zone: false) }.sorted { ($0["name"] as? String ?? "") < ($1["name"] as? String ?? "") }
             + zones.compactMap { room($0, zone: true) }.sorted { ($0["name"] as? String ?? "") < ($1["name"] as? String ?? "") }
-        let sc: [[String: Any]] = scenes.compactMap { x in
+        // Sist brukte scener først (Bridge lagrer når hver scene sist ble slått på; ISO-tid kan sorteres som tekst).
+        let lastUsed: ([String: Any]) -> String = { ($0["status"] as? [String: Any])?["last_recall"] as? String ?? "" }
+        let sorted = scenes.sorted { lastUsed($0) != lastUsed($1) ? lastUsed($0) > lastUsed($1)
+            : (($0["metadata"] as? [String: Any])?["name"] as? String ?? "") < (($1["metadata"] as? [String: Any])?["name"] as? String ?? "") }
+        let sc: [[String: Any]] = sorted.compactMap { x in
             guard let id = x["id"] as? String, let grp = (x["group"] as? [String: Any])?["rid"] as? String else { return nil }
             return ["id": id, "name": (x["metadata"] as? [String: Any])?["name"] as? String ?? "", "group": grp]
         }
