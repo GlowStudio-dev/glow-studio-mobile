@@ -30,6 +30,7 @@ targets:
           [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown,
            UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UIRequiredDeviceCapabilities: [arkit]
+        NSMicrophoneUsageDescription: Glow Studio listens to the music in the room while music sync is on, so the lights can follow the beat. Nothing is recorded or stored.
         NSCameraUsageDescription: Glow Studio uses the camera to scan your rooms in 3D and to read the QR code from Glow Studio on your PC.
         NSLocalNetworkUsageDescription: Glow Studio talks to your Philips Hue Bridge and to Glow Studio on your PC over your home network.
         NSBonjourServices: [_hue._tcp]

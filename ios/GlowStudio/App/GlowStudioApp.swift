@@ -5,6 +5,7 @@ struct GlowStudioApp: App {
     @StateObject private var hue = HueStore()
     @StateObject private var home = HomeStore()
     @StateObject private var sync = SyncStore()
+    @StateObject private var music = MusicSync()
     @Environment(\.scenePhase) private var phase
 
     var body: some Scene {
@@ -13,6 +14,7 @@ struct GlowStudioApp: App {
                 .environmentObject(hue)
                 .environmentObject(home)
                 .environmentObject(sync)
+                .environmentObject(music)
                 .preferredColorScheme(.dark)
                 .tint(Theme.accent)
                 .task {

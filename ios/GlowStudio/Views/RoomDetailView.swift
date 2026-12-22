@@ -5,6 +5,8 @@ struct RoomDetailView: View {
     @EnvironmentObject var hue: HueStore
     let roomId: String
     @State private var bri: Double = 50
+    @State private var showMusic = UserDefaults.standard.bool(forKey: "GlowMusic")
+    @EnvironmentObject var music: MusicSync
     private var room: HueRoom? { hue.rooms.first { $0.id == roomId } }
 
     var body: some View {
@@ -35,6 +37,14 @@ struct RoomDetailView: View {
                             }
                             .buttonStyle(PressableStyle())
                             .sensoryFeedback(.impact(weight: .medium), trigger: on)
+                            Button { showMusic = true } label: {
+                                Label(music.running && music.roomId == room.id ? String(localized: "Music is on") : String(localized: "Music sync"),
+                                      systemImage: "music.note")
+                                    .font(.subheadline.weight(.semibold))
+                                    .padding(.horizontal, 16).padding(.vertical, 10)
+                                    .glassCard(tint: music.running && music.roomId == room.id ? Color.pink.opacity(0.35) : nil, corner: 18)
+                            }
+                            .buttonStyle(PressableStyle())
                         }
                         Spacer(minLength: 0)
                     }
@@ -89,6 +99,7 @@ struct RoomDetailView: View {
             .glowPage(lit.map(\.color))
             .navigationTitle(room.name)
             .navigationBarTitleDisplayMode(.large)
+            .sheet(isPresented: $showMusic) { MusicView(room: room) }
             .onAppear { bri = max(1, hue.roomBrightness(room)) }
             .onChange(of: hue.roomBrightness(room)) { _, v in bri = max(1, v) }   // endret et annet sted
         }

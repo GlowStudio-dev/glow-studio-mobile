@@ -3,6 +3,7 @@ import SwiftUI
 /// Hjem: oversikt over hjemmet, som i Apple Hjem – status øverst, favorittscener og en flis per rom.
 struct RoomsView: View {
     @EnvironmentObject var hue: HueStore
+    @EnvironmentObject var music: MusicSync
 
     private var realRooms: [HueRoom] { hue.rooms.filter { !$0.isZone } }
     private var zones: [HueRoom] { hue.rooms.filter(\.isZone) }
@@ -53,6 +54,12 @@ struct RoomsView: View {
                 }
                 .buttonStyle(PressableStyle())
                 .sensoryFeedback(.impact(weight: .heavy), trigger: lightsOn == 0)
+                if music.running {
+                    Button { Task { await music.stop() } } label: {
+                        StatusChip(symbol: "music.note", title: String(localized: "Music sync"), value: String(localized: "Tap to stop"), active: true)
+                    }
+                    .buttonStyle(PressableStyle())
+                }
                 if hue.away {
                     StatusChip(symbol: "globe.europe.africa.fill", title: String(localized: "Away"), value: String(localized: "Via Hue account"), active: true)
                 }
