@@ -19,3 +19,25 @@
 "Hue room" = "Hue room";
 "Processing …" = "Processing …";
 "Not linked" = "Not linked";
+
+"Rooms" = "Rooms";
+"Zones" = "Zones";
+"All off" = "All off";
+"%lld on" = "%lld on";
+"Everything" = "Everything";
+"Simulated" = "Simulated";
+"%lld lights" = "%lld lights";
+"Blink" = "Blink";
+"Describe a mood" = "Describe a mood";
+"%lld ready-made" = "%lld ready-made";
+"No scenes yet. Make one in the scene studio." = "No scenes yet. Make one in the scene studio.";
+"Show on the lights" = "Show on the lights";
+"Version %@" = "Version %@";
+"Privacy" = "Privacy";
+"No account, no cloud" = "No account, no cloud";
+"Health warning" = "Health warning";
+"Looking for your Bridge …" = "Looking for your Bridge …";
+"No Bridge found. Check that Glow Studio may use the local network: Settings → Privacy & Security → Local Network." = "No Bridge found. Check that Glow Studio may use the local network: Settings → Privacy & Security → Local Network.";
+"Wake up to light, or let the lights go off by themselves at night." = "Wake up to light, or let the lights go off by themselves at night.";
+"▶ uses the template now · ↓ saves it as a scene on the Bridge" = "▶ uses the template now · ↓ saves it as a scene on the Bridge";
+"Balcony" = "Balcony";

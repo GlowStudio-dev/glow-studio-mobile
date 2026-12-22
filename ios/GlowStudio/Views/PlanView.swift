@@ -10,7 +10,7 @@ struct PlanView: View {
     @State private var scanning = false
     @State private var measuring = false
     @State private var drag: DragTarget?
-    @State private var show3D = false
+    @State private var show3D = UserDefaults.standard.bool(forKey: "GlowPlan3D")
     @State private var selected3D: String?
 
     enum DragTarget { case lamp(String, CGSize), room(String, CGSize) }
@@ -171,7 +171,7 @@ struct PlanView: View {
             if let room = f.rooms.last(where: { $0.rect.contains(CGPoint(x: CGFloat(l.x), y: CGFloat(l.y))) }) { g.clip(to: roomPath(room, m)) }
             g.blendMode = .plusLighter
             g.fill(Path(ellipseIn: CGRect(x: c.x - rad, y: c.y - rad, width: rad * 2, height: rad * 2)),
-                   with: .radialGradient(Gradient(colors: [light.color.opacity(0.2 + 0.5 * light.brightness / 100), light.color.opacity(0)]),
+                   with: .radialGradient(Gradient(colors: [light.color.opacity(0.12 + 0.28 * light.brightness / 100), light.color.opacity(0)]),
                                          center: c, startRadius: 0, endRadius: rad))
         }
         for fu in f.furniture ?? [] {                         // møbler som svake omriss

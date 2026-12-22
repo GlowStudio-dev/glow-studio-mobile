@@ -196,3 +196,25 @@
 "Turn a room on or off" = "Включить или выключить комнату";
 "Activate a scene" = "Включить сцену";
 "Open Glow Studio and connect to the Hue Bridge." = "Откройте Glow Studio и подключитесь к Hue Bridge.";
+
+"Rooms" = "Комнаты";
+"Zones" = "Зоны";
+"All off" = "Всё выключено";
+"%lld on" = "Включено: %lld";
+"Everything" = "Всё";
+"Simulated" = "Симуляция";
+"%lld lights" = "Ламп: %lld";
+"Blink" = "Мигнуть";
+"Describe a mood" = "Опишите настроение";
+"%lld ready-made" = "Готовых: %lld";
+"No scenes yet. Make one in the scene studio." = "Сцен пока нет. Создайте сцену в студии.";
+"Show on the lights" = "Показать на лампах";
+"Version %@" = "Версия %@";
+"Privacy" = "Конфиденциальность";
+"No account, no cloud" = "Без аккаунта и облака";
+"Health warning" = "Предупреждение о здоровье";
+"Looking for your Bridge …" = "Ищем ваш Bridge …";
+"No Bridge found. Check that Glow Studio may use the local network: Settings → Privacy & Security → Local Network." = "Bridge не найден. Проверьте, что Glow Studio может использовать локальную сеть: Настройки → Конфиденциальность и безопасность → Локальная сеть.";
+"Wake up to light, or let the lights go off by themselves at night." = "Просыпайтесь со светом или пусть он сам выключается ночью.";
+"▶ uses the template now · ↓ saves it as a scene on the Bridge" = "▶ применить шаблон · ↓ сохранить как сцену на Bridge";
+"Balcony" = "Балкон";

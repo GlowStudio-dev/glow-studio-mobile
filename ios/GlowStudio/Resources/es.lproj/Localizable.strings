@@ -196,3 +196,25 @@
 "Turn a room on or off" = "Encender o apagar una habitación";
 "Activate a scene" = "Activar una escena";
 "Open Glow Studio and connect to the Hue Bridge." = "Abre Glow Studio y conéctate al Hue Bridge.";
+
+"Rooms" = "Habitaciones";
+"Zones" = "Zonas";
+"All off" = "Todo apagado";
+"%lld on" = "%lld encendidas";
+"Everything" = "Todo";
+"Simulated" = "Simulado";
+"%lld lights" = "%lld luces";
+"Blink" = "Parpadear";
+"Describe a mood" = "Describe un ambiente";
+"%lld ready-made" = "%lld listas";
+"No scenes yet. Make one in the scene studio." = "Aún no hay escenas. Crea una en el estudio.";
+"Show on the lights" = "Mostrar en las luces";
+"Version %@" = "Versión %@";
+"Privacy" = "Privacidad";
+"No account, no cloud" = "Sin cuenta, sin nube";
+"Health warning" = "Advertencia de salud";
+"Looking for your Bridge …" = "Buscando tu Bridge …";
+"No Bridge found. Check that Glow Studio may use the local network: Settings → Privacy & Security → Local Network." = "No se encontró ningún Bridge. Comprueba que Glow Studio puede usar la red local: Ajustes → Privacidad y seguridad → Red local.";
+"Wake up to light, or let the lights go off by themselves at night." = "Despierta con luz o deja que las luces se apaguen solas por la noche.";
+"▶ uses the template now · ↓ saves it as a scene on the Bridge" = "▶ usa la plantilla ahora · ↓ la guarda como escena en el Bridge";
+"Balcony" = "Balcón";

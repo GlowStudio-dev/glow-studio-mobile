@@ -178,6 +178,7 @@ struct BrightnessPill: View {
             let h = geo.size.height
             ZStack(alignment: .bottom) {
                 Rectangle().fill(.ultraThinMaterial)
+                Rectangle().fill(.black.opacity(0.35))
                 Rectangle()
                     .fill(LinearGradient(colors: [color, color.opacity(0.75)], startPoint: .top, endPoint: .bottom))
                     .frame(height: on ? max(18, h * value / 100) : 0)

@@ -196,3 +196,25 @@
 "Turn a room on or off" = "Slå et rom av eller på";
 "Activate a scene" = "Aktiver en scene";
 "Open Glow Studio and connect to the Hue Bridge." = "Åpne Glow Studio og koble til Hue Bridge.";
+
+"Rooms" = "Rom";
+"Zones" = "Soner";
+"All off" = "Alle av";
+"%lld on" = "%lld på";
+"Everything" = "Alt";
+"Simulated" = "Simulert";
+"%lld lights" = "%lld lamper";
+"Blink" = "Blink";
+"Describe a mood" = "Beskriv en stemning";
+"%lld ready-made" = "%lld ferdige";
+"No scenes yet. Make one in the scene studio." = "Ingen scener ennå. Lag en i scenestudioet.";
+"Show on the lights" = "Vis på lampene";
+"Version %@" = "Versjon %@";
+"Privacy" = "Personvern";
+"No account, no cloud" = "Ingen konto, ingen sky";
+"Health warning" = "Helseadvarsel";
+"Looking for your Bridge …" = "Leter etter Bridgen din …";
+"No Bridge found. Check that Glow Studio may use the local network: Settings → Privacy & Security → Local Network." = "Fant ingen Bridge. Sjekk at Glow Studio får bruke lokalt nettverk: Innstillinger → Personvern og sikkerhet → Lokalt nettverk.";
+"Wake up to light, or let the lights go off by themselves at night." = "Våkn til lys, eller la lyset slå seg av selv om kvelden.";
+"▶ uses the template now · ↓ saves it as a scene on the Bridge" = "▶ bruker malen nå · ↓ lagrer den som scene på Bridgen";
+"Balcony" = "Balkong";
