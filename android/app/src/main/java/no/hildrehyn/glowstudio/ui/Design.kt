@@ -45,7 +45,9 @@ val GlowColors = darkColorScheme(
 )
 
 @Composable
-fun GlowTheme(content: @Composable () -> Unit) = MaterialTheme(colorScheme = GlowColors, content = content)
+fun GlowTheme(content: @Composable () -> Unit) = MaterialTheme(colorScheme = GlowColors) {
+    Surface(color = Glow.bg, contentColor = Color.White, content = content)
+}
 
 /** Mørk bakgrunn med myke fargeskyer fra lyset som er på. */
 @Composable
