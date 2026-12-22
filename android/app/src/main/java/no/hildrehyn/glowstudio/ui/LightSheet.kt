@@ -1,0 +1,111 @@
+package no.hildrehyn.glowstudio.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import no.hildrehyn.glowstudio.hue.ColorMath
+import no.hildrehyn.glowstudio.hue.HueStore
+import no.hildrehyn.glowstudio.tr
+import kotlin.math.*
+
+/** Ark for én lampe: lysstyrke, fargehjul, hvitt lys, faste farger. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LightSheet(store: HueStore, id: String, onDismiss: () -> Unit) {
+    val st by store.state.collectAsState()
+    val l = st.lights[id] ?: return
+    var mode by remember { mutableIntStateOf(if (l.hasColor) 0 else 1) }
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Color(0xFF14151C)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                LightGlyph(Symbols.light(l.archetype), l.on, l.color) { store.toggleLight(id) }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(l.name, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text(if (l.on) "${l.brightness.toInt()} %" else tr("Off"), color = Color.White.copy(alpha = 0.6f))
+                }
+                Switch(l.on, { store.toggleLight(id) })
+            }
+            Spacer(Modifier.height(16.dp))
+            Text(tr("Brightness"), Modifier.fillMaxWidth(), fontWeight = FontWeight.Medium)
+            Slider(value = l.brightness.toFloat(), onValueChange = { store.setLight(id, it.toDouble()) }, valueRange = 1f..100f)
+            if (l.hasColor && l.hasCT) {
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                    SegmentedButton(mode == 0, { mode = 0 }, SegmentedButtonDefaults.itemShape(0, 2)) { Text(tr("Color")) }
+                    SegmentedButton(mode == 1, { mode = 1 }, SegmentedButtonDefaults.itemShape(1, 2)) { Text(tr("White")) }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            if (mode == 0 && l.hasColor) {
+                ColorWheel(l.color, Modifier.size(260.dp)) { store.setLightHex(id, ColorMath.toHex(it)) }
+                Spacer(Modifier.height(14.dp))
+                val presets = listOf("FF2D55", "FF9500", "FFCC00", "34C759", "5AC8FA", "007AFF", "AF52DE", "FF4FA3")
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(presets) { h -> Box(Modifier.size(38.dp).clip(CircleShape).background(ColorMath.hex(h)).clickable { store.setLightHex(id, h) }) }
+                }
+            } else if (l.hasCT) {
+                var m by remember(id) { mutableFloatStateOf(366f) }
+                Box(Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(16.dp))
+                    .background(Brush.horizontalGradient(listOf(ColorMath.mirek(153.0), ColorMath.mirek(500.0)))))
+                Slider(value = m, onValueChange = { m = it; store.setLightMirek(id, it.toDouble()) }, valueRange = l.mirekMin.toFloat()..l.mirekMax.toFloat())
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    listOf(tr("Cool") to 170.0, tr("Daylight") to 250.0, tr("Warm") to 370.0, tr("Candle") to 480.0).forEach { (n, v) ->
+                        AssistChip(onClick = { m = v.toFloat(); store.setLightMirek(id, v) }, label = { Text(n) })
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            TextButton(onClick = { store.identify(id) }) { Text(tr("Blink to find")) }
+        }
+    }
+}
+
+@Composable
+fun ColorWheel(current: Color, modifier: Modifier = Modifier, onPick: (Color) -> Unit) {
+    val haptic = LocalHapticFeedback.current
+    var knob by remember { mutableStateOf<Offset?>(null) }
+    var wheel by remember { mutableFloatStateOf(1f) }
+    fun pick(p: Offset) {
+        val c = Offset(wheel / 2, wheel / 2); val d = p - c
+        val r = min(d.getDistance(), wheel / 2); val a = atan2(d.y, d.x)
+        knob = c + Offset(cos(a) * r, sin(a) * r)
+        val hue = ((Math.toDegrees(a.toDouble()) + 360) % 360).toFloat()
+        onPick(Color.hsv(hue, (r / (wheel / 2)).coerceIn(0f, 1f), 1f))
+    }
+    Canvas(modifier.pointerInput(Unit) {
+        wheel = this.size.width.toFloat()
+        detectTapGestures { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); pick(it) }
+    }.pointerInput(Unit) { detectDragGestures { ch, _ -> pick(ch.position) } }) {
+        wheel = this.size.width
+        val hues = (0..12).map { Color.hsv((it * 30f) % 360f, 1f, 1f) }
+        drawCircle(Brush.sweepGradient(hues))
+        drawCircle(Brush.radialGradient(listOf(Color.White, Color.White.copy(alpha = 0f))))
+        val k = knob ?: center
+        drawCircle(Color.Black.copy(alpha = 0.35f), 18.dp.toPx(), k)
+        drawCircle(current, 14.dp.toPx(), k)
+        drawCircle(Color.White, 15.dp.toPx(), k, style = Stroke(3.dp.toPx()))
+    }
+}

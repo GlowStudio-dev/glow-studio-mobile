@@ -1,0 +1,82 @@
+package no.hildrehyn.glowstudio
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import kotlinx.coroutines.launch
+import no.hildrehyn.glowstudio.hue.HueStore
+import no.hildrehyn.glowstudio.ui.*
+
+class MainActivity : ComponentActivity() {
+    private val store: HueStore by viewModels()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        I18n.load(this)
+        enableEdgeToEdge()
+        // Demo og skjermbilder i CI: adb shell am start ... --ez demo true --es tab scenes --es room r1 --es light l1 --es sub studio
+        val demo = intent.getBooleanExtra("demo", false)
+        if (demo) store.startDemo()
+        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { if (!store.demo.value) store.refresh() } }
+
+        setContent {
+            GlowTheme {
+                val connected by store.connected.collectAsState()
+                if (!connected) ConnectScreen(store)
+                else App(store, intent.getStringExtra("tab"), intent.getStringExtra("room"), intent.getStringExtra("light"), intent.getStringExtra("sub"))
+            }
+        }
+    }
+}
+
+@Composable
+fun App(store: HueStore, startTab: String?, startRoom: String?, startLight: String?, startSub: String?) {
+    val nav = rememberNavController()
+    val entry by nav.currentBackStackEntryAsState()
+    val route = entry?.destination?.route ?: "home"
+    val tabs = listOf(Triple("home", Icons.Rounded.Home, "Home"), Triple("scenes", Icons.Rounded.AutoAwesome, "Scenes"), Triple("settings", Icons.Rounded.Settings, "Settings"))
+    LaunchedEffect(Unit) {
+        when (startTab) { "scenes" -> nav.navigate("scenes"); "settings" -> nav.navigate("settings") }
+        startRoom?.let { nav.navigate("room/$it") }
+        startSub?.let { nav.navigate(it) }
+    }
+    Scaffold(
+        containerColor = Glow.bg,
+        bottomBar = {
+            if (route in tabs.map { it.first }) NavigationBar(containerColor = Color(0xF0101118)) {
+                tabs.forEach { (r, icon, label) ->
+                    NavigationBarItem(selected = route == r, icon = { Icon(icon, null) }, label = { Text(tr(label)) },
+                        onClick = { nav.navigate(r) { popUpTo("home") { saveState = true }; launchSingleTop = true; restoreState = true } })
+                }
+            }
+        }
+    ) { pad ->
+        NavHost(nav, "home", Modifier.padding(bottom = pad.calculateBottomPadding())) {
+            composable("home") { HomeScreen(store) { nav.navigate("room/${it.id}") } }
+            composable("room/{id}") { e ->
+                val id = e.arguments?.getString("id") ?: return@composable
+                RoomScreen(store, id, if (id == startRoom) startLight else null) { nav.popBackStack() }
+            }
+            composable("scenes") { ScenesScreen(store, { nav.navigate("studio") }, { nav.navigate("templates") }) }
+            composable("studio") { StudioScreen(store) { nav.popBackStack() } }
+            composable("templates") { TemplatesScreen(store) { nav.popBackStack() } }
+            composable("settings") { SettingsScreen(store) }
+        }
+    }
+}

@@ -1,0 +1,155 @@
+package no.hildrehyn.glowstudio.ui
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+/** Felles utseende: samme Glow Studio-stil som iPhone-appen, med Androids egne vaner (Material 3). */
+object Glow {
+    val accent = Color(0xFF8C78FF)
+    val warm = Color(0xFFFFC773)
+    val bg = Color(0xFF090A0F)
+    val card = Color(0x14FFFFFF)
+    val cardBorder = Color(0x14FFFFFF)
+}
+
+val GlowColors = darkColorScheme(
+    primary = Glow.accent, onPrimary = Color.White, background = Glow.bg, surface = Color(0xFF14151C),
+    onBackground = Color.White, onSurface = Color.White, surfaceVariant = Color(0xFF1E2029), secondary = Glow.warm
+)
+
+@Composable
+fun GlowTheme(content: @Composable () -> Unit) = MaterialTheme(colorScheme = GlowColors, content = content)
+
+/** Mørk bakgrunn med myke fargeskyer fra lyset som er på. */
+@Composable
+fun GlowBackground(colors: List<Color>, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
+    val c = if (colors.isEmpty()) listOf(Glow.accent, Color(0xFF3366E6)) else colors.take(3)
+    val c0 by animateColorAsState(c[0], tween(800), label = "c0")
+    val c1 by animateColorAsState(c[minOf(1, c.size - 1)], tween(800), label = "c1")
+    Box(modifier.fillMaxSize().background(Glow.bg)) {
+        Canvas(Modifier.fillMaxSize().blur(110.dp)) {
+            drawCircle(c0.copy(alpha = 0.34f), radius = size.width * 0.6f, center = Offset(size.width * 0.15f, size.height * 0.1f))
+            drawCircle(c1.copy(alpha = 0.24f), radius = size.width * 0.5f, center = Offset(size.width * 0.95f, size.height * 0.4f))
+        }
+        content()
+    }
+}
+
+/** Glasskort med avrundede hjørner, valgfritt farget av lyset. */
+fun Modifier.glassCard(tint: Color? = null, corner: Dp = 22.dp): Modifier = this
+    .clip(RoundedCornerShape(corner))
+    .background(Glow.card)
+    .then(if (tint != null) Modifier.background(tint) else Modifier)
+    .border(1.dp, Glow.cardBorder, RoundedCornerShape(corner))
+
+@Composable
+fun SectionTitle(text: String) = Text(text, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 4.dp))
+
+/** Rundt ikon som lyser når noe er på. */
+@Composable
+fun LightGlyph(icon: ImageVector, on: Boolean, color: Color, size: Dp = 42.dp, onClick: (() -> Unit)? = null) {
+    val haptic = LocalHapticFeedback.current
+    Box(
+        Modifier.size(size).clip(CircleShape)
+            .background(if (on) Brush.linearGradient(listOf(color, color.copy(alpha = 0.75f))) else Brush.linearGradient(listOf(Color(0x26FFFFFF), Color(0x26FFFFFF))))
+            .then(if (onClick != null) Modifier.pointerInput(Unit) { detectTapGestures { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onClick() } } else Modifier),
+        contentAlignment = Alignment.Center
+    ) { Icon(icon, null, tint = if (on) Color.Black.copy(alpha = 0.75f) else Color.White.copy(alpha = 0.85f), modifier = Modifier.size(size * 0.5f)) }
+}
+
+/** Lysstyrke som stripe: dra bortover. */
+@Composable
+fun MiniBrightness(value: Double, on: Boolean, color: Color, modifier: Modifier = Modifier, onChange: (Double) -> Unit) {
+    var dragging by remember { mutableStateOf<Double?>(null) }
+    var width by remember { mutableFloatStateOf(1f) }
+    val haptic = LocalHapticFeedback.current
+    val v = dragging ?: if (on) value else 0.0
+    Box(modifier.fillMaxWidth().height(24.dp).clip(RoundedCornerShape(12.dp)).background(Color(0x4D000000))
+        .pointerInput(Unit) {
+            width = size.width.toFloat()
+            detectDragGestures(onDragEnd = { dragging = null }, onDragCancel = { dragging = null }) { ch, _ ->
+                val nv = (ch.position.x / width * 100).toDouble().coerceIn(1.0, 100.0)
+                if ((nv / 10).toInt() != ((dragging ?: -10.0) / 10).toInt()) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                dragging = nv; onChange(nv)
+            }
+        }
+        .pointerInput(Unit) { detectTapGestures { p -> onChange((p.x / size.width * 100).toDouble().coerceIn(1.0, 100.0)) } }
+    ) {
+        Box(Modifier.fillMaxHeight().fillMaxWidth((v / 100).toFloat().coerceIn(0f, 1f)).background(Brush.horizontalGradient(listOf(color.copy(alpha = 0.75f), color))))
+        Icon(Icons.Rounded.WbSunny, null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.padding(start = 7.dp).size(12.dp).align(Alignment.CenterStart))
+    }
+}
+
+/** Stor lysstyrkebryter som i Hurtiginnstillinger: dra opp og ned. */
+@Composable
+fun BrightnessPill(value: Double, on: Boolean, color: Color, modifier: Modifier = Modifier, onChange: (Double) -> Unit) {
+    var local by remember(value) { mutableDoubleStateOf(value) }
+    val haptic = LocalHapticFeedback.current
+    Box(modifier.clip(RoundedCornerShape(34.dp)).background(Color(0x59000000)).border(1.dp, Glow.cardBorder, RoundedCornerShape(34.dp))
+        .pointerInput(Unit) {
+            detectDragGestures { _, d ->
+                val nv = (local - d.y / size.height * 100).coerceIn(1.0, 100.0)
+                if ((nv / 10).toInt() != (local / 10).toInt()) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                local = nv; onChange(nv)
+            }
+        }, contentAlignment = Alignment.BottomCenter) {
+        Box(Modifier.fillMaxWidth().fillMaxHeight(if (on) (local / 100).toFloat().coerceIn(0.08f, 1f) else 0f)
+            .background(Brush.verticalGradient(listOf(color, color.copy(alpha = 0.75f)))))
+        Icon(if (on) Icons.Rounded.WbSunny else Icons.Rounded.LightMode, null, tint = if (on) Color.Black.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.7f),
+            modifier = Modifier.padding(bottom = 22.dp).size(28.dp))
+    }
+}
+
+object Symbols {
+    fun room(a: String, zone: Boolean = false): ImageVector = if (zone) Icons.Rounded.Layers else when (a) {
+        "living_room", "lounge", "tv" -> Icons.Rounded.Weekend
+        "kitchen" -> Icons.Rounded.Kitchen
+        "dining" -> Icons.Rounded.Restaurant
+        "bedroom", "kids_bedroom", "guest_room" -> Icons.Rounded.Bed
+        "bathroom", "toilet" -> Icons.Rounded.Shower
+        "office", "computer", "studio" -> Icons.Rounded.Computer
+        "hallway", "staircase", "front_door" -> Icons.Rounded.MeetingRoom
+        "garage", "carport" -> Icons.Rounded.DirectionsCar
+        "garden", "terrace", "balcony", "porch" -> Icons.Rounded.Park
+        "gym" -> Icons.Rounded.FitnessCenter
+        else -> Icons.Rounded.Home
+    }
+
+    fun light(a: String): ImageVector = when {
+        a.startsWith("ceiling") || a == "recessed_ceiling" -> Icons.Rounded.Lightbulb
+        a.startsWith("pendant") || a.startsWith("up_and_down") -> Icons.Rounded.EmojiObjects
+        a.startsWith("floor") || a == "hue_signe" -> Icons.Rounded.Highlight
+        a.startsWith("table") || a == "desk_lamp" -> Icons.Rounded.WbIncandescent
+        a == "hue_lightstrip" -> Icons.Rounded.LinearScale
+        a == "hue_play" -> Icons.Rounded.ViewColumn
+        a == "hue_go" -> Icons.Rounded.Circle
+        else -> Icons.Rounded.Lightbulb
+    }
+}

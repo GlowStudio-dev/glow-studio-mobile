@@ -1,0 +1,404 @@
+package no.hildrehyn.glowstudio.hue
+
+import android.app.Application
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.compose.ui.graphics.Color
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import okhttp3.Request
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
+
+data class Room(
+    val id: String, val name: String, val archetype: String, val grouped: String?,
+    val lightIds: List<String>, val isZone: Boolean = false
+)
+
+data class Light(
+    val id: String, val name: String, val on: Boolean, val brightness: Double, val color: Color,
+    val hasColor: Boolean = true, val hasCT: Boolean = true, val mirekMin: Double = 153.0, val mirekMax: Double = 500.0,
+    val archetype: String = "", val effects: List<String> = emptyList()
+)
+
+data class Scene(val id: String, val name: String, val group: String, val colors: List<Color>)
+
+data class HueState(
+    val rooms: List<Room> = emptyList(),
+    val lights: Map<String, Light> = emptyMap(),
+    val groupOn: Map<String, Boolean> = emptyMap(),
+    val groupBri: Map<String, Double> = emptyMap(),
+    val scenes: List<Scene> = emptyList(),
+    val error: String? = null,
+) {
+    fun lightsIn(r: Room) = r.lightIds.mapNotNull { lights[it] }
+    fun roomOn(r: Room) = r.grouped?.let { groupOn[it] } == true || lightsIn(r).any { it.on }
+    fun roomBri(r: Room) = r.grouped?.let { groupBri[it] } ?: 0.0
+}
+
+/** Alt appen vet om Bridgen og lysene. Endringer vises med en gang (hendelser fra Bridge). */
+class HueStore(app: Application) : AndroidViewModel(app) {
+    private val prefs: SharedPreferences = run {
+        val key = MasterKey.Builder(app).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
+        EncryptedSharedPreferences.create(app, "bridge", key,
+            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV, EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM)
+    }
+
+    val state = MutableStateFlow(HueState())
+    val connected = MutableStateFlow(false)
+    val demo = MutableStateFlow(false)
+    var client: HueClient? = null; private set
+    private var events: Job? = null
+    private val touched = mutableMapOf<String, Long>()
+
+    init {
+        val ip = prefs.getString("ip", null)
+        val key = prefs.getString("key", null)
+        if (ip != null && key != null) connect(BridgeInfo(ip, key, prefs.getString("client", null), prefs.getString("pin", null)))
+    }
+
+    fun connect(info: BridgeInfo) {
+        client = HueClient(info) { pin -> prefs.edit().putString("pin", pin).apply() }
+        prefs.edit().putString("ip", info.ip).putString("key", info.key).putString("client", info.clientKey)
+            .putString("pin", info.pin).apply()
+        demo.value = false
+        connected.value = true
+        viewModelScope.launch { refresh(); startEvents() }
+    }
+
+    fun forget() {
+        events?.cancel(); events = null
+        prefs.edit().clear().apply()
+        client = null; connected.value = false; demo.value = false; state.value = HueState()
+    }
+
+    // ------------------------------------------------------------ henting
+    suspend fun refresh() {
+        val c = client ?: return
+        try {
+            coroutineScope {
+                val r = async { c.get("room") }; val z = async { c.get("zone") }; val l = async { c.get("light") }
+                val g = async { c.get("grouped_light") }; val s = async { c.get("scene") }; val d = async { c.get("device") }
+                val byDevice = d.await().associate { dv ->
+                    dv.optString("id") to (dv.optJSONArray("services") ?: JSONArray()).objs()
+                        .filter { it.optString("rtype") == "light" }.map { it.optString("rid") }
+                }
+                fun parse(o: JSONObject, zone: Boolean): Room {
+                    val ids = (o.optJSONArray("children") ?: JSONArray()).objs().flatMap { ch ->
+                        when (ch.optString("rtype")) { "device" -> byDevice[ch.optString("rid")] ?: emptyList(); "light" -> listOf(ch.optString("rid")); else -> emptyList() }
+                    }
+                    val gl = (o.optJSONArray("services") ?: JSONArray()).objs().firstOrNull { it.optString("rtype") == "grouped_light" }?.optString("rid")
+                    val meta = o.optJSONObject("metadata") ?: JSONObject()
+                    return Room(o.optString("id"), meta.optString("name"), meta.optString("archetype"), gl, ids, zone)
+                }
+                val rooms = r.await().map { parse(it, false) }.sortedBy { it.name } + z.await().map { parse(it, true) }.sortedBy { it.name }
+                val lights = l.await().associate { it.optString("id") to parseLight(it) }
+                val gOn = mutableMapOf<String, Boolean>(); val gBri = mutableMapOf<String, Double>()
+                for (x in g.await()) {
+                    gOn[x.optString("id")] = x.optJSONObject("on")?.optBoolean("on") == true
+                    gBri[x.optString("id")] = x.optJSONObject("dimming")?.optDouble("brightness") ?: 0.0
+                }
+                val scenes = s.await().mapNotNull { x ->
+                    val grp = x.optJSONObject("group")?.optString("rid") ?: return@mapNotNull null
+                    val cols = (x.optJSONArray("actions") ?: JSONArray()).objs().take(5).mapNotNull { a ->
+                        val act = a.optJSONObject("action") ?: return@mapNotNull null
+                        act.optJSONObject("color")?.optJSONObject("xy")?.let { xy -> ColorMath.xy(xy.optDouble("x"), xy.optDouble("y")) }
+                            ?: act.optJSONObject("color_temperature")?.optDouble("mirek")?.takeIf { !it.isNaN() }?.let { ColorMath.mirek(it) }
+                    }
+                    Scene(x.optString("id"), x.optJSONObject("metadata")?.optString("name") ?: "", grp, cols.ifEmpty { listOf(Color(0xFFFFA040)) })
+                }.sortedBy { it.name }
+                state.value = HueState(rooms, lights, gOn, gBri, scenes, null)
+            }
+        } catch (e: Exception) {
+            state.value = state.value.copy(error = e.message)
+        }
+    }
+
+    private fun parseLight(o: JSONObject): Light {
+        val ct = o.optJSONObject("color_temperature")
+        val xy = o.optJSONObject("color")?.optJSONObject("xy")
+        val col = if (xy != null && ct?.optBoolean("mirek_valid") != true) ColorMath.xy(xy.optDouble("x"), xy.optDouble("y"))
+                  else ct?.optDouble("mirek")?.takeIf { !it.isNaN() }?.let { ColorMath.mirek(it) } ?: Color(0xFFFFD199)
+        val sch = ct?.optJSONObject("mirek_schema")
+        return Light(o.optString("id"), o.optJSONObject("metadata")?.optString("name") ?: "",
+            o.optJSONObject("on")?.optBoolean("on") == true, o.optJSONObject("dimming")?.optDouble("brightness") ?: 100.0, col,
+            o.has("color"), ct != null, sch?.optDouble("mirek_minimum") ?: 153.0, sch?.optDouble("mirek_maximum") ?: 500.0,
+            o.optJSONObject("metadata")?.optString("archetype") ?: "",
+            (o.optJSONObject("effects")?.optJSONArray("effect_values") ?: JSONArray()).let { a -> (0 until a.length()).map { a.getString(it) } })
+    }
+
+    // ------------------------------------------------------------ hendelser (endringer med en gang)
+    private fun startEvents() {
+        events?.cancel()
+        val c = client ?: return
+        events = viewModelScope.launch(Dispatchers.IO) {
+            val http = c.http.newBuilder().readTimeout(0, TimeUnit.SECONDS).build()
+            while (isActive) {
+                try {
+                    val req = Request.Builder().url("https://${c.info.ip}/eventstream/clip/v2")
+                        .header("hue-application-key", c.info.key).header("Accept", "text/event-stream").build()
+                    http.newCall(req).execute().use { r ->
+                        val src = r.body?.source() ?: return@use
+                        while (isActive) {
+                            val line = src.readUtf8Line() ?: break
+                            if (!line.startsWith("data:")) continue
+                            val arr = JSONArray(line.removePrefix("data:").trim())
+                            withContext(Dispatchers.Main) { for (ev in arr.objs()) applyEvent(ev) }
+                        }
+                    }
+                } catch (_: Exception) {}
+                delay(3000)
+                refresh()
+            }
+        }
+    }
+
+    private fun recentlyTouched(id: String) = System.currentTimeMillis() - (touched[id] ?: 0) < 2500
+    private fun touch(ids: List<String>) { val now = System.currentTimeMillis(); ids.forEach { touched[it] = now } }
+
+    private var refreshSoon: Job? = null
+    private fun applyEvent(ev: JSONObject) {
+        val type = ev.optString("type")
+        for (d in (ev.optJSONArray("data") ?: JSONArray()).objs()) {
+            val id = d.optString("id")
+            if (recentlyTouched(id)) continue
+            val st = state.value
+            when (d.optString("type")) {
+                "light" -> if (type == "update") st.lights[id]?.let { l ->
+                    var n = l
+                    d.optJSONObject("on")?.let { n = n.copy(on = it.optBoolean("on")) }
+                    d.optJSONObject("dimming")?.let { n = n.copy(brightness = it.optDouble("brightness")) }
+                    d.optJSONObject("color")?.optJSONObject("xy")?.let { n = n.copy(color = ColorMath.xy(it.optDouble("x"), it.optDouble("y"))) }
+                    d.optJSONObject("color_temperature")?.let { ct -> if (ct.optBoolean("mirek_valid", true) && ct.has("mirek")) n = n.copy(color = ColorMath.mirek(ct.optDouble("mirek"))) }
+                    state.value = st.copy(lights = st.lights + (id to n))
+                }
+                "grouped_light" -> if (type == "update") {
+                    var s2 = st
+                    d.optJSONObject("on")?.let { s2 = s2.copy(groupOn = s2.groupOn + (id to it.optBoolean("on"))) }
+                    d.optJSONObject("dimming")?.let { s2 = s2.copy(groupBri = s2.groupBri + (id to it.optDouble("brightness"))) }
+                    state.value = s2
+                }
+                "scene", "room", "zone", "device" -> {
+                    refreshSoon?.cancel()
+                    refreshSoon = viewModelScope.launch { delay(800); refresh() }
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ handlinger
+    fun setRoom(r: Room, on: Boolean) {
+        val g = r.grouped ?: return
+        touch(listOf(g) + r.lightIds)
+        val st = state.value
+        state.value = st.copy(groupOn = st.groupOn + (g to on), lights = st.lights.mapValues { (k, v) -> if (k in r.lightIds) v.copy(on = on) else v })
+        val c = client ?: return
+        viewModelScope.launch { runCatching { c.put("grouped_light", g, json("on" to json("on" to on))) } }
+    }
+
+    private val groupPending = mutableMapOf<String, Double>()
+    private val groupBusy = mutableSetOf<String>()
+
+    /** Bridge tar ca. én gruppekommando i sekundet: første med en gang, så høyst én per 0,8 s med myk overgang. */
+    fun setRoom(r: Room, brightness: Double) {
+        val g = r.grouped ?: return
+        touch(listOf(g) + r.lightIds)
+        val st = state.value
+        state.value = st.copy(groupBri = st.groupBri + (g to brightness), groupOn = st.groupOn + (g to true),
+            lights = st.lights.mapValues { (k, v) -> if (k in r.lightIds) v.copy(brightness = brightness, on = true) else v })
+        val c = client ?: return
+        groupPending[g] = brightness
+        if (g in groupBusy) return
+        groupBusy += g
+        viewModelScope.launch {
+            while (true) {
+                val b = groupPending.remove(g) ?: break
+                runCatching { c.put("grouped_light", g, json("dimming" to json("brightness" to max(1.0, b)), "on" to json("on" to true), "dynamics" to json("duration" to 600))) }
+                delay(800)
+            }
+            groupBusy -= g
+        }
+    }
+
+    fun toggleLight(id: String) {
+        val l = state.value.lights[id] ?: return
+        touch(listOf(id))
+        state.value = state.value.copy(lights = state.value.lights + (id to l.copy(on = !l.on)))
+        val c = client ?: return
+        viewModelScope.launch { runCatching { c.put("light", id, json("on" to json("on" to !l.on))) } }
+    }
+
+    private val lightPending = mutableMapOf<String, JSONObject>()
+    private val lightBusy = mutableSetOf<String>()
+    private fun sendLight(id: String, body: JSONObject) {
+        touch(listOf(id))
+        val c = client ?: return
+        lightPending[id] = body
+        if (id in lightBusy) return
+        lightBusy += id
+        viewModelScope.launch {
+            while (true) {
+                val b = lightPending.remove(id) ?: break
+                runCatching { c.put("light", id, b) }
+                delay(110)
+            }
+            lightBusy -= id
+        }
+    }
+
+    private fun updateLight(id: String, f: (Light) -> Light) {
+        val l = state.value.lights[id] ?: return
+        state.value = state.value.copy(lights = state.value.lights + (id to f(l)))
+    }
+
+    fun setLight(id: String, brightness: Double) {
+        updateLight(id) { it.copy(brightness = brightness, on = true) }
+        sendLight(id, json("dimming" to json("brightness" to max(1.0, brightness)), "on" to json("on" to true)))
+    }
+
+    fun setLightHex(id: String, hex: String) {
+        updateLight(id) { it.copy(color = ColorMath.hex(hex), on = true) }
+        val (x, y) = ColorMath.hexToXy(hex)
+        sendLight(id, json("color" to json("xy" to json("x" to x, "y" to y)), "on" to json("on" to true)))
+    }
+
+    fun setLightMirek(id: String, mirek: Double) {
+        val l = state.value.lights[id] ?: return
+        val m = min(l.mirekMax, max(l.mirekMin, mirek))
+        updateLight(id) { it.copy(color = ColorMath.mirek(m), on = true) }
+        sendLight(id, json("color_temperature" to json("mirek" to m.toInt()), "on" to json("on" to true)))
+    }
+
+    fun identify(id: String) {
+        val c = client ?: return
+        viewModelScope.launch { runCatching { c.put("light", id, json("identify" to json("action" to "identify"))) } }
+    }
+
+    fun recall(s: Scene) {
+        if (demo.value) {
+            val st = state.value
+            val r = st.rooms.firstOrNull { it.id == s.group } ?: return
+            state.value = st.copy(lights = st.lights.mapValues { (k, v) ->
+                val i = r.lightIds.indexOf(k)
+                if (i >= 0) v.copy(on = true, color = s.colors[i % s.colors.size]) else v
+            }, groupOn = st.groupOn + ((r.grouped ?: "") to true))
+            return
+        }
+        val c = client ?: return
+        viewModelScope.launch { runCatching { c.put("scene", s.id, json("recall" to json("action" to "active"))) }; delay(600); refresh() }
+    }
+
+    fun allOff() {
+        state.value.rooms.filter { !it.isZone }.forEach { setRoom(it, false) }
+    }
+
+    // ------------------------------------------------------------ scenestudio
+    /** Fargelegger rommet med en stemning: lampene får hver sin farge fra paletten. */
+    fun applyMood(r: Room, m: Mood) {
+        val ids = r.lightIds.filter { state.value.lights[it]?.hasColor == true }
+        ids.forEachIndexed { i, id ->
+            val hex = m.colors[i % m.colors.size]
+            val bri = m.briMin + (m.briMax - m.briMin) * ((i * 37) % 100) / 100.0
+            updateLight(id) { it.copy(color = ColorMath.hex(hex), on = true, brightness = bri) }
+            if (!demo.value) {
+                val (x, y) = ColorMath.hexToXy(hex)
+                sendLight(id, json("on" to json("on" to true), "dimming" to json("brightness" to bri), "color" to json("xy" to json("x" to x, "y" to y))))
+            }
+        }
+    }
+
+    /** Lagrer lysene i rommet akkurat nå som en Hue-scene på Bridgen (vises også i Philips Hue-appen). */
+    fun saveScene(r: Room, name: String, done: (Boolean) -> Unit) {
+        val st = state.value
+        if (demo.value) {
+            state.value = st.copy(scenes = st.scenes + Scene("s" + System.nanoTime(), name, r.id, st.lightsIn(r).filter { it.on }.map { it.color }.ifEmpty { listOf(Color.White) }))
+            done(true); return
+        }
+        val c = client ?: return done(false)
+        val actions = JSONArray()
+        for (l in st.lightsIn(r)) {
+            val act = json("on" to json("on" to l.on))
+            if (l.on) {
+                act.put("dimming", json("brightness" to max(1.0, l.brightness)))
+                if (l.hasColor) { val (x, y) = ColorMath.hexToXy(ColorMath.toHex(l.color)); act.put("color", json("xy" to json("x" to x, "y" to y))) }
+            }
+            actions.put(json("target" to json("rid" to l.id, "rtype" to "light"), "action" to act))
+        }
+        val body = json("metadata" to json("name" to name.take(32)), "group" to json("rid" to r.id, "rtype" to if (r.isZone) "zone" else "room"), "actions" to actions)
+        viewModelScope.launch {
+            val ok = runCatching { c.post("scene", body) }.isSuccess
+            refresh(); done(ok)
+        }
+    }
+
+    fun deleteScene(s: Scene) {
+        state.value = state.value.copy(scenes = state.value.scenes.filter { it.id != s.id })
+        val c = client ?: return
+        if (!demo.value) viewModelScope.launch { runCatching { c.delete("scene", s.id) } }
+    }
+
+    // ------------------------------------------------------------ demo
+    fun startDemo() {
+        demo.value = true; connected.value = true
+        val pal = listOf(0xFFFF4FA3, 0xFF8B5CF6, 0xFF3DDBD9, 0xFFFFA040, 0xFFFFE29A, 0xFF7CF5A8).map { Color(it) }
+        val types = listOf("ceiling_round", "floor_shade", "up_and_down_up", "up_and_down_down", "pendant_round", "hue_lightstrip", "hue_play", "hue_go", "table_shade")
+        val lights = (1..9).associate { i ->
+            "l$i" to Light("l$i", if (i == 3) "Ensis ↑" else if (i == 4) "Ensis ↓" else "${tr0("Light")} $i", i <= 7, 70.0, pal[(i - 1) % pal.size], archetype = types[i - 1])
+        }
+        state.value = HueState(
+            rooms = listOf(Room("r1", tr0("Living room"), "living_room", "g1", listOf("l1", "l2", "l3", "l4")),
+                           Room("r2", tr0("Kitchen"), "kitchen", "g2", listOf("l5", "l6", "l7")),
+                           Room("r3", tr0("Bedroom"), "bedroom", "g3", listOf("l8", "l9"))),
+            lights = lights, groupOn = mapOf("g1" to true, "g2" to true, "g3" to false), groupBri = mapOf("g1" to 70.0, "g2" to 60.0, "g3" to 40.0),
+            scenes = listOf(Scene("s1", "Neon", "r1", listOf(pal[0], pal[1], pal[2])), Scene("s2", tr0("Relax"), "r1", listOf(pal[3], pal[4])),
+                            Scene("s3", tr0("Concentrate"), "r2", listOf(Color.White, pal[2]))))
+    }
+}
+
+private fun tr0(s: String) = no.hildrehyn.glowstudio.tr(s)
+
+fun JSONArray.objs(): List<JSONObject> = (0 until length()).mapNotNull { optJSONObject(it) }
+
+object ColorMath {
+    fun xy(x: Double, y: Double): Color {
+        val z = 1 - x - y; val Y = 1.0; val X = Y / max(y, 1e-4) * x; val Z = Y / max(y, 1e-4) * z
+        var r = X * 1.656492 - Y * 0.354851 - Z * 0.255038
+        var g = -X * 0.707196 + Y * 1.655397 + Z * 0.036152
+        var b = X * 0.051713 - Y * 0.121364 + Z * 1.011530
+        val m = maxOf(r, g, b, 1.0); r /= m; g /= m; b /= m
+        fun gm(v: Double) = if (v <= 0.0031308) 12.92 * v else 1.055 * v.pow(1 / 2.4) - 0.055
+        return Color(gm(r).coerceIn(0.0, 1.0).toFloat(), gm(g).coerceIn(0.0, 1.0).toFloat(), gm(b).coerceIn(0.0, 1.0).toFloat())
+    }
+
+    fun mirek(m: Double): Color {
+        val t = ((m - 153) / (500 - 153)).coerceIn(0.0, 1.0)
+        return Color(1f, (0.95 - 0.25 * t).toFloat(), (0.95 - 0.6 * t).toFloat())
+    }
+
+    fun hex(h: String): Color = Color(0xFF000000 or h.take(6).toLong(16))
+
+    fun toHex(c: Color): String = "%02X%02X%02X".format((c.red * 255).toInt(), (c.green * 255).toInt(), (c.blue * 255).toInt())
+
+    fun hexToXy(h: String): Pair<Double, Double> {
+        val v = h.take(6).toLong(16)
+        fun lin(c: Double) = if (c > 0.04045) ((c + 0.055) / 1.055).pow(2.4) else c / 12.92
+        val r = lin(((v shr 16) and 255) / 255.0); val g = lin(((v shr 8) and 255) / 255.0); val b = lin((v and 255) / 255.0)
+        val X = r * 0.664511 + g * 0.154324 + b * 0.162028
+        val Y = r * 0.283881 + g * 0.668433 + b * 0.047685
+        val Z = r * 0.000088 + g * 0.072310 + b * 0.986039
+        val s = X + Y + Z
+        return if (s > 0) Pair(X / s, Y / s) else Pair(0.3227, 0.329)
+    }
+
+    fun blend(cs: List<Color>): Color = if (cs.isEmpty()) Color(0xFFFFC773) else
+        Color(cs.map { it.red }.average().toFloat(), cs.map { it.green }.average().toFloat(), cs.map { it.blue }.average().toFloat())
+}

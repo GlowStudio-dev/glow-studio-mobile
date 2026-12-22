@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bridge har et eget sertifikat; Glow Studio fester det første gang (som PC- og iPhone-appen). Ingen klartekst. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+</network-security-config>
