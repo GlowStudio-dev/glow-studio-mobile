@@ -3,14 +3,6 @@ import CryptoKit
 import AuthenticationServices
 import UIKit
 
-/// Nøklene for «Styr hjemmefra». Lagres kryptert i nøkkelringen, aldri i filer eller logger.
-struct RemoteAuth: Codable, Equatable {
-    var access: String
-    var refresh: String
-    var expires: Date
-    var appKey: String?          // hue-application-key for Bridgen via skyen
-}
-
 enum RemoteError: LocalizedError {
     case notConfigured, cancelled, denied, failed(String)
 
@@ -26,7 +18,7 @@ enum RemoteError: LocalizedError {
 
 /// Philips Hue Remote API: innlogging med Hue-kontoen (OAuth2 med PKCE) og kommandoer via api.meethue.com/route.
 enum HueRemote {
-    static let base = "https://api.meethue.com"
+    static let base = hueCloudBase
     static let callbackScheme = "glowstudio"
     static let redirect = "glowstudio://hue-auth"
 

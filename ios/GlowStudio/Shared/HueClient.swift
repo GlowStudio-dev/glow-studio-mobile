@@ -9,6 +9,17 @@ struct BridgeInfo: Codable, Equatable {
     var name: String?
 }
 
+/// Nøklene for «Styr hjemmefra». Lagres kryptert i nøkkelringen, aldri i filer eller logger.
+struct RemoteAuth: Codable, Equatable {
+    var access: String
+    var refresh: String
+    var expires: Date
+    var appKey: String?          // hue-application-key for Bridgen via skyen
+}
+
+/// Philips Hue sin sky (Remote API).
+let hueCloudBase = "https://api.meethue.com"
+
 enum HueError: LocalizedError {
     case linkButton, http(Int), bad(String), notConnected
 
@@ -65,7 +76,7 @@ final class HueClient: NSObject, URLSessionDelegate {
 
     // MARK: forespørsler
     private func request(_ method: String, _ path: String, body: Any? = nil, auth: Bool = true, timeout: TimeInterval? = nil) async throws -> Any {
-        let host = remote != nil ? "\(HueRemote.base)/route" : "https://\(info.ip)"
+        let host = remote != nil ? "\(hueCloudBase)/route" : "https://\(info.ip)"
         guard let url = URL(string: host + path) else { throw HueError.bad("URL") }
         var r = URLRequest(url: url)
         r.httpMethod = method
