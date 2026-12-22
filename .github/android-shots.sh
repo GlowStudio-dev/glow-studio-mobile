@@ -17,3 +17,5 @@ shot a-scenes --ez demo true --es tab scenes
 shot a-templates --ez demo true --es tab scenes --es sub templates
 shot a-settings --ez demo true --es tab settings
 ls -la shots
+adb logcat -d -b crash > shots/crash.txt || true
+adb logcat -d | grep -E 'AndroidRuntime|glowstudio' | tail -80 >> shots/crash.txt || true

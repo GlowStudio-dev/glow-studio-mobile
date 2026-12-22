@@ -25,6 +25,8 @@ jobs:
   screens:
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -44,8 +46,8 @@ jobs:
           script: bash .github/android-shots.sh
       - name: Last opp til grenen screens-android
         run: |
-          mkdir -p /tmp/s && cp shots/*.png /tmp/s/
+          mkdir -p /tmp/s && cp shots/*.png shots/*.txt /tmp/s/
           git config user.name ci && git config user.email ci@users.noreply.github.com
           git checkout --orphan screens-android && git rm -rf . -q
-          cp /tmp/s/*.png . && git add *.png && git commit -qm "Android-skjermbilder ${GITHUB_SHA::7}"
+          cp /tmp/s/* . && git add *.png *.txt && git commit -qm "Android-skjermbilder ${GITHUB_SHA::7}"
           git push -f origin screens-android
