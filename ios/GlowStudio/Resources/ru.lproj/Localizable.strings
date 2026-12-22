@@ -179,3 +179,20 @@
 "Wind down" = "Отбой";
 "e.g. cozy movie night, Christmas, gaming …" = "например, уютный киновечер, Рождество, игры …";
 "for Philips Hue" = "для Philips Hue";
+
+"Skip" = "Пропустить";
+"Here" = "Здесь";
+"Find" = "Найти";
+"Point at the lights (recommended)" = "Указать на лампы (рекомендуется)";
+"%lld lights placed" = "Размещено ламп: %lld";
+"Found “%@”" = "«%@» найдена";
+"Couldn’t see “%@”. Point at it and tap Here, or try Find again." = "Не удалось увидеть «%@». Наведите на неё и нажмите «Здесь» или снова «Найти».";
+"Drag the light to move it. Lights in the same fixture move together." = "Перетащите лампу, чтобы переместить её. Лампы одного светильника двигаются вместе.";
+"Tap a light to turn it on or off. Drag it to move it, or hold to set its height." = "Нажмите на лампу, чтобы включить или выключить. Перетащите, чтобы переместить, или удерживайте, чтобы задать высоту.";
+"Turn all the lights off." = "Выключить весь свет.";
+"Turn your rooms on and off from the Home Screen." = "Включайте и выключайте комнаты с экрана «Домой».";
+"Turn everything off" = "Выключить всё";
+"Toggle a room" = "Переключить комнату";
+"Turn a room on or off" = "Включить или выключить комнату";
+"Activate a scene" = "Включить сцену";
+"Open Glow Studio and connect to the Hue Bridge." = "Откройте Glow Studio и подключитесь к Hue Bridge.";

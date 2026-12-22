@@ -96,3 +96,13 @@ enum EffectNames {
         String(localized: String.LocalizationValue(en[e] ?? e.replacingOccurrences(of: "_", with: " ").capitalized))
     }
 }
+
+extension HueStore {
+    /// Slår en lampe av/på straks (uten overgang). Brukes av lampesøket; endrer ikke det appen viser.
+    func flash(_ id: String, on: Bool, brightness: Double? = nil) async {
+        guard !demo, let c = client else { return }
+        var body: [String: Any] = ["on": ["on": on], "dynamics": ["duration": 0]]
+        if let b = brightness, on { body["dimming"] = ["brightness": max(1, b)] }
+        _ = try? await c.put("light", id, body)
+    }
+}

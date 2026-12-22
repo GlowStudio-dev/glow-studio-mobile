@@ -106,7 +106,7 @@ final class SyncStore: ObservableObject {
         do {
             let sent = Set(UserDefaults.standard.stringArray(forKey: "syncSentFiles") ?? [])
             var done = sent
-            let models = home.plan.floors.flatMap { f in [f.model].compactMap { $0 } + f.rooms.compactMap(\.model) }
+            let models = home.plan.syncFiles
             for m in models where !sent.contains(m) {
                 let url = HomeStore.scans.appendingPathComponent(m)
                 guard let data = try? Data(contentsOf: url) else { continue }
@@ -130,6 +130,14 @@ final class SyncStore: ObservableObject {
             let r = try await GlowSync.request(peer, "plan.get", [:])
             guard let p = r["plan"], !(p is NSNull) else { status = String(localized: "The PC has no floor plan yet."); return }
             let plan = try JSONDecoder().decode(HomePlan.self, from: JSONSerialization.data(withJSONObject: p))
+            for name in plan.syncFiles {                 // modeller og vegg-/gulvbilder vi ikke har ennå
+                let url = HomeStore.scans.appendingPathComponent(name)
+                if FileManager.default.fileExists(atPath: url.path) { continue }
+                if let f = try? await GlowSync.request(peer, "file.get", ["name": name], timeout: 120),
+                   let b64 = f["data"] as? String, let data = Data(base64Encoded: b64) {
+                    try? data.write(to: url, options: .atomic)
+                }
+            }
             home.replace(with: plan)
             status = String(localized: "Floor plan fetched from \(peer.name).")
         } catch {
@@ -150,5 +158,18 @@ enum UIDeviceName {
         #else
         return "Mobil"
         #endif
+    }
+}
+
+extension HomePlan {
+    /// Filer planen viser til: 3D-modeller og bilder av vegger og gulv.
+    var syncFiles: [String] {
+        var out: [String] = []
+        for f in floors {
+            if let m = f.model { out.append(m) }
+            for r in f.rooms { out += [r.model, r.floorTex].compactMap { $0 } }
+            for w in f.walls ?? [] { if let t = w.tex { out.append(t) } }
+        }
+        return Array(Set(out)).sorted()
     }
 }

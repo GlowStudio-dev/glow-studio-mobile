@@ -7,6 +7,7 @@ import SceneKit
 /// 3D-scanning med RoomPlan (krever LiDAR: iPhone Pro / iPad Pro).
 final class RoomScanController: UIViewController, RoomCaptureViewDelegate {
     let arSession = ARSession()          // deles med lampe-utpekingen etterpå, så koordinatene er de samme
+    let textures = TextureCapture()      // bilder av vegger og gulv
     private var captureView: RoomCaptureView!
     private(set) var result: CapturedRoom?
     var onResult: ((CapturedRoom?) -> Void)?
@@ -22,6 +23,7 @@ final class RoomScanController: UIViewController, RoomCaptureViewDelegate {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         captureView.captureSession.run(configuration: RoomCaptureSession.Configuration())
+        textures.start(arSession)
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -30,7 +32,10 @@ final class RoomScanController: UIViewController, RoomCaptureViewDelegate {
         arSession.pause()
     }
 
-    func finish() { captureView.captureSession.stop(pauseARSession: false) }
+    func finish() {
+        textures.stop()
+        captureView.captureSession.stop(pauseARSession: false)
+    }
 
     func captureView(shouldPresent roomDataForProcessing: CapturedRoomData, error: Error?) -> Bool { true }
 
@@ -58,8 +63,33 @@ enum PlanBuilder {
         return Wall(c.x - d.x * half, c.y - d.y * half, c.x + d.x * half, c.y + d.y * half, kind)
     }
 
-    static func convert(_ room: CapturedRoom, name: String, gid: String?) -> ScannedRoom {
-        var walls = room.walls.map { segment($0, kind: "wall") }
+    static func convert(_ room: CapturedRoom, name: String, gid: String?, textures: TextureCapture? = nil) -> ScannedRoom {
+        let folder = HomeStore.scans
+        let stamp = Int(Date().timeIntervalSince1970)
+        let up = SIMD3<Float>(0, 1, 0)
+        let centers = room.walls.map { SIMD3<Float>($0.transform.columns.3.x, 0, $0.transform.columns.3.z) }
+        let roomMid = centers.isEmpty ? SIMD3<Float>(0, 0, 0) : centers.reduce(SIMD3<Float>(repeating: 0), +) / Float(centers.count)
+        var walls: [Wall] = []
+        for (i, s) in room.walls.enumerated() {
+            let t = s.transform
+            let c = SIMD3<Float>(t.columns.3.x, t.columns.3.y, t.columns.3.z)
+            let d = simd_normalize(SIMD3<Float>(t.columns.0.x, 0, t.columns.0.z))
+            let half = s.dimensions.x / 2, hh = s.dimensions.y / 2
+            var p1 = c - d * half, p2 = c + d * half
+            // innsiden av veggen: siden som vender mot midten av rommet
+            var n = simd_cross(d, up)
+            if simd_dot(roomMid - SIMD3<Float>(c.x, 0, c.z), n) < 0 { n = -n }
+            // sett fra innsiden skal (x1, y1) være til venstre – da vet PC-en og telefonen hvordan bildet skal ligge
+            let right = simd_cross(-n, up)
+            if simd_dot(right, p2 - p1) < 0 { swap(&p1, &p2) }
+            var tex: String?
+            if let textures {
+                let corners = [SIMD3(p1.x, c.y + hh, p1.z), SIMD3(p2.x, c.y + hh, p2.z), SIMD3(p2.x, c.y - hh, p2.z), SIMD3(p1.x, c.y - hh, p1.z)]
+                tex = textures.texture(corners: corners, normal: n, aspect: CGFloat(s.dimensions.x / max(0.1, s.dimensions.y)),
+                                       name: "wall-\(stamp)-\(i)", into: folder)
+            }
+            walls.append(Wall(Double(p1.x), Double(p1.z), Double(p2.x), Double(p2.z), "wall", tex: tex))
+        }
         walls += room.windows.map { segment($0, kind: "window") }
         walls += room.doors.map { segment($0, kind: "door") }
         walls += room.openings.map { segment($0, kind: "opening") }
@@ -69,16 +99,29 @@ enum PlanBuilder {
         }
         if b.isNull { b = CGRect(x: 0, y: 0, width: 3, height: 3) }
         var poly: [[Double]]?
-        if #available(iOS 17.0, *), let fl = room.floors.first, fl.polygonCorners.count >= 3 {
+        var floorY: Float = room.walls.map { $0.transform.columns.3.y - $0.dimensions.y / 2 }.min() ?? 0
+        if let fl = room.floors.first, fl.polygonCorners.count >= 3 {
             poly = fl.polygonCorners.map { p in
                 let w = fl.transform * SIMD4<Float>(p.x, p.y, p.z, 1)
                 return [Double(w.x), Double(w.z)]
             }
+            floorY = fl.transform.columns.3.y
         }
         let height = room.walls.map { Double($0.dimensions.y) }.max()
-        let r = PlanRoom(name: name, gid: gid, x: b.minX, y: b.minY, w: max(1, b.width), h: max(1, b.height),
+        var r = PlanRoom(name: name, gid: gid, x: b.minX, y: b.minY, w: max(1, b.width), h: max(1, b.height),
                          outdoor: nil, poly: poly, height: height, model: nil)
-        return ScannedRoom(room: r, walls: walls, bounds: b)
+        if let textures {
+            let x0 = Float(b.minX), x1 = Float(b.maxX), z0 = Float(b.minY), z1 = Float(b.maxY)
+            r.floorTex = textures.texture(corners: [SIMD3(x0, floorY, z0), SIMD3(x1, floorY, z0), SIMD3(x1, floorY, z1), SIMD3(x0, floorY, z1)],
+                                          normal: up, aspect: CGFloat((x1 - x0) / max(0.1, z1 - z0)), name: "floor-\(stamp)", into: folder)
+        }
+        let furniture: [Furniture] = room.objects.map { o in
+            let t = o.transform
+            return Furniture(type: "\(o.category)", x: Double(t.columns.3.x), y: Double(t.columns.3.z),
+                             w: Double(o.dimensions.x), d: Double(o.dimensions.z), h: Double(o.dimensions.y),
+                             rot: Double(atan2(t.columns.0.z, t.columns.0.x)))
+        }
+        return ScannedRoom(room: r, walls: walls, bounds: b, furniture: furniture)
     }
 
     /// Fra hjørner målt opp med AR (iPad/iPhone uten LiDAR).
@@ -176,7 +219,8 @@ struct ScanRoomView: View {
 
     private func save() {
         guard let room = captured else { return }
-        var scanned = PlanBuilder.convert(room, name: name.isEmpty ? String(localized: "Room") : name, gid: gid)
+        var scanned = PlanBuilder.convert(room, name: name.isEmpty ? String(localized: "Room") : name, gid: gid,
+                                          textures: controller.textures)
         scanned.lamps = pointed
         let file = "scan-\(Int(Date().timeIntervalSince1970)).usdz"
         if (try? room.export(to: HomeStore.scans.appendingPathComponent(file))) != nil {

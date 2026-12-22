@@ -179,3 +179,20 @@
 "Wind down" = "Relaxamento";
 "e.g. cozy movie night, Christmas, gaming …" = "ex.: noite de cinema aconchegante, Natal, games …";
 "for Philips Hue" = "para Philips Hue";
+
+"Skip" = "Pular";
+"Here" = "Aqui";
+"Find" = "Encontrar";
+"Point at the lights (recommended)" = "Apontar para as luzes (recomendado)";
+"%lld lights placed" = "%lld luzes posicionadas";
+"Found “%@”" = "“%@” encontrada";
+"Couldn’t see “%@”. Point at it and tap Here, or try Find again." = "Não deu para ver “%@”. Aponte para ela e toque em Aqui, ou tente Encontrar de novo.";
+"Drag the light to move it. Lights in the same fixture move together." = "Arraste a luz para movê-la. Luzes da mesma luminária se movem juntas.";
+"Tap a light to turn it on or off. Drag it to move it, or hold to set its height." = "Toque numa luz para ligar ou desligar. Arraste para mover ou segure para ajustar a altura.";
+"Turn all the lights off." = "Desligar todas as luzes.";
+"Turn your rooms on and off from the Home Screen." = "Ligue e desligue seus cômodos na Tela de Início.";
+"Turn everything off" = "Desligar tudo";
+"Toggle a room" = "Alternar um cômodo";
+"Turn a room on or off" = "Ligar ou desligar um cômodo";
+"Activate a scene" = "Ativar uma cena";
+"Open Glow Studio and connect to the Hue Bridge." = "Abra o Glow Studio e conecte-se à Hue Bridge.";

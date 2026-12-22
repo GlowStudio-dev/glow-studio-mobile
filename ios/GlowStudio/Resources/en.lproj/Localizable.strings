@@ -1,1 +1,21 @@
 /* English (base) – nøklene er engelske */
+
+"Skip" = "Skip";
+"Here" = "Here";
+"Find" = "Find";
+"Point at the lights (recommended)" = "Point at the lights (recommended)";
+"%lld lights placed" = "%lld lights placed";
+"Found “%@”" = "Found “%@”";
+"Couldn’t see “%@”. Point at it and tap Here, or try Find again." = "Couldn’t see “%@”. Point at it and tap Here, or try Find again.";
+"Drag the light to move it. Lights in the same fixture move together." = "Drag the light to move it. Lights in the same fixture move together.";
+"Tap a light to turn it on or off. Drag it to move it, or hold to set its height." = "Tap a light to turn it on or off. Drag it to move it, or hold to set its height.";
+"Turn all the lights off." = "Turn all the lights off.";
+"Turn your rooms on and off from the Home Screen." = "Turn your rooms on and off from the Home Screen.";
+"Turn everything off" = "Turn everything off";
+"Toggle a room" = "Toggle a room";
+"Turn a room on or off" = "Turn a room on or off";
+"Activate a scene" = "Activate a scene";
+"Open Glow Studio and connect to the Hue Bridge." = "Open Glow Studio and connect to the Hue Bridge.";
+"Hue room" = "Hue room";
+"Processing …" = "Processing …";
+"Not linked" = "Not linked";

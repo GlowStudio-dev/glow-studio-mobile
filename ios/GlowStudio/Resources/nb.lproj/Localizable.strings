@@ -179,3 +179,20 @@
 "Wind down" = "Avslapping";
 "e.g. cozy movie night, Christmas, gaming …" = "f.eks. rolig filmkveld, julaften, gaming …";
 "for Philips Hue" = "for Philips Hue";
+
+"Skip" = "Hopp over";
+"Here" = "Her";
+"Find" = "Finn";
+"Point at the lights (recommended)" = "Pek på lampene (anbefalt)";
+"%lld lights placed" = "%lld lamper plassert";
+"Found “%@”" = "Fant «%@»";
+"Couldn’t see “%@”. Point at it and tap Here, or try Find again." = "Så ikke «%@». Pek på den og trykk Her, eller prøv Finn igjen.";
+"Drag the light to move it. Lights in the same fixture move together." = "Dra lampen for å flytte den. Lys i samme armatur flyttes sammen.";
+"Tap a light to turn it on or off. Drag it to move it, or hold to set its height." = "Trykk på en lampe for å slå den av eller på. Dra for å flytte, eller hold for å stille høyden.";
+"Turn all the lights off." = "Slå av alle lysene.";
+"Turn your rooms on and off from the Home Screen." = "Slå rommene av og på fra Hjem-skjermen.";
+"Turn everything off" = "Slå av alt";
+"Toggle a room" = "Slå et rom av/på";
+"Turn a room on or off" = "Slå et rom av eller på";
+"Activate a scene" = "Aktiver en scene";
+"Open Glow Studio and connect to the Hue Bridge." = "Åpne Glow Studio og koble til Hue Bridge.";

@@ -11,6 +11,7 @@ struct PlanView: View {
     @State private var measuring = false
     @State private var drag: DragTarget?
     @State private var show3D = false
+    @State private var selected3D: String?
 
     enum DragTarget { case lamp(String, CGSize), room(String, CGSize) }
 
@@ -25,7 +26,8 @@ struct PlanView: View {
                     }
                     Group {
                         if show3D {
-                            Plan3DView(floor: f)
+                            Plan3DView(floor: f, selected: $selected3D)
+                                .overlay(alignment: .bottom) { heightPanel(f) }
                         } else {
                             GeometryReader { geo in
                                 let map = PlanMap(bounds: f.bounds, size: geo.size)
@@ -68,6 +70,33 @@ struct PlanView: View {
     }
 
     private var hasLiDAR: Bool { RoomCaptureSession.isSupported }
+
+    /// Hold på en lampe i 3D for å velge den; her justerer du høyden. Dra lampen for å flytte den.
+    @ViewBuilder private func heightPanel(_ f: Floor) -> some View {
+        if let lid = selected3D, let l = f.lamps.first(where: { $0.lid == lid }) {
+            let a = hue.lights[lid]?.archetype ?? ""
+            let ceiling = f.rooms.compactMap(\.height).max() ?? 2.5
+            let z = l.z ?? LampStyle.height(a, ceiling: ceiling)
+            VStack(spacing: 6) {
+                HStack {
+                    Text(hue.lights[lid]?.name ?? "").font(.subheadline.bold())
+                    Spacer()
+                    Text(String(format: "%.2f m", z)).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                    Button { selected3D = nil } label: { Image(systemName: "xmark.circle.fill") }.foregroundStyle(.secondary)
+                }
+                Slider(value: Binding(get: { z }, set: { home.setLampHeight(lid, $0, hue: hue) }), in: 0...max(2.5, ceiling))
+                Text(String(localized: "Drag the light to move it. Lights in the same fixture move together."))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            .padding(12)
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
+            .padding(10)
+        } else {
+            Text(String(localized: "Tap a light to turn it on or off. Drag it to move it, or hold to set its height."))
+                .font(.caption).foregroundStyle(.secondary)
+                .padding(8).background(.ultraThinMaterial, in: Capsule()).padding(10)
+        }
+    }
 
     private func startScan() {
         if hasLiDAR { scanning = true } else { measuring = true }
@@ -181,7 +210,8 @@ struct PlanView: View {
         var f = home.plan.floors[home.floorIndex]
         switch d {
         case .lamp(let lid, let off):
-            if let i = f.lamps.firstIndex(where: { $0.lid == lid }) {
+            let group = Set(home.siblings(of: lid, hue: hue))         // Ensis o.l.: opp- og ned-lyset følger hverandre
+            for i in f.lamps.indices where group.contains(f.lamps[i].lid) {
                 f.lamps[i].x = Double(p.x - off.width)
                 f.lamps[i].y = Double(p.y - off.height)
             }

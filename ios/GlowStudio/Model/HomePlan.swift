@@ -17,6 +17,14 @@ struct Floor: Codable, Equatable, Identifiable {
     var lamps: [PlanLamp] = []
     var walls: [Wall]?
     var model: String?            // filnavn på 3D-modellen (USDZ) fra RoomPlan
+    var furniture: [Furniture]?   // møbler RoomPlan kjente igjen
+}
+
+/// Et møbel fra scanningen: midtpunkt (x, y) sett ovenfra, bredde w, dybde d, høyde h (meter), rot i radianer.
+struct Furniture: Codable, Equatable {
+    var type: String
+    var x, y, w, d, h: Double
+    var rot: Double = 0
 }
 
 struct PlanRoom: Codable, Equatable, Identifiable {
@@ -31,6 +39,12 @@ struct PlanRoom: Codable, Equatable, Identifiable {
     var poly: [[Double]]?
     var height: Double?
     var model: String?
+    var floorTex: String?         // bilde av gulvet (tekstur)
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, gid, x, y, w, h, outdoor, poly, height, model
+        case floorTex = "floor_tex"
+    }
 
     var rect: CGRect { CGRect(x: CGFloat(x), y: CGFloat(y), width: CGFloat(w), height: CGFloat(h)) }
 }
@@ -47,9 +61,10 @@ struct PlanLamp: Codable, Equatable, Identifiable {
 struct Wall: Codable, Equatable {
     var x1, y1, x2, y2: Double
     var kind: String
+    var tex: String?              // bilde av veggen (tekstur), filnavn
 
-    init(_ x1: Double, _ y1: Double, _ x2: Double, _ y2: Double, _ kind: String = "wall") {
-        self.x1 = x1; self.y1 = y1; self.x2 = x2; self.y2 = y2; self.kind = kind
+    init(_ x1: Double, _ y1: Double, _ x2: Double, _ y2: Double, _ kind: String = "wall", tex: String? = nil) {
+        self.x1 = x1; self.y1 = y1; self.x2 = x2; self.y2 = y2; self.kind = kind; self.tex = tex
     }
 
     init(from decoder: Decoder) throws {
@@ -57,11 +72,13 @@ struct Wall: Codable, Equatable {
         x1 = try c.decode(Double.self); y1 = try c.decode(Double.self)
         x2 = try c.decode(Double.self); y2 = try c.decode(Double.self)
         kind = (try? c.decode(String.self)) ?? "wall"
+        tex = c.isAtEnd ? nil : try? c.decode(String.self)
     }
 
     func encode(to encoder: Encoder) throws {
         var c = encoder.unkeyedContainer()
         try c.encode(x1); try c.encode(y1); try c.encode(x2); try c.encode(y2); try c.encode(kind)
+        if let tex { try c.encode(tex) }
     }
 }
 
@@ -121,10 +138,18 @@ final class HomeStore: ObservableObject {
         room.x += dx; room.y += dy
         room.poly = room.poly?.map { [$0[0] + dx, $0[1] + dy] }
         f.rooms.append(room)
-        f.walls = (f.walls ?? []) + scanned.walls.map { Wall($0.x1 + dx, $0.y1 + dy, $0.x2 + dx, $0.y2 + dy, $0.kind) }
+        f.walls = (f.walls ?? []) + scanned.walls.map { Wall($0.x1 + dx, $0.y1 + dy, $0.x2 + dx, $0.y2 + dy, $0.kind, tex: $0.tex) }
+        if !scanned.furniture.isEmpty {
+            f.furniture = (f.furniture ?? []) + scanned.furniture.map { var m = $0; m.x += dx; m.y += dy; return m }
+        }
         let pointed = Set(scanned.lamps.map(\.lid))
         f.lamps.removeAll { pointed.contains($0.lid) }
         f.lamps += scanned.lamps.map { PlanLamp(lid: $0.lid, x: $0.x + dx, y: $0.y + dy, z: $0.z) }
+        for l in scanned.lamps {                                   // armatur-søsken (Ensis) på samme sted
+            for sid in HueStoreRef.siblings(l.lid) where !f.lamps.contains(where: { $0.lid == sid }) {
+                f.lamps.append(PlanLamp(lid: sid, x: l.x + dx, y: l.y + dy, z: l.z))
+            }
+        }
         plan.floors[floorIndex] = f
         save()
     }
@@ -142,6 +167,7 @@ struct ScannedRoom {
     var walls: [Wall]
     var bounds: CGRect
     var lamps: [PlanLamp] = []          // lamper pekt ut i AR (samme koordinater som veggene)
+    var furniture: [Furniture] = []
 }
 
 extension HomeStore {
@@ -151,18 +177,71 @@ extension HomeStore {
               let room = plan.floors[floorIndex].rooms.first(where: { $0.id == roomId }) else { return }
         var f = plan.floors[floorIndex]
         let placed = Set(plan.floors.flatMap { $0.lamps.map(\.lid) })
-        let ids = hueRoom.lightIds.filter { !placed.contains($0) }
+        var ids: [String] = []
+        var seenDev = Set<String>()
+        for lid in hueRoom.lightIds where !placed.contains(lid) {
+            let dev = HueStoreRef.device(lid)
+            if !dev.isEmpty && !seenDev.insert(dev).inserted { continue }   // én plass per armatur
+            ids.append(lid)
+        }
         guard !ids.isEmpty else { return }
         let cols = max(1, Int(ceil(sqrt(Double(ids.count) * room.w / max(room.h, 0.1)))))
         let rows = Int(ceil(Double(ids.count) / Double(cols)))
         for (i, lid) in ids.enumerated() {
             let c = i % cols, r = i / cols
-            f.lamps.append(PlanLamp(lid: lid, x: room.x + room.w * (Double(c) + 0.5) / Double(cols),
-                                    y: room.y + room.h * (Double(r) + 0.5) / Double(rows)))
+            let x = room.x + room.w * (Double(c) + 0.5) / Double(cols), y = room.y + room.h * (Double(r) + 0.5) / Double(rows)
+            for sid in HueStoreRef.siblings(lid) where !placed.contains(sid) {
+                f.lamps.append(PlanLamp(lid: sid, x: x, y: y))
+            }
         }
         plan.floors[floorIndex] = f
         save()
     }
 
     func roomAt(_ p: CGPoint) -> PlanRoom? { floor?.rooms.last { $0.rect.contains(p) } }
+
+    /// Lamper som sitter i samme armatur (f.eks. Ensis: ett lys opp og ett ned) flyttes sammen.
+    func siblings(of lid: String, hue: HueStore) -> [String] {
+        guard let dev = hue.lights[lid]?.device, !dev.isEmpty else { return [lid] }
+        return hue.lights.values.filter { $0.device == dev }.map(\.id)
+    }
+
+    /// Flytter en lampe (meter; z = høyde over gulvet). Lamper i samme armatur følger med.
+    func moveLamp(_ lid: String, x: Double, y: Double, z: Double? = nil, hue: HueStore) {
+        guard plan.floors.indices.contains(floorIndex) else { return }
+        var f = plan.floors[floorIndex]
+        guard let i = f.lamps.firstIndex(where: { $0.lid == lid }) else { return }
+        let old = f.lamps[i]
+        let dz = (z ?? old.z ?? 0) - (old.z ?? z ?? 0)
+        let group = Set(siblings(of: lid, hue: hue))
+        for j in f.lamps.indices where group.contains(f.lamps[j].lid) {
+            f.lamps[j].x = x
+            f.lamps[j].y = y
+            if f.lamps[j].lid == lid { f.lamps[j].z = z ?? old.z }
+            else if let oz = f.lamps[j].z { f.lamps[j].z = oz + dz }
+        }
+        // en armatur-søster som ikke er plassert ennå, havner på samme sted
+        for sid in group where !f.lamps.contains(where: { $0.lid == sid }) {
+            f.lamps.append(PlanLamp(lid: sid, x: x, y: y, z: nil))
+        }
+        plan.floors[floorIndex] = f
+        save()
+    }
+
+    func setLampHeight(_ lid: String, _ z: Double, hue: HueStore) {
+        guard let l = floor?.lamps.first(where: { $0.lid == lid }) else { return }
+        moveLamp(lid, x: l.x, y: l.y, z: z, hue: hue)
+    }
+}
+
+/// Liten bro så planen kan spørre hvilke lamper som hører til samme armatur uten å eie HueStore.
+@MainActor
+enum HueStoreRef {
+    static weak var store: HueStore?
+    static func device(_ lid: String) -> String { store?.lights[lid]?.device ?? "" }
+    static func siblings(_ lid: String) -> [String] {
+        let d = device(lid)
+        guard !d.isEmpty, let s = store else { return [lid] }
+        return [lid] + s.lights.values.filter { $0.device == d && $0.id != lid }.map(\.id).sorted()
+    }
 }

@@ -22,6 +22,7 @@ struct HueLight: Identifiable, Hashable {
     var effects: [String] = []
     var effect = "no_effect"
     var archetype = ""
+    var device = ""              // lamper med samme enhet (f.eks. Ensis opp/ned) hører sammen
 }
 
 struct HueScene: Identifiable, Hashable {
@@ -43,6 +44,8 @@ final class HueStore: ObservableObject {
     @Published var scenes: [HueScene] = []
     @Published var error: String?
     private(set) var client: HueClient?
+
+    init() { HueStoreRef.store = self }
 
     func start() async {
         if let saved = Keychain.codable(BridgeInfo.self, "bridge") { connect(saved) }
@@ -80,6 +83,14 @@ final class HueStore: ObservableObject {
         for (i, id) in (1...9).map({ "l\($0)" }).enumerated() {
             lights[id] = HueLight(id: id, name: String(localized: "Light") + " \(i + 1)", on: i < 7, brightness: 70, color: pal[i % pal.count])
         }
+        // demo: taklampe, gulvlampe, Ensis (opp + ned i samme armatur), lysstripe, Play, Go …
+        let types = ["ceiling_round", "floor_shade", "up_and_down_up", "up_and_down_down", "pendant_round", "hue_lightstrip", "hue_play", "hue_go", "table_shade"]
+        for (i, id) in (1...9).map({ "l\($0)" }).enumerated() {
+            lights[id]?.archetype = types[i]
+            lights[id]?.device = (id == "l3" || id == "l4") ? "demo-ensis" : "demo-\(id)"
+        }
+        lights["l3"]?.name = "Ensis ↑"
+        lights["l4"]?.name = "Ensis ↓"
         groupOn = ["g1": true, "g2": true, "g3": false]
         groupBri = ["g1": 70, "g2": 60, "g3": 40]
         scenes = [HueScene(id: "s1", name: "Neon", groupId: "r1", colors: [.pink, .purple, .cyan]),
@@ -136,7 +147,8 @@ final class HueStore: ObservableObject {
                                   hasColor: l["color"] != nil, hasCT: ct != nil,
                                   mirek: (sch?["mirek_minimum"] as? Double ?? 153)...(sch?["mirek_maximum"] as? Double ?? 500),
                                   effects: fx?["effect_values"] as? [String] ?? [], effect: fx?["status"] as? String ?? "no_effect",
-                                  archetype: (l["metadata"] as? [String: Any])?["archetype"] as? String ?? "")
+                                  archetype: (l["metadata"] as? [String: Any])?["archetype"] as? String ?? "",
+                                  device: (l["owner"] as? [String: Any])?["rid"] as? String ?? "")
             }
             self.lights = ls
             for g in groups {
