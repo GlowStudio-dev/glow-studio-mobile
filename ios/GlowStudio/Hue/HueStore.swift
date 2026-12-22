@@ -99,8 +99,15 @@ final class HueStore: ObservableObject {
         eventTask = nil
     }
 
+    /// Det du nettopp har endret selv: da ignorerer vi Bridge sine (eldre) beskjeder om det et par sekunder,
+    /// så glidebrytere og brytere ikke hopper tilbake mens Bridge henger etter.
+    private var touched: [String: Date] = [:]
+    private func touch(_ ids: [String]) { let now = Date(); for i in ids { touched[i] = now } }
+    private func recentlyTouched(_ id: String) -> Bool { (touched[id].map { Date().timeIntervalSince($0) } ?? 99) < 2.5 }
+
     private func apply(_ d: [String: Any], type: String) {
         let id = d["id"] as? String ?? ""
+        if recentlyTouched(id) { return }
         switch d["type"] as? String {
         case "light" where type == "update":
             guard var l = lights[id] else { return }
@@ -153,6 +160,7 @@ final class HueStore: ObservableObject {
     private var pending: [String: [String: Any]] = [:]
     private var lastSent: [String: Date] = [:]
     private func send(_ id: String, _ body: [String: Any]) {
+        touch([id])
         guard !demo, let c = client else { return }
         pending[id] = body
         let wait = max(0, 0.1 - Date().timeIntervalSince(lastSent[id] ?? .distantPast))
@@ -306,6 +314,7 @@ final class HueStore: ObservableObject {
     // MARK: handlinger
     func setRoom(_ room: HueRoom, on: Bool) {
         guard let g = room.groupedLight else { return }
+        touch([g] + room.lightIds)
         groupOn[g] = on
         for id in room.lightIds { lights[id]?.on = on }
         guard !demo, let c = client else { return }
@@ -314,18 +323,21 @@ final class HueStore: ObservableObject {
 
     func setRoom(_ room: HueRoom, brightness: Double) {
         guard let g = room.groupedLight else { return }
+        touch([g] + room.lightIds)
         groupBri[g] = brightness
         for id in room.lightIds { lights[id]?.brightness = brightness }
         groupOn[g] = true
         guard !demo, let c = client else { return }
-        // mens du drar: send bare siste verdi, høyst ca. 4 ganger i sekundet (Bridge tåler ca. én gruppekommando i sekundet)
+        // Bridge tar bare ca. én gruppekommando i sekundet – flere legges i kø og gjør alt tregt.
+        // Derfor: første verdi med en gang, så høyst én per 0,8 s med en myk overgang, og alltid den siste verdien til slutt.
         groupPending[g] = brightness
         guard !groupBusy.contains(g) else { return }
         groupBusy.insert(g)
         Task { [weak self] in
             while let self, let b = self.groupPending.removeValue(forKey: g) {
-                try? await c.put("grouped_light", g, ["dimming": ["brightness": max(1, b)], "on": ["on": true]])
-                try? await Task.sleep(nanoseconds: 250_000_000)
+                try? await c.put("grouped_light", g, ["dimming": ["brightness": max(1, b)], "on": ["on": true],
+                                                      "dynamics": ["duration": 600]])
+                try? await Task.sleep(nanoseconds: 800_000_000)
             }
             self?.groupBusy.remove(g)
         }
@@ -335,6 +347,7 @@ final class HueStore: ObservableObject {
 
     func toggleLight(_ id: String) {
         guard var l = lights[id] else { return }
+        touch([id])
         l.on.toggle()
         lights[id] = l
         guard !demo, let c = client else { return }
