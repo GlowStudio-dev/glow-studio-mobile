@@ -80,3 +80,4 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: no.hildrehyn.glowstudio.widgets
         GENERATE_INFOPLIST_FILE: NO
         CODE_SIGN_STYLE: Automatic
+# Hue-hemmeligheten hentes fra GitHub (HUE_CLIENT_SECRET) når appen bygges.
