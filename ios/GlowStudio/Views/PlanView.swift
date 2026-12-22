@@ -12,6 +12,8 @@ struct PlanView: View {
     @State private var drag: DragTarget?
     @State private var show3D = UserDefaults.standard.bool(forKey: "GlowPlan3D")
     @State private var selected3D: String?
+    @State private var walking = UserDefaults.standard.bool(forKey: "GlowWalk")
+    @State private var walkInput = WalkInput()
 
     enum DragTarget { case lamp(String, CGSize), room(String, CGSize) }
 
@@ -26,8 +28,39 @@ struct PlanView: View {
                     }
                     Group {
                         if show3D {
-                            Plan3DView(floor: f, selected: $selected3D)
-                                .overlay(alignment: .bottom) { heightPanel(f) }
+                            Plan3DView(floor: f, selected: $selected3D, walking: $walking, input: walkInput)
+                                .overlay(alignment: .bottom) {
+                                    if walking {
+                                        HStack(alignment: .bottom) {
+                                            WalkStick(input: walkInput)
+                                            Spacer()
+                                            Button {
+                                                withAnimation { walking = false }
+                                            } label: {
+                                                Label(String(localized: "Overview"), systemImage: "arrow.up.left.and.arrow.down.right")
+                                                    .font(.subheadline.weight(.semibold))
+                                                    .padding(.horizontal, 14).padding(.vertical, 10)
+                                                    .background(.ultraThinMaterial, in: Capsule())
+                                            }
+                                            .buttonStyle(.plain)
+                                        }
+                                        .padding(16)
+                                    } else {
+                                        heightPanel(f)
+                                    }
+                                }
+                                .overlay(alignment: .topTrailing) {
+                                    if !walking {
+                                        Button { withAnimation { walking = true } } label: {
+                                            Label(String(localized: "Walk in"), systemImage: "figure.walk")
+                                                .font(.subheadline.weight(.semibold))
+                                                .padding(.horizontal, 12).padding(.vertical, 8)
+                                                .background(.ultraThinMaterial, in: Capsule())
+                                        }
+                                        .buttonStyle(.plain)
+                                        .padding(.top, 56).padding(.trailing, 12)
+                                    }
+                                }
                         } else {
                             GeometryReader { geo in
                                 let map = PlanMap(bounds: f.bounds, size: geo.size)
@@ -77,7 +110,7 @@ struct PlanView: View {
         HStack(spacing: 2) {
             ForEach([false, true], id: \.self) { is3D in
                 Button {
-                    withAnimation(.easeInOut(duration: 0.25)) { show3D = is3D; if is3D { editing = false } }
+                    withAnimation(.easeInOut(duration: 0.25)) { show3D = is3D; if is3D { editing = false } else { walking = false } }
                 } label: {
                     Label(is3D ? "3D" : "2D", systemImage: is3D ? "cube.fill" : "square.grid.2x2.fill")
                         .font(.subheadline.weight(.semibold))
@@ -99,24 +132,47 @@ struct PlanView: View {
             let a = hue.lights[lid]?.archetype ?? ""
             let ceiling = f.rooms.compactMap(\.height).max() ?? 2.5
             let z = l.z ?? LampStyle.height(a, ceiling: ceiling)
-            VStack(spacing: 6) {
-                HStack {
-                    Text(hue.lights[lid]?.name ?? "").font(.subheadline.bold())
+            let group = home.siblings(of: lid, hue: hue)
+            let setZ: (Double) -> Void = { home.setLampHeight(lid, min(ceiling, max(0, $0)), hue: hue) }
+            VStack(spacing: 10) {
+                HStack(spacing: 10) {
+                    LightGlyph(symbol: Symbols.light(a), on: hue.lights[lid]?.on ?? false, color: hue.lights[lid]?.color ?? .gray, size: 32)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(group.count > 1 ? group.compactMap { hue.lights[$0]?.name }.joined(separator: " + ") : (hue.lights[lid]?.name ?? ""))
+                            .font(.subheadline.bold()).lineLimit(1)
+                        Text(String(localized: "Drag the light to move it. Lights in the same fixture move together."))
+                            .font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+                    }
                     Spacer()
-                    Text(String(format: "%.2f m", z)).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
-                    Button { selected3D = nil } label: { Image(systemName: "xmark.circle.fill") }.foregroundStyle(.secondary)
+                    Button { selected3D = nil } label: { Image(systemName: "xmark.circle.fill").font(.title3) }.foregroundStyle(.secondary)
                 }
-                Slider(value: Binding(get: { z }, set: { home.setLampHeight(lid, $0, hue: hue) }), in: 0...max(2.5, ceiling))
-                Text(String(localized: "Drag the light to move it. Lights in the same fixture move together."))
-                    .font(.caption).foregroundStyle(.secondary)
+                HStack(spacing: 12) {
+                    Button { setZ(z - 0.1) } label: { Image(systemName: "arrow.down").font(.headline).frame(width: 44, height: 44) }
+                        .buttonStyle(.bordered).buttonBorderShape(.circle)
+                    VStack(spacing: 2) {
+                        Text(String(format: "%.2f m", z)).font(.title3.bold().monospacedDigit()).contentTransition(.numericText())
+                        Slider(value: Binding(get: { z }, set: { setZ($0) }), in: 0...max(2.5, ceiling))
+                    }
+                    Button { setZ(z + 0.1) } label: { Image(systemName: "arrow.up").font(.headline).frame(width: 44, height: 44) }
+                        .buttonStyle(.bordered).buttonBorderShape(.circle)
+                }
+                .sensoryFeedback(.selection, trigger: Int(z * 10))
+                HStack(spacing: 8) {
+                    ForEach([(String(localized: "Floor"), 0.05), (String(localized: "Table"), 0.8), (String(localized: "Standing"), 1.5),
+                             (String(localized: "Hanging"), ceiling - 0.75), (String(localized: "Ceiling"), ceiling - 0.05)], id: \.0) { p in
+                        Button(p.0) { withAnimation { setZ(p.1) } }
+                            .font(.caption.weight(.semibold))
+                            .buttonStyle(.bordered).controlSize(.small)
+                    }
+                }
             }
-            .padding(12)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
+            .padding(14)
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             .padding(10)
         } else {
-            Text(String(localized: "Tap a light to turn it on or off. Drag it to move it, or hold to set its height."))
-                .font(.caption).foregroundStyle(.secondary)
-                .padding(8).background(.ultraThinMaterial, in: Capsule()).padding(10)
+            Text(String(localized: "Tap a light to turn it on or off, drag to move it, hold to set its height. Double-tap the floor to walk in."))
+                .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                .padding(.horizontal, 12).padding(.vertical, 8).background(.ultraThinMaterial, in: Capsule()).padding(10)
         }
     }
 

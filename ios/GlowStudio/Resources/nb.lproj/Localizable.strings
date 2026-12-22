@@ -221,3 +221,12 @@
 
 "Colour" = "Farge";
 "White" = "Hvitt";
+
+"Overview" = "Oversikt";
+"Walk in" = "Gå inn";
+"Tap a light to turn it on or off, drag to move it, hold to set its height. Double-tap the floor to walk in." = "Trykk på en lampe for å slå den av eller på, dra for å flytte og hold for å stille høyden. Dobbelttrykk på gulvet for å gå inn.";
+"Floor" = "Gulv";
+"Table" = "Bord";
+"Standing" = "Stående";
+"Hanging" = "Hengende";
+"Ceiling" = "Tak";

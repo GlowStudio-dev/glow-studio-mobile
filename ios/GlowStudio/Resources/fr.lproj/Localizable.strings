@@ -221,3 +221,12 @@
 
 "Colour" = "Couleur";
 "White" = "Blanc";
+
+"Overview" = "Vue d’ensemble";
+"Walk in" = "Entrer";
+"Tap a light to turn it on or off, drag to move it, hold to set its height. Double-tap the floor to walk in." = "Touchez une lampe pour l’allumer ou l’éteindre, glissez pour la déplacer, maintenez pour la hauteur. Touchez deux fois le sol pour entrer.";
+"Floor" = "Sol";
+"Table" = "Table";
+"Standing" = "Sur pied";
+"Hanging" = "Suspendue";
+"Ceiling" = "Plafond";

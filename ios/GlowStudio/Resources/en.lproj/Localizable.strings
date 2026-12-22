@@ -44,3 +44,12 @@
 
 "Colour" = "Colour";
 "White" = "White";
+
+"Overview" = "Overview";
+"Walk in" = "Walk in";
+"Tap a light to turn it on or off, drag to move it, hold to set its height. Double-tap the floor to walk in." = "Tap a light to turn it on or off, drag to move it, hold to set its height. Double-tap the floor to walk in.";
+"Floor" = "Floor";
+"Table" = "Table";
+"Standing" = "Standing";
+"Hanging" = "Hanging";
+"Ceiling" = "Ceiling";

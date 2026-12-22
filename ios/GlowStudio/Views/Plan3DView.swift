@@ -4,13 +4,17 @@ import SceneKit
 /// Min bolig i 3D: vegger (med bilder fra scanningen), gulv, møbler og lampene med ekte lys.
 /// Dra i bakgrunnen for å snu, knip for å zoome. Trykk på en lampe for å slå den av og på,
 /// dra en lampe for å flytte den, og hold på en lampe for å justere høyden.
+/// «Gå inn»: dobbelttrykk på gulvet (eller knappen) for å stå inne i boligen i øyehøyde. Dra for å se deg rundt,
+/// bruk styrespaken for å gå.
 struct Plan3DView: UIViewRepresentable {
     @EnvironmentObject var hue: HueStore
     @EnvironmentObject var home: HomeStore
     let floor: Floor
     @Binding var selected: String?
+    @Binding var walking: Bool
+    let input: WalkInput
 
-    func makeCoordinator() -> Coordinator { Coordinator(hue: hue, home: home, selected: $selected) }
+    func makeCoordinator() -> Coordinator { Coordinator(hue: hue, home: home, selected: $selected, walking: $walking, input: input) }
 
     func makeUIView(context: Context) -> SCNView {
         let v = SCNView()
@@ -20,7 +24,17 @@ struct Plan3DView: UIViewRepresentable {
         v.defaultCameraController.interactionMode = .orbitTurntable
         v.defaultCameraController.inertiaEnabled = true
         let c = context.coordinator
-        v.addGestureRecognizer(UITapGestureRecognizer(target: c, action: #selector(Coordinator.tap(_:))))
+        let tap = UITapGestureRecognizer(target: c, action: #selector(Coordinator.tap(_:)))
+        let double = UITapGestureRecognizer(target: c, action: #selector(Coordinator.doubleTap(_:)))
+        double.numberOfTapsRequired = 2
+        tap.require(toFail: double)
+        v.addGestureRecognizer(double)
+        v.addGestureRecognizer(tap)
+        let look = UIPanGestureRecognizer(target: c, action: #selector(Coordinator.look(_:)))
+        look.delegate = c
+        look.maximumNumberOfTouches = 1
+        v.addGestureRecognizer(look)
+        c.lookPan = look
         let pan = UIPanGestureRecognizer(target: c, action: #selector(Coordinator.pan(_:)))
         pan.delegate = c
         pan.maximumNumberOfTouches = 1
@@ -29,7 +43,9 @@ struct Plan3DView: UIViewRepresentable {
         hold.minimumPressDuration = 0.45
         v.addGestureRecognizer(hold)
         // kameraets egne dra-bevegelser venter til vi har sjekket om fingeren traff en lampe
-        for g in v.gestureRecognizers ?? [] where g !== pan && g is UIPanGestureRecognizer { g.require(toFail: pan) }
+        for g in v.gestureRecognizers ?? [] where g !== pan && g !== look && g is UIPanGestureRecognizer { g.require(toFail: pan) }
+        look.require(toFail: pan)
+        for g in v.gestureRecognizers ?? [] where g is UITapGestureRecognizer && g !== tap && g !== double { g.require(toFail: double) }
         c.view = v
         c.build(floor)
         return v
@@ -46,6 +62,7 @@ struct Plan3DView: UIViewRepresentable {
             c.placeLamps()
         }
         c.updateLights()
+        if c.isWalking != walking { c.setWalk(walking, at: nil) }
     }
 
     @MainActor
@@ -60,8 +77,109 @@ struct Plan3DView: UIViewRepresentable {
         private var dragging: (lid: String, height: Float)?
         private var ceiling: Double = 2.5
 
-        init(hue: HueStore, home: HomeStore, selected: Binding<String?>) {
-            self.hue = hue; self.home = home; self.selected = selected
+        var walking: Binding<Bool>
+        let input: WalkInput
+        weak var lookPan: UIPanGestureRecognizer?
+        private(set) var isWalking = false
+        private var orbitCam: SCNNode?
+        private let walkCam: SCNNode = {
+            let n = SCNNode()
+            n.camera = SCNCamera()
+            n.camera?.fieldOfView = 70
+            n.camera?.zNear = 0.05
+            return n
+        }()
+        private var yaw: Float = 0, pitch: Float = -0.1
+        private var link: CADisplayLink?
+        private var lastTime: CFTimeInterval = 0
+
+        init(hue: HueStore, home: HomeStore, selected: Binding<String?>, walking: Binding<Bool>, input: WalkInput) {
+            self.hue = hue; self.home = home; self.selected = selected; self.walking = walking; self.input = input
+        }
+
+        // MARK: gå inn i boligen
+        /// Slår «gå inn» av eller på. Står du ingen sted ennå, starter du midt i det største rommet.
+        func setWalk(_ on: Bool, at point: SCNVector3?) {
+            guard let v = view else { return }
+            isWalking = on
+            if on {
+                var p = point
+                if p == nil, let f = floor {
+                    let r = f.rooms.filter { $0.outdoor != true }.max { $0.w * $0.h < $1.w * $1.h } ?? f.rooms.first
+                    if let r { p = SCNVector3(Float(r.x + r.w / 2), 0, Float(r.y + r.h * 0.75)) }
+                }
+                let at = p ?? SCNVector3(0, 0, 0)
+                walkCam.position = SCNVector3(at.x, 1.6, at.z)
+                pitch = -0.12
+                applyLook()
+                if walkCam.parent == nil { root.addChildNode(walkCam) }
+                v.allowsCameraControl = false
+                SCNTransaction.begin()
+                SCNTransaction.animationDuration = 0.6
+                v.pointOfView = walkCam
+                SCNTransaction.commit()
+                lastTime = 0
+                let l = CADisplayLink(target: self, selector: #selector(step(_:)))
+                l.add(to: .main, forMode: .common)
+                link = l
+            } else {
+                link?.invalidate(); link = nil
+                input.x = 0; input.y = 0
+                if let oc = orbitCam { v.pointOfView = oc }
+                v.allowsCameraControl = true
+            }
+        }
+
+        private func applyLook() {
+            walkCam.eulerAngles = SCNVector3(pitch, yaw, 0)
+        }
+
+        /// Går i den retningen du ser, med farten fra styrespaken.
+        @objc private func step(_ l: CADisplayLink) {
+            let t = l.timestamp
+            defer { lastTime = t }
+            guard lastTime > 0 else { return }
+            let dt = Float(min(0.05, t - lastTime))
+            let x = input.x, y = input.y
+            guard abs(x) > 0.02 || abs(y) > 0.02 else { return }
+            let speed: Float = 1.5
+            let fwd = SIMD2<Float>(-sin(yaw), -cos(yaw)), right = SIMD2<Float>(cos(yaw), -sin(yaw))
+            let move = (fwd * -y + right * x) * speed * dt
+            var p = walkCam.position
+            p.x += move.x; p.z += move.y
+            if let f = floor {                                       // hold deg innenfor boligen
+                let b = f.bounds.insetBy(dx: -0.5, dy: -0.5)
+                p.x = min(Float(b.maxX), max(Float(b.minX), p.x))
+                p.z = min(Float(b.maxY), max(Float(b.minY), p.z))
+            }
+            walkCam.position = p
+        }
+
+        @objc func look(_ g: UIPanGestureRecognizer) {
+            guard isWalking, let v = view else { return }
+            let d = g.translation(in: v)
+            g.setTranslation(.zero, in: v)
+            yaw -= Float(d.x) * 0.006
+            pitch = max(-1.3, min(1.3, pitch - Float(d.y) * 0.006))
+            applyLook()
+        }
+
+        @objc func doubleTap(_ g: UITapGestureRecognizer) {
+            guard let v = view else { return }
+            if isWalking {                                           // dobbelttrykk igjen: ut til oversikten
+                walking.wrappedValue = false
+                setWalk(false, at: nil)
+                return
+            }
+            let hits = v.hitTest(g.location(in: v), options: [.searchMode: SCNHitTestSearchMode.closest.rawValue])
+            guard let h = hits.first else { return }
+            let w = h.worldCoordinates
+            if let oc = v.pointOfView {                              // se innover fra der kameraet stod
+                let dx = w.x - oc.worldPosition.x, dz = w.z - oc.worldPosition.z
+                yaw = atan2(-dx, -dz)
+            }
+            setWalk(true, at: SCNVector3(w.x, 0, w.z))
+            walking.wrappedValue = true
         }
 
         // MARK: bygging
@@ -73,7 +191,10 @@ struct Plan3DView: UIViewRepresentable {
             let b = f.bounds
             let cx = Float(b.midX), cz = Float(b.midY)
             let span = Float(max(b.width, b.height, 4))
-            for r in f.rooms { root.addChildNode(floorNode(r)) }
+            for r in f.rooms {
+                root.addChildNode(floorNode(r))
+                if r.outdoor != true { root.addChildNode(ceilingNode(r)) }
+            }
             for w in wallSegments(f) { if let n = wallNode(w) { root.addChildNode(n) } }
             for m in f.furniture ?? [] { root.addChildNode(furnitureNode(m)) }
             placeLamps()
@@ -90,7 +211,13 @@ struct Plan3DView: UIViewRepresentable {
             cam.look(at: SCNVector3(cx, 0, cz))
             root.addChildNode(cam)
             view?.scene = scene
-            view?.pointOfView = cam
+            orbitCam = cam
+            if isWalking {
+                root.addChildNode(walkCam)
+                view?.pointOfView = walkCam
+            } else {
+                view?.pointOfView = cam
+            }
             updateLights()
         }
 
@@ -127,6 +254,25 @@ struct Plan3DView: UIViewRepresentable {
             shape.materials = [material(r.outdoor == true ? UIColor(red: 0.09, green: 0.16, blue: 0.11, alpha: 1) : UIColor(white: 0.24, alpha: 1))]
             let n = SCNNode(geometry: shape)
             n.eulerAngles.x = .pi / 2                                 // plan (x, y) -> verden (x, z)
+            return n
+        }
+
+        /// Tak som bare synes nedenfra: usynlig i oversikten, men lyser opp når du står inne (Ensis o.l. lyser mot taket).
+        private func ceilingNode(_ r: PlanRoom) -> SCNNode {
+            let path = UIBezierPath()
+            let pts: [[Double]] = r.poly ?? [[r.x, r.y], [r.x + r.w, r.y], [r.x + r.w, r.y + r.h], [r.x, r.y + r.h]]
+            path.move(to: CGPoint(x: pts[0][0], y: pts[0][1]))
+            for p in pts.dropFirst() { path.addLine(to: CGPoint(x: p[0], y: p[1])) }
+            path.close()
+            let shape = SCNShape(path: path, extrusionDepth: 0)
+            let m = material(UIColor(white: 0.78, alpha: 1), rough: 1)
+            m.isDoubleSided = false
+            m.cullMode = .back
+            shape.materials = [m]
+            let n = SCNNode(geometry: shape)
+            n.eulerAngles.x = .pi / 2                       // samme vending som gulvet: forsiden peker ned
+            n.position.y = Float(r.height ?? 2.5)
+            n.name = "ceiling"
             return n
         }
 
@@ -289,6 +435,7 @@ struct Plan3DView: UIViewRepresentable {
 
         func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
             guard let v = view, g is UIPanGestureRecognizer else { return true }
+            if g === lookPan { return isWalking }                     // se deg rundt når du står inne
             return lamp(at: g.location(in: v)) != nil                // bare når du drar i en lampe
         }
 
@@ -346,4 +493,42 @@ func wallSegments(_ f: Floor) -> [WallSeg] {
         }
     }
     return out
+}
+
+/// Styrespaken sender retning hit (-1…1); 3D-visningen leser den hvert bilde.
+final class WalkInput {
+    var x: Float = 0
+    var y: Float = 0
+}
+
+/// Styrespak for å gå i 3D.
+struct WalkStick: View {
+    let input: WalkInput
+    @State private var knob: CGSize = .zero
+    private let radius: CGFloat = 48
+
+    var body: some View {
+        ZStack {
+            Circle().fill(.ultraThinMaterial).frame(width: radius * 2, height: radius * 2)
+                .overlay(Circle().strokeBorder(.white.opacity(0.15)))
+            Image(systemName: "figure.walk").font(.caption).foregroundStyle(.secondary).offset(y: -radius + 14)
+            Circle().fill(.white.opacity(0.85)).frame(width: 40, height: 40).shadow(radius: 4).offset(knob)
+        }
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { g in
+                    var d = g.translation
+                    let len = hypot(d.width, d.height)
+                    if len > radius { d = CGSize(width: d.width * radius / len, height: d.height * radius / len) }
+                    knob = d
+                    input.x = Float(d.width / radius)
+                    input.y = Float(d.height / radius)
+                }
+                .onEnded { _ in
+                    withAnimation(.spring(response: 0.25)) { knob = .zero }
+                    input.x = 0; input.y = 0
+                }
+        )
+        .sensoryFeedback(.impact(weight: .light), trigger: knob == .zero)
+    }
 }

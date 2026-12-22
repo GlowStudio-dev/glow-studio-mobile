@@ -221,3 +221,12 @@
 
 "Colour" = "Farbe";
 "White" = "Weiß";
+
+"Overview" = "Übersicht";
+"Walk in" = "Hineingehen";
+"Tap a light to turn it on or off, drag to move it, hold to set its height. Double-tap the floor to walk in." = "Tippe auf eine Lampe zum Ein-/Ausschalten, ziehe zum Verschieben, halte für die Höhe. Doppeltippe auf den Boden, um hineinzugehen.";
+"Floor" = "Boden";
+"Table" = "Tisch";
+"Standing" = "Stehend";
+"Hanging" = "Hängend";
+"Ceiling" = "Decke";

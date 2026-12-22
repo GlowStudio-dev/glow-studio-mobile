@@ -221,3 +221,12 @@
 
 "Colour" = "Цвет";
 "White" = "Белый";
+
+"Overview" = "Обзор";
+"Walk in" = "Войти";
+"Tap a light to turn it on or off, drag to move it, hold to set its height. Double-tap the floor to walk in." = "Нажмите на лампу, чтобы включить или выключить, перетащите для перемещения, удерживайте для высоты. Дважды нажмите на пол, чтобы войти.";
+"Floor" = "Пол";
+"Table" = "Стол";
+"Standing" = "Напольная";
+"Hanging" = "Подвесная";
+"Ceiling" = "Потолок";

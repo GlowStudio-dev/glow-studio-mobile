@@ -108,6 +108,7 @@ jobs:
           shot 05-templates -GlowDemo YES -GlowTab 1 -GlowSub templates
           shot 06-plan -GlowDemo YES -GlowTab 2
           shot 06b-plan3d -GlowDemo YES -GlowTab 2 -GlowPlan3D YES
+          shot 06c-walk -GlowDemo YES -GlowTab 2 -GlowPlan3D YES -GlowWalk YES
           shot 07-automation -GlowDemo YES -GlowTab 3
           shot 08-settings -GlowDemo YES -GlowTab 4
           ls -la shots

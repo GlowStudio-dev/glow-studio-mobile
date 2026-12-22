@@ -238,17 +238,16 @@ extension HomeStore {
         var f = plan.floors[floorIndex]
         guard let i = f.lamps.firstIndex(where: { $0.lid == lid }) else { return }
         let old = f.lamps[i]
-        let dz = (z ?? old.z ?? 0) - (old.z ?? z ?? 0)
+        let newZ = z ?? old.z
         let group = Set(siblings(of: lid, hue: hue))
+        // lys i samme armatur (Ensis: opp og ned) sitter i samme lampe – samme sted og samme høyde
         for j in f.lamps.indices where group.contains(f.lamps[j].lid) {
             f.lamps[j].x = x
             f.lamps[j].y = y
-            if f.lamps[j].lid == lid { f.lamps[j].z = z ?? old.z }
-            else if let oz = f.lamps[j].z { f.lamps[j].z = oz + dz }
+            if let newZ { f.lamps[j].z = newZ }
         }
-        // en armatur-søster som ikke er plassert ennå, havner på samme sted
         for sid in group where !f.lamps.contains(where: { $0.lid == sid }) {
-            f.lamps.append(PlanLamp(lid: sid, x: x, y: y, z: nil))
+            f.lamps.append(PlanLamp(lid: sid, x: x, y: y, z: newZ))
         }
         plan.floors[floorIndex] = f
         save()
