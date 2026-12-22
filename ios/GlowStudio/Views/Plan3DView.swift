@@ -87,6 +87,13 @@ struct Plan3DView: UIViewRepresentable {
             n.camera = SCNCamera()
             n.camera?.fieldOfView = 70
             n.camera?.zNear = 0.05
+            // tonekart som i et kamera, så lyset nær deg ikke blir helt hvitt
+            n.camera?.wantsHDR = true
+            n.camera?.wantsExposureAdaptation = false
+            n.camera?.exposureOffset = -1.6
+            n.camera?.whitePoint = 1.6
+            n.camera?.bloomIntensity = 0.25
+            n.camera?.bloomThreshold = 0.9
             return n
         }()
         private var yaw: Float = 0, pitch: Float = -0.1
