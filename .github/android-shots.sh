@@ -2,11 +2,19 @@
 set -x
 adb install -r apk/app-debug.apk
 mkdir -p shots
+adb wait-for-device
+until [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; do sleep 2; done
+adb shell settings put global hide_error_dialogs 1 || true
+sleep 25   # la systemet bli ferdig med oppstarten
+# oppvarming (første start kompilerer appen)
+adb shell am start -n no.hildrehyn.glowstudio/.MainActivity --ez demo true; sleep 15
 shot() {
   name=$1; shift
   adb shell am force-stop no.hildrehyn.glowstudio
   adb shell am start -n no.hildrehyn.glowstudio/.MainActivity "$@"
-  sleep 6
+  sleep 8
+  adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1 || true
+  sleep 1
   adb exec-out screencap -p > shots/$name.png
 }
 shot a-connect
