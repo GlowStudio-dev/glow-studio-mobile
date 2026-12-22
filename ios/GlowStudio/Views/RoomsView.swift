@@ -167,17 +167,13 @@ struct RoomTile: View {
                 Text(room.name).font(.headline).foregroundStyle(.white).lineLimit(1)
                 Text(on ? String(localized: "\(lit.count) of \(room.lightIds.count) on") : String(localized: "Off"))
                     .font(.caption).foregroundStyle(.white.opacity(0.65))
-                if on && lit.count > 1 {
-                    HStack(spacing: -5) {
-                        ForEach(Array(lit.prefix(6).enumerated()), id: \.offset) { _, l in
-                            Circle().fill(l.color).frame(width: 12, height: 12).overlay(Circle().stroke(.black.opacity(0.3), lineWidth: 1))
-                        }
-                    }
-                    .padding(.top, 6)
+                MiniBrightness(value: hue.roomBrightness(room), on: on, color: color) { v in
+                    hue.setRoom(room, brightness: v)
                 }
+                .padding(.top, 10)
             }
             .padding(14)
-            .frame(maxWidth: .infinity, minHeight: 132, alignment: .topLeading)
+            .frame(maxWidth: .infinity, minHeight: 150, alignment: .topLeading)
             .glassCard(tint: on ? color.opacity(0.22) : nil)
         }
         .buttonStyle(PressableStyle())
@@ -186,6 +182,50 @@ struct RoomTile: View {
             ForEach(hue.scenes.filter { $0.groupId == room.id }.prefix(6)) { s in
                 Button { hue.recall(s) } label: { Label(s.name, systemImage: "sparkles") }
             }
+        }
+    }
+}
+
+
+/// Lysstyrke rett på romflisen: dra bortover på stripen. Fylt del = lysstyrke, i lysets farge.
+struct MiniBrightness: View {
+    var value: Double
+    var on: Bool
+    var color: Color
+    var onChange: (Double) -> Void
+    @State private var dragging: Double?
+
+    var body: some View {
+        GeometryReader { geo in
+            let v = dragging ?? (on ? value : 0)
+            ZStack(alignment: .leading) {
+                Capsule().fill(.black.opacity(0.3))
+                Capsule()
+                    .fill(LinearGradient(colors: [color.opacity(0.75), color], startPoint: .leading, endPoint: .trailing))
+                    .frame(width: max(on || dragging != nil ? 14 : 0, geo.size.width * v / 100))
+                Image(systemName: "sun.max.fill")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(.white.opacity(0.85))
+                    .padding(.leading, 7)
+            }
+            .contentShape(Rectangle())
+            .highPriorityGesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { g in
+                        let nv = max(1, min(100, Double(g.location.x / geo.size.width) * 100))
+                        dragging = nv
+                        onChange(nv)
+                    }
+                    .onEnded { _ in dragging = nil }
+            )
+            .sensoryFeedback(.selection, trigger: Int((dragging ?? -10) / 10))
+        }
+        .frame(height: 22)
+        .accessibilityElement()
+        .accessibilityLabel(String(localized: "Brightness"))
+        .accessibilityValue("\(Int(value)) %")
+        .accessibilityAdjustableAction { dir in
+            onChange(max(1, min(100, value + (dir == .increment ? 10 : -10))))
         }
     }
 }

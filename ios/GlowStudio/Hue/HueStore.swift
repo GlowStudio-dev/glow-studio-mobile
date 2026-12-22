@@ -316,9 +316,22 @@ final class HueStore: ObservableObject {
         guard let g = room.groupedLight else { return }
         groupBri[g] = brightness
         for id in room.lightIds { lights[id]?.brightness = brightness }
+        groupOn[g] = true
         guard !demo, let c = client else { return }
-        Task { try? await c.put("grouped_light", g, ["dimming": ["brightness": max(1, brightness)], "on": ["on": true]]) }
+        // mens du drar: send bare siste verdi, høyst ca. 4 ganger i sekundet (Bridge tåler ca. én gruppekommando i sekundet)
+        groupPending[g] = brightness
+        guard !groupBusy.contains(g) else { return }
+        groupBusy.insert(g)
+        Task { [weak self] in
+            while let self, let b = self.groupPending.removeValue(forKey: g) {
+                try? await c.put("grouped_light", g, ["dimming": ["brightness": max(1, b)], "on": ["on": true]])
+                try? await Task.sleep(nanoseconds: 250_000_000)
+            }
+            self?.groupBusy.remove(g)
+        }
     }
+    private var groupPending: [String: Double] = [:]
+    private var groupBusy = Set<String>()
 
     func toggleLight(_ id: String) {
         guard var l = lights[id] else { return }
