@@ -100,8 +100,8 @@ struct TVRoomCard: View {
             Text(room.name).font(.headline).lineLimit(1)
             Text(room.on ? "\(Int(room.bri.rounded())) %" : String(localized: "Off")).font(.subheadline).foregroundStyle(.secondary)
         }
-        .padding(26)
-        .frame(maxWidth: .infinity, minHeight: 250, alignment: .topLeading)
+        .padding(30)
+        .frame(maxWidth: .infinity, minHeight: 300, alignment: .topLeading)
         .background(room.on ? color.opacity(0.28) : Color.white.opacity(0.06))
     }
 }
@@ -250,6 +250,7 @@ struct TVConnectView: View {
             }
         }
         .padding(80)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(TVGlow(colors: []))
         .task { await search() }
     }
