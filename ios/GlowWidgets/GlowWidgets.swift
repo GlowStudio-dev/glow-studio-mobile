@@ -91,6 +91,6 @@ struct AllOffControl: ControlWidget {
             }
         }
         .displayName("Glow Studio")
-        .description(String(localized: "Turn all the lights off."))
+        .description("Turn all the lights off.")
     }
 }

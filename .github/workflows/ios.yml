@@ -18,11 +18,13 @@ jobs:
           brew install xcodegen
           cd ios && xcodegen generate
       - name: Bygg for iOS-simulator (uten signering)
+        shell: bash
         run: |
           cd ios
           xcodebuild -project GlowStudio.xcodeproj -scheme GlowStudio \
             -destination 'generic/platform=iOS Simulator' -configuration Debug \
-            CODE_SIGNING_ALLOWED=NO build | xcpretty || exit ${PIPESTATUS[0]}
+            CODE_SIGNING_ALLOWED=NO build | tee build.log | xcpretty
+          grep -q "BUILD SUCCEEDED" build.log || { grep -E "error:" build.log | head -40; exit 1; }
 
   ipa:
     # Lager en usignert .ipa for iPhone. Den signeres og installeres med Sideloadly på Windows (gratis Apple-ID, 7 dager).
@@ -38,11 +40,13 @@ jobs:
           brew install xcodegen
           cd ios && xcodegen generate
       - name: Bygg for iPhone (usignert)
+        shell: bash
         run: |
           cd ios
           xcodebuild -project GlowStudio.xcodeproj -scheme GlowStudio -configuration Release \
             -destination 'generic/platform=iOS' -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | xcpretty || exit ${PIPESTATUS[0]}
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tee build.log | xcpretty
+          grep -q "BUILD SUCCEEDED" build.log || { grep -E "error:" build.log | head -40; exit 1; }
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/GlowStudio.app Payload/
           zip -qry GlowStudio-usignert.ipa Payload
