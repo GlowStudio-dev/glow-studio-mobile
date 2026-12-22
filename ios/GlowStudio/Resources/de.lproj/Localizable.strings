@@ -244,3 +244,22 @@
 "Sign-in was cancelled." = "Die Anmeldung wurde abgebrochen.";
 "Access was not granted in the Hue account." = "Im Hue-Konto wurde kein Zugriff gewährt.";
 "Couldn’t connect via the Hue account (%@)." = "Verbindung über das Hue-Konto fehlgeschlagen (%@).";
+
+"Warm" = "Warm";
+"Glow Studio needs the microphone for music sync. Turn it on in Settings → Glow Studio." = "Glow Studio braucht das Mikrofon für Musik-Sync. Aktiviere es in Einstellungen → Glow Studio.";
+"Couldn’t start the microphone." = "Das Mikrofon konnte nicht gestartet werden.";
+"Music sync only works at home, on the same network as the Bridge." = "Musik-Sync funktioniert nur zu Hause im selben Netzwerk wie die Bridge.";
+"Fast mode (Entertainment)" = "Schneller Modus (Entertainment)";
+"Normal mode" = "Normaler Modus";
+"Colours" = "Farben";
+"Intensity" = "Intensität";
+"Stop" = "Stopp";
+"Start music sync" = "Musik-Sync starten";
+"Glow Studio listens through the microphone while music sync is on. Nothing is recorded, stored or sent. The lights change colour at most about three times a second – no strobe." = "Glow Studio hört über das Mikrofon mit, solange Musik-Sync an ist. Nichts wird aufgenommen, gespeichert oder gesendet. Die Lichter wechseln höchstens etwa dreimal pro Sekunde die Farbe – kein Stroboskop.";
+"Music sync" = "Musik-Sync";
+"Music is on" = "Musik läuft";
+"Tap to stop" = "Tippen zum Stoppen";
+"Open Glow Studio on your iPhone and connect to the Hue Bridge." = "Öffne Glow Studio auf deinem iPhone und verbinde dich mit der Hue Bridge.";
+"Open Glow Studio on your iPhone." = "Öffne Glow Studio auf deinem iPhone.";
+"Can’t reach your iPhone. Keep it nearby with Bluetooth or Wi‑Fi on." = "iPhone nicht erreichbar. Halte es in der Nähe mit Bluetooth oder WLAN an.";
+"No Bridge found." = "Keine Bridge gefunden.";

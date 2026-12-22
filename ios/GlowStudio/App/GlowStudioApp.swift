@@ -8,6 +8,8 @@ struct GlowStudioApp: App {
     @StateObject private var music = MusicSync()
     @Environment(\.scenePhase) private var phase
 
+    init() { WatchBridge.shared.activate() }
+
     var body: some Scene {
         WindowGroup {
             RootView()

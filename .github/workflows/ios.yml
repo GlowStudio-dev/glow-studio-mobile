@@ -27,6 +27,14 @@ jobs:
             -destination 'generic/platform=iOS Simulator' -configuration Debug \
             CODE_SIGNING_ALLOWED=NO HUE_CLIENT_SECRET="$HUE_CLIENT_SECRET" build | tee build.log | xcpretty
           grep -q "BUILD SUCCEEDED" build.log || { grep -E "error:" build.log | head -40; exit 1; }
+      - name: Bygg Apple TV-appen (simulator)
+        shell: bash
+        run: |
+          cd ios
+          xcodebuild -project GlowStudio.xcodeproj -scheme GlowTV \
+            -destination 'generic/platform=tvOS Simulator' -configuration Debug \
+            CODE_SIGNING_ALLOWED=NO build | tee tv.log | xcpretty
+          grep -q "BUILD SUCCEEDED" tv.log || { grep -E "error:" tv.log | head -40; exit 1; }
 
   ipa:
     # Lager en usignert .ipa for iPhone. Den signeres og installeres med Sideloadly på Windows (gratis Apple-ID, 7 dager).
@@ -120,6 +128,38 @@ jobs:
           shot 06c-walk -GlowDemo YES -GlowTab 2 -GlowPlan3D YES -GlowWalk YES
           shot 07-automation -GlowDemo YES -GlowTab 3
           shot 08-settings -GlowDemo YES -GlowTab 4
+          ls -la shots
+      - name: Skjermbilder fra Apple Watch og Apple TV
+        shell: bash
+        run: |
+          set -x
+          pick() { xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];c=[x for k,v in d.items() if '$1' in k for x in v];print(c[-1]['udid'] if c else '')"; }
+          W=$(pick watchOS); T=$(pick tvOS)
+          if [ -n "$W" ]; then
+            WAPP=$(find ios/build/Build/Products/Debug-watchsimulator -maxdepth 1 -name "GlowWatch.app" | head -1)
+            [ -z "$WAPP" ] && WAPP=$(find ios/build -path "*watchsimulator*" -name "GlowWatch.app" | head -1)
+            xcrun simctl boot "$W"; xcrun simctl bootstatus "$W" -b
+            xcrun simctl install "$W" "$WAPP"
+            xcrun simctl launch "$W" no.hildrehyn.glowstudio.watchkitapp -GlowDemo YES -AppleLanguages "(nb)"
+            sleep 8; xcrun simctl io "$W" screenshot shots/20-watch.png || true
+          fi
+          if [ -n "$T" ]; then
+            cd ios
+            xcodebuild -project GlowStudio.xcodeproj -scheme GlowTV -configuration Debug \
+              -destination 'generic/platform=tvOS Simulator' -derivedDataPath tvbuild CODE_SIGNING_ALLOWED=NO build | xcpretty
+            cd ..
+            TAPP=$(find ios/tvbuild/Build/Products -name "GlowTV.app" | head -1)
+            xcrun simctl boot "$T"; xcrun simctl bootstatus "$T" -b
+            xcrun simctl install "$T" "$TAPP"
+            for t in 0 1; do
+              xcrun simctl terminate "$T" no.hildrehyn.glowstudio.tv 2>/dev/null || true
+              xcrun simctl launch "$T" no.hildrehyn.glowstudio.tv -GlowDemo YES -GlowTab $t -AppleLanguages "(nb)"
+              sleep 8; xcrun simctl io "$T" screenshot shots/3$t-tv.png || true
+            done
+            xcrun simctl terminate "$T" no.hildrehyn.glowstudio.tv 2>/dev/null || true
+            xcrun simctl launch "$T" no.hildrehyn.glowstudio.tv -AppleLanguages "(nb)"
+            sleep 8; xcrun simctl io "$T" screenshot shots/32-tv-connect.png || true
+          fi
           ls -la shots
       - name: Legg skjermbildene i grenen «screens»
         shell: bash
