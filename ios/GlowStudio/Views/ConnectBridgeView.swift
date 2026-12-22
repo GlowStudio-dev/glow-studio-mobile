@@ -34,7 +34,14 @@ struct ConnectBridgeView: View {
                     Button(String(localized: "Search again")) { Task { await search() } }.disabled(searching)
                 }
                 Section(String(localized: "Or enter the IP address")) {
-                    TextField("192.168.1.20", text: $ip).keyboardType(.decimalPad)
+                    TextField("192.168.1.20", text: $ip)
+                        .keyboardType(.numbersAndPunctuation)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .onChange(of: ip) { _, v in
+                            let clean = v.replacingOccurrences(of: ",", with: ".").filter { "0123456789.".contains($0) }
+                            if clean != v { ip = clean }
+                        }
                     Button(String(localized: "Connect")) { Task { await pair(ip) } }.disabled(ip.isEmpty)
                 }
                 if let message { Section { Text(message).foregroundStyle(.orange) } }
