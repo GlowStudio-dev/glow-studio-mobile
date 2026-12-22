@@ -36,9 +36,45 @@ targets:
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         CFBundleLocalizations: [en, nb, de, fr, es, pt, pt-BR, ru]
+        GlowKeychainGroup: $(AppIdentifierPrefix)no.hildrehyn.glowstudio.shared
+    entitlements:
+      path: GlowStudio/GlowStudio.entitlements
+      properties:
+        keychain-access-groups: [$(AppIdentifierPrefix)no.hildrehyn.glowstudio.shared]
+    dependencies:
+      - target: GlowWidgets
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: no.hildrehyn.glowstudio
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_STYLE: Automatic
+
+  GlowWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: GlowWidgets
+      - path: GlowStudio/Shared
+      - path: GlowStudio/Resources
+        excludes: ["Assets.xcassets"]
+    info:
+      path: GlowWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: Glow Studio
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        GlowKeychainGroup: $(AppIdentifierPrefix)no.hildrehyn.glowstudio.shared
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: GlowWidgets/GlowWidgets.entitlements
+      properties:
+        keychain-access-groups: [$(AppIdentifierPrefix)no.hildrehyn.glowstudio.shared]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: no.hildrehyn.glowstudio.widgets
         GENERATE_INFOPLIST_FILE: NO
         CODE_SIGN_STYLE: Automatic
