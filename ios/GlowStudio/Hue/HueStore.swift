@@ -64,10 +64,106 @@ final class HueStore: ObservableObject {
         }
         client = c
         Keychain.setCodable(info, for: "bridge")
-        Task { await refresh() }
+        Task { await refresh(); startEvents() }
+    }
+
+    // MARK: endringer med en gang
+    private var eventTask: Task<Void, Never>?
+    private var refreshSoon: Task<Void, Never>?
+
+    /// Lytter på Bridge, så appen viser endringer fra Hue-appen, brytere og tidsplaner med en gang.
+    func startEvents() {
+        guard !demo, client != nil, eventTask == nil else { return }
+        eventTask = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let c = self?.client else { break }
+                do {
+                    for try await batch in c.events() {
+                        guard let self else { return }
+                        for ev in batch {
+                            let type = ev["type"] as? String ?? ""
+                            for item in ev["data"] as? [[String: Any]] ?? [] { self.apply(item, type: type) }
+                        }
+                    }
+                } catch {}
+                try? await Task.sleep(nanoseconds: 3_000_000_000)    // brudd: prøv igjen om litt
+                await self?.refresh()
+            }
+        }
+    }
+
+    func stopEvents() {
+        eventTask?.cancel()
+        eventTask = nil
+    }
+
+    private func apply(_ d: [String: Any], type: String) {
+        let id = d["id"] as? String ?? ""
+        switch d["type"] as? String {
+        case "light" where type == "update":
+            guard var l = lights[id] else { return }
+            if let on = (d["on"] as? [String: Any])?["on"] as? Bool { l.on = on }
+            if let b = (d["dimming"] as? [String: Any])?["brightness"] as? Double { l.brightness = b }
+            if let xy = (d["color"] as? [String: Any])?["xy"] as? [String: Any], let x = xy["x"] as? Double, let y = xy["y"] as? Double {
+                l.color = ColorMath.xyToColor(x: x, y: y)
+            } else if let ct = d["color_temperature"] as? [String: Any], ct["mirek_valid"] as? Bool != false, let m = ct["mirek"] as? Double {
+                l.color = ColorMath.mirekToColor(m)
+            }
+            if let fx = (d["effects"] as? [String: Any])?["status"] as? String { l.effect = fx }
+            lights[id] = l
+        case "grouped_light" where type == "update":
+            if let on = (d["on"] as? [String: Any])?["on"] as? Bool { groupOn[id] = on }
+            if let b = (d["dimming"] as? [String: Any])?["brightness"] as? Double { groupBri[id] = b }
+        case "scene", "room", "zone", "light", "device":
+            // nye eller slettede ting: hent alt på nytt litt senere (samler flere endringer)
+            refreshSoon?.cancel()
+            refreshSoon = Task { [weak self] in
+                try? await Task.sleep(nanoseconds: 800_000_000)
+                if !Task.isCancelled { await self?.refresh() }
+            }
+        default: break
+        }
+    }
+
+    // MARK: én lampe
+    func setLight(_ id: String, brightness: Double) {
+        lights[id]?.brightness = brightness
+        lights[id]?.on = true
+        send(id, ["dimming": ["brightness": max(1, brightness)], "on": ["on": true]])
+    }
+
+    func setLight(_ id: String, hex: String) {
+        lights[id]?.color = Color(hex: hex)
+        lights[id]?.on = true
+        let (x, y) = Generator.xy(hex)
+        send(id, ["color": ["xy": ["x": x, "y": y]], "on": ["on": true]])
+    }
+
+    func setLight(_ id: String, mirek: Double) {
+        guard let l = lights[id] else { return }
+        let m = min(l.mirek.upperBound, max(l.mirek.lowerBound, mirek))
+        lights[id]?.color = ColorMath.mirekToColor(m)
+        lights[id]?.on = true
+        send(id, ["color_temperature": ["mirek": Int(m)], "on": ["on": true]])
+    }
+
+    /// Sender maks ca. 10 kommandoer i sekundet per lampe mens du drar (Bridge tåler ikke mer).
+    private var pending: [String: [String: Any]] = [:]
+    private var lastSent: [String: Date] = [:]
+    private func send(_ id: String, _ body: [String: Any]) {
+        guard !demo, let c = client else { return }
+        pending[id] = body
+        let wait = max(0, 0.1 - Date().timeIntervalSince(lastSent[id] ?? .distantPast))
+        Task { [weak self] in
+            if wait > 0 { try? await Task.sleep(nanoseconds: UInt64(wait * 1e9)) }
+            guard let self, let b = self.pending.removeValue(forKey: id) else { return }
+            self.lastSent[id] = Date()
+            try? await c.put("light", id, b)
+        }
     }
 
     func forget() {
+        stopEvents()
         Keychain.set(nil, for: "bridge")
         bridge = nil; client = nil; demo = false
         rooms = []; lights = [:]; scenes = []

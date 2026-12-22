@@ -190,6 +190,7 @@ struct BrightnessPill: View {
             .clipShape(RoundedRectangle(cornerRadius: 34, style: .continuous))
             .shadow(color: on ? color.opacity(0.45) : .clear, radius: 24)
             .contentShape(Rectangle())
+            .sensoryFeedback(.selection, trigger: Int(value / 10))
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { g in

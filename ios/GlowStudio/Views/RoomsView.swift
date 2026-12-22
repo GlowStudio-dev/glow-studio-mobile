@@ -52,6 +52,7 @@ struct RoomsView: View {
                     StatusChip(symbol: "power", title: String(localized: "Everything"), value: String(localized: "Turn off"), active: false)
                 }
                 .buttonStyle(PressableStyle())
+                .sensoryFeedback(.impact(weight: .heavy), trigger: lightsOn == 0)
                 if hue.demo {
                     StatusChip(symbol: "play.circle.fill", title: String(localized: "Demo mode"), value: String(localized: "Simulated"), active: false)
                 }
@@ -144,6 +145,7 @@ struct RoomTile: View {
                         LightGlyph(symbol: Symbols.room(room.archetype, zone: room.isZone), on: on, color: color, size: 42)
                     }
                     .buttonStyle(.plain)
+                    .sensoryFeedback(.impact(weight: .light), trigger: on)
                     Spacer()
                     if on {
                         Text("\(Int(hue.roomBrightness(room).rounded())) %")

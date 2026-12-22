@@ -96,12 +96,13 @@ jobs:
             name=$1; shift
             xcrun simctl terminate "$DEV" no.hildrehyn.glowstudio 2>/dev/null || true
             xcrun simctl launch "$DEV" no.hildrehyn.glowstudio -AppleLanguages "(nb)" -AppleLocale nb_NO "$@"
-            sleep 7
+            sleep 8
             xcrun simctl io "$DEV" screenshot "shots/$name.png"
           }
           shot 00-connect -GlowDemo NO
           shot 01-home -GlowDemo YES -GlowTab 0
           shot 02-room -GlowDemo YES -GlowTab 0 -GlowRoom r1
+          shot 02b-light -GlowDemo YES -GlowTab 0 -GlowRoom r1 -GlowLight l1
           shot 03-scenes -GlowDemo YES -GlowTab 1
           shot 04-studio -GlowDemo YES -GlowTab 1 -GlowSub studio
           shot 05-templates -GlowDemo YES -GlowTab 1 -GlowSub templates

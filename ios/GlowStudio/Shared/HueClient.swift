@@ -92,6 +92,35 @@ final class HueClient: NSObject, URLSessionDelegate {
         _ = try await request("DELETE", "/clip/v2/resource/\(type)/\(id)")
     }
 
+    /// Hendelser fra Bridge mens appen er åpen (Server-Sent Events). Hver melding er en liste med endringer.
+    func events() -> AsyncThrowingStream<[[String: Any]], Error> {
+        AsyncThrowingStream { cont in
+            let task = Task {
+                do {
+                    guard let url = URL(string: "https://\(info.ip)/eventstream/clip/v2") else { throw HueError.bad("URL") }
+                    var r = URLRequest(url: url)
+                    r.timeoutInterval = 300                       // Bridge sender «hi» jevnlig; vi kobler til på nytt ved stillhet
+                    r.setValue(info.key, forHTTPHeaderField: "hue-application-key")
+                    r.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+                    let (bytes, resp) = try await session.bytes(for: r)
+                    let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+                    guard (200..<300).contains(code) else { throw HueError.http(code) }
+                    for try await line in bytes.lines {
+                        guard line.hasPrefix("data:") else { continue }
+                        let json = line.dropFirst(5).trimmingCharacters(in: .whitespaces)
+                        if let arr = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [[String: Any]] {
+                            cont.yield(arr)
+                        }
+                    }
+                    cont.finish()
+                } catch {
+                    cont.finish(throwing: error)
+                }
+            }
+            cont.onTermination = { _ in task.cancel() }
+        }
+    }
+
     /// v1-API (bare tidsplaner): /api/<nøkkel>/schedules ...
     func v1(_ method: String, _ path: String, body: Any? = nil) async throws -> Any {
         guard path.hasPrefix("/schedules") else { throw HueError.bad("v1") }

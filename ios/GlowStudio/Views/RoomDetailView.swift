@@ -34,6 +34,7 @@ struct RoomDetailView: View {
                                     .glassCard(tint: on ? nil : Theme.accent.opacity(0.35), corner: 18)
                             }
                             .buttonStyle(PressableStyle())
+                            .sensoryFeedback(.impact(weight: .medium), trigger: on)
                         }
                         Spacer(minLength: 0)
                     }
@@ -47,6 +48,7 @@ struct RoomDetailView: View {
                                 ForEach(scenes) { s in
                                     Button { withAnimation { hue.recall(s) } } label: { SceneCard(scene: s) }
                                         .buttonStyle(PressableStyle())
+                                        .sensoryFeedback(.success, trigger: hue.lightsIn(room).map(\.color.description))
                                 }
                             }
                         }
@@ -88,6 +90,7 @@ struct RoomDetailView: View {
             .navigationTitle(room.name)
             .navigationBarTitleDisplayMode(.large)
             .onAppear { bri = max(1, hue.roomBrightness(room)) }
+            .onChange(of: hue.roomBrightness(room)) { _, v in bri = max(1, v) }   // endret et annet sted
         }
     }
 }
@@ -113,17 +116,23 @@ struct SceneCard: View {
     }
 }
 
-/// Lampe som flis: trykk slår av/på, hold for effekter og «blink».
+/// Lampe som flis: trykk på ikonet slår av/på, trykk på flisen åpner farge og lysstyrke.
 struct LightTile: View {
     @EnvironmentObject var hue: HueStore
     let light: HueLight
+    @State private var open = false
+    private var autoOpen: Bool { UserDefaults.standard.string(forKey: "GlowLight") == light.id }
 
     var body: some View {
-        Button {
-            withAnimation(.spring(response: 0.3)) { hue.toggleLight(light.id) }
-        } label: {
+        Button { open = true } label: {
             HStack(spacing: 12) {
-                LightGlyph(symbol: Symbols.light(light.archetype), on: light.on, color: light.color, size: 38)
+                Button {
+                    withAnimation(.spring(response: 0.3)) { hue.toggleLight(light.id) }
+                } label: {
+                    LightGlyph(symbol: Symbols.light(light.archetype), on: light.on, color: light.color, size: 38)
+                }
+                .buttonStyle(.plain)
+                .sensoryFeedback(.impact(weight: .light), trigger: light.on)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(light.name).font(.subheadline.weight(.semibold)).lineLimit(1)
                     Text(light.on ? "\(Int(light.brightness.rounded())) %" : String(localized: "Off"))
@@ -136,6 +145,8 @@ struct LightTile: View {
             .glassCard(tint: light.on ? light.color.opacity(0.16) : nil, corner: 18)
         }
         .buttonStyle(PressableStyle())
+        .sheet(isPresented: $open) { LightControlSheet(lightId: light.id) }
+        .task { if autoOpen { try? await Task.sleep(nanoseconds: 600_000_000); open = true } }
         .contextMenu {
             Button { hue.identify(light.id) } label: { Label(String(localized: "Blink"), systemImage: "light.beacon.max") }
             if !light.effects.isEmpty {

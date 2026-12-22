@@ -5,6 +5,7 @@ struct GlowStudioApp: App {
     @StateObject private var hue = HueStore()
     @StateObject private var home = HomeStore()
     @StateObject private var sync = SyncStore()
+    @Environment(\.scenePhase) private var phase
 
     var body: some Scene {
         WindowGroup {
@@ -18,6 +19,11 @@ struct GlowStudioApp: App {
                     // Til skjermbilder i skyen: -GlowDemo YES -GlowTab 2 starter demo på en bestemt fane.
                     if UserDefaults.standard.bool(forKey: "GlowDemo") { hue.startDemo(); home.loadDemoIfEmpty() }
                     else { await hue.start() }
+                }
+                .onChange(of: phase) { _, p in
+                    // lytt på Bridge bare mens appen er i bruk
+                    if p == .active { Task { await hue.refresh(); hue.startEvents() } }
+                    else if p == .background { hue.stopEvents() }
                 }
         }
     }
