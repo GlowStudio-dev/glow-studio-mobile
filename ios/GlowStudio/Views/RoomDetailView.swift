@@ -1,60 +1,150 @@
 import SwiftUI
 
-/// Ett rom: scener, effekter i lampene og hver lampe for seg.
+/// Ett rom: stor lysstyrke-bryter, scener, effekter og hver lampe som en flis.
 struct RoomDetailView: View {
     @EnvironmentObject var hue: HueStore
     let roomId: String
+    @State private var bri: Double = 50
     private var room: HueRoom? { hue.rooms.first { $0.id == roomId } }
 
     var body: some View {
         if let room {
-            List {
-                Section {
-                    Toggle(String(localized: "On"), isOn: Binding(get: { hue.roomOn(room) }, set: { hue.setRoom(room, on: $0) }))
-                    LabeledContent(String(localized: "Brightness")) {
-                        Slider(value: Binding(get: { hue.roomBrightness(room) }, set: { hue.setRoom(room, brightness: $0) }), in: 1...100)
-                    }
-                }
-                let scenes = hue.scenes.filter { $0.groupId == room.id }
-                if !scenes.isEmpty {
-                    Section(String(localized: "Scenes")) {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 10) { ForEach(scenes) { s in Button { hue.recall(s) } label: { SceneTile(scene: s) } } }
+            let lights = hue.lightsIn(room)
+            let lit = lights.filter(\.on)
+            let on = hue.roomOn(room) || !lit.isEmpty
+            let color = Color.blend(lit.map(\.color))
+            ScrollView {
+                VStack(alignment: .leading, spacing: 24) {
+                    // lysstyrke + av/på
+                    HStack(alignment: .center, spacing: 22) {
+                        BrightnessPill(value: $bri, on: on, color: color) { v in hue.setRoom(room, brightness: v) }
+                            .frame(width: 118, height: 250)
+                        VStack(alignment: .leading, spacing: 14) {
+                            Text(on ? "\(Int(bri.rounded())) %" : String(localized: "Off"))
+                                .font(.system(size: 44, weight: .bold, design: .rounded))
+                                .contentTransition(.numericText())
+                            Text(on ? String(localized: "\(lit.count) of \(lights.count) on") : String(localized: "\(lights.count) lights"))
+                                .foregroundStyle(.secondary)
+                            Button {
+                                withAnimation(.spring(response: 0.3)) { hue.setRoom(room, on: !on) }
+                            } label: {
+                                Label(on ? String(localized: "Turn off") : String(localized: "Turn on"), systemImage: "power")
+                                    .font(.headline)
+                                    .padding(.horizontal, 18).padding(.vertical, 12)
+                                    .glassCard(tint: on ? nil : Theme.accent.opacity(0.35), corner: 18)
+                            }
+                            .buttonStyle(PressableStyle())
                         }
+                        Spacer(minLength: 0)
                     }
-                }
-                let fx = hue.effectsIn(room)
-                if !fx.isEmpty {
-                    Section {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack {
-                                ForEach(["no_effect"] + fx, id: \.self) { e in
-                                    Button(EffectNames.name(e)) { hue.setEffect(room: room, e) }.buttonStyle(.bordered)
+                    .padding(.top, 8)
+
+                    let scenes = hue.scenes.filter { $0.groupId == room.id }
+                    if !scenes.isEmpty {
+                        VStack(alignment: .leading, spacing: 10) {
+                            SectionTitle(text: String(localized: "Scenes"))
+                            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                                ForEach(scenes) { s in
+                                    Button { withAnimation { hue.recall(s) } } label: { SceneCard(scene: s) }
+                                        .buttonStyle(PressableStyle())
                                 }
                             }
                         }
-                    } header: { Text(String(localized: "Effects in the lights")) }
-                    footer: { Text(String(localized: "The effects run inside the lights and keep going even if the phone is off.")) }
-                }
-                Section(String(localized: "Lights")) {
-                    ForEach(hue.lightsIn(room)) { l in
-                        HStack {
-                            Circle().fill(l.on ? l.color : Color(white: 0.2)).frame(width: 18, height: 18)
-                            Text(l.name)
-                            Spacer()
-                            if !l.effects.isEmpty {
-                                Menu {
-                                    ForEach(["no_effect"] + l.effects.filter { $0 != "no_effect" }, id: \.self) { e in
-                                        Button(EffectNames.name(e)) { hue.setEffect(l.id, e) }
+                    }
+
+                    let fx = hue.effectsIn(room)
+                    if !fx.isEmpty {
+                        VStack(alignment: .leading, spacing: 10) {
+                            SectionTitle(text: String(localized: "Effects in the lights"))
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 8) {
+                                    ForEach(["no_effect"] + fx, id: \.self) { e in
+                                        Button { hue.setEffect(room: room, e) } label: {
+                                            Label(EffectNames.name(e), systemImage: e == "no_effect" ? "xmark" : "sparkles")
+                                                .font(.subheadline.weight(.medium))
+                                                .padding(.horizontal, 14).padding(.vertical, 9)
+                                                .glassCard(corner: 18)
+                                        }
+                                        .buttonStyle(PressableStyle())
                                     }
-                                } label: { Image(systemName: "sparkles") }
+                                }
                             }
-                            Toggle("", isOn: Binding(get: { l.on }, set: { _ in hue.toggleLight(l.id) })).labelsHidden()
+                            Text(String(localized: "The effects run inside the lights and keep going even if the phone is off."))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        SectionTitle(text: String(localized: "Lights"))
+                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                            ForEach(lights) { l in LightTile(light: l) }
                         }
                     }
                 }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 30)
             }
+            .glowPage(lit.map(\.color))
             .navigationTitle(room.name)
+            .navigationBarTitleDisplayMode(.large)
+            .onAppear { bri = max(1, hue.roomBrightness(room)) }
+        }
+    }
+}
+
+/// Scene som kort med fargene i scenen.
+struct SceneCard: View {
+    let scene: HueScene
+
+    var body: some View {
+        let cols = scene.colors.isEmpty ? [Theme.warm] : scene.colors
+        ZStack(alignment: .bottomLeading) {
+            LinearGradient(colors: cols.count > 1 ? cols : cols + cols, startPoint: .topLeading, endPoint: .bottomTrailing)
+            LinearGradient(colors: [.clear, .black.opacity(0.45)], startPoint: .center, endPoint: .bottom)
+            Text(scene.name)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.white)
+                .lineLimit(2)
+                .padding(12)
+        }
+        .frame(height: 86)
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.white.opacity(0.12)))
+    }
+}
+
+/// Lampe som flis: trykk slår av/på, hold for effekter og «blink».
+struct LightTile: View {
+    @EnvironmentObject var hue: HueStore
+    let light: HueLight
+
+    var body: some View {
+        Button {
+            withAnimation(.spring(response: 0.3)) { hue.toggleLight(light.id) }
+        } label: {
+            HStack(spacing: 12) {
+                LightGlyph(symbol: Symbols.light(light.archetype), on: light.on, color: light.color, size: 38)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(light.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    Text(light.on ? "\(Int(light.brightness.rounded())) %" : String(localized: "Off"))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .glassCard(tint: light.on ? light.color.opacity(0.16) : nil, corner: 18)
+        }
+        .buttonStyle(PressableStyle())
+        .contextMenu {
+            Button { hue.identify(light.id) } label: { Label(String(localized: "Blink"), systemImage: "light.beacon.max") }
+            if !light.effects.isEmpty {
+                Menu {
+                    ForEach(["no_effect"] + light.effects.filter { $0 != "no_effect" }, id: \.self) { e in
+                        Button(EffectNames.name(e)) { hue.setEffect(light.id, e) }
+                    }
+                } label: { Label(String(localized: "Effects in the lights"), systemImage: "sparkles") }
+            }
         }
     }
 }

@@ -14,31 +14,31 @@ struct GlowStudioApp: App {
                 .environmentObject(sync)
                 .preferredColorScheme(.dark)
                 .tint(Theme.accent)
-                .task { await hue.start() }
+                .task {
+                    // Til skjermbilder i skyen: -GlowDemo YES -GlowTab 2 starter demo på en bestemt fane.
+                    if UserDefaults.standard.bool(forKey: "GlowDemo") { hue.startDemo(); home.loadDemoIfEmpty() }
+                    else { await hue.start() }
+                }
         }
     }
 }
 
 struct RootView: View {
     @EnvironmentObject var hue: HueStore
+    @State private var tab = UserDefaults.standard.integer(forKey: "GlowTab")
 
     var body: some View {
         if hue.bridge == nil && !hue.demo {
             ConnectBridgeView()
         } else {
-            TabView {
-                RoomsView().tabItem { Label(String(localized: "Home"), systemImage: "house") }
-                ScenesView().tabItem { Label(String(localized: "Scenes"), systemImage: "photo.on.rectangle") }
-                PlanView().tabItem { Label(String(localized: "My home"), systemImage: "square.split.bottomrightquarter") }
-                AutomationView().tabItem { Label(String(localized: "Automation"), systemImage: "clock") }
-                SettingsView().tabItem { Label(String(localized: "Settings"), systemImage: "gearshape") }
+            TabView(selection: $tab) {
+                RoomsView().tag(0).tabItem { Label(String(localized: "Home"), systemImage: "house.fill") }
+                ScenesView().tag(1).tabItem { Label(String(localized: "Scenes"), systemImage: "sparkles") }
+                PlanView().tag(2).tabItem { Label(String(localized: "My home"), systemImage: "cube.transparent") }
+                AutomationView().tag(3).tabItem { Label(String(localized: "Automation"), systemImage: "clock.fill") }
+                SettingsView().tag(4).tabItem { Label(String(localized: "Settings"), systemImage: "gearshape.fill") }
             }
         }
     }
 }
 
-enum Theme {
-    static let accent = Color(red: 0.49, green: 0.42, blue: 1.0)
-    static let panel = Color(red: 0.10, green: 0.11, blue: 0.15)
-    static let background = Color(red: 0.06, green: 0.07, blue: 0.09)
-}

@@ -122,6 +122,32 @@ final class HomeStore: ObservableObject {
         if let d = try? JSONEncoder().encode(plan) { try? d.write(to: file, options: .atomic) }
     }
 
+    /// Eksempelbolig for demomodus (lagres ikke).
+    func loadDemoIfEmpty() {
+        guard plan.floors.isEmpty else { return }
+        var f = Floor(name: String(localized: "Apartment"))
+        f.rooms = [PlanRoom(name: String(localized: "Living room"), gid: "r1", x: 0, y: 0, w: 5.2, h: 4.2, height: 2.5),
+                   PlanRoom(name: String(localized: "Kitchen"), gid: "r2", x: 5.2, y: 0, w: 3.2, h: 3.0, height: 2.5),
+                   PlanRoom(name: String(localized: "Bedroom"), gid: "r3", x: 5.2, y: 3.0, w: 3.2, h: 3.4, height: 2.5),
+                   PlanRoom(name: String(localized: "Balcony"), x: 0, y: 4.2, w: 5.2, h: 1.4, outdoor: true)]
+        f.walls = [Wall(0, 0, 8.4, 0, "wall"), Wall(8.4, 0, 8.4, 6.4, "wall"), Wall(8.4, 6.4, 5.2, 6.4, "wall"),
+                   Wall(5.2, 6.4, 5.2, 4.2, "wall"), Wall(5.2, 4.2, 0, 4.2, "wall"), Wall(0, 4.2, 0, 0, "wall"),
+                   Wall(5.2, 0, 5.2, 4.2, "wall"), Wall(5.2, 3.0, 8.4, 3.0, "wall"),
+                   Wall(1.2, 0, 3.4, 0, "window"), Wall(1.0, 4.2, 2.4, 4.2, "door"), Wall(5.2, 1.0, 5.2, 2.0, "opening"),
+                   Wall(6.0, 3.0, 6.9, 3.0, "door"), Wall(8.4, 4.0, 8.4, 5.4, "window")]
+        f.furniture = [Furniture(type: "sofa", x: 1.6, y: 3.4, w: 2.4, d: 0.9, h: 0.8),
+                       Furniture(type: "table", x: 1.7, y: 2.2, w: 1.2, d: 0.7, h: 0.45),
+                       Furniture(type: "television", x: 4.9, y: 2.2, w: 0.1, d: 1.3, h: 0.7, rot: 0),
+                       Furniture(type: "bed", x: 6.8, y: 5.0, w: 1.6, d: 2.0, h: 0.5),
+                       Furniture(type: "storage", x: 6.8, y: 0.4, w: 3.0, d: 0.6, h: 0.9)]
+        f.lamps = [PlanLamp(lid: "l1", x: 2.6, y: 2.0), PlanLamp(lid: "l2", x: 0.5, y: 3.6),
+                   PlanLamp(lid: "l3", x: 1.7, y: 2.2, z: 1.8), PlanLamp(lid: "l4", x: 1.7, y: 2.2, z: 1.8),
+                   PlanLamp(lid: "l5", x: 6.8, y: 1.6), PlanLamp(lid: "l6", x: 6.8, y: 0.7), PlanLamp(lid: "l7", x: 4.8, y: 1.6),
+                   PlanLamp(lid: "l8", x: 5.7, y: 4.0), PlanLamp(lid: "l9", x: 7.9, y: 4.0)]
+        plan.floors = [f]
+        floorIndex = 0
+    }
+
     func ensureFloor() {
         if plan.floors.isEmpty { plan.floors.append(Floor(name: String(localized: "Apartment"))) }
         floorIndex = min(floorIndex, plan.floors.count - 1)

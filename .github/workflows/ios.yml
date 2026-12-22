@@ -55,3 +55,68 @@ jobs:
           name: GlowStudio-ipa
           path: ios/GlowStudio-usignert.ipa
           retention-days: 14
+
+  screens:
+    # Skjermbilder fra simulatoren i demomodus, så utseendet kan sjekkes uten Mac. Legges i grenen «screens».
+    needs: build
+    runs-on: macos-15
+    timeout-minutes: 40
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Velg nyeste Xcode
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
+      - name: Lag Xcode-prosjektet
+        run: |
+          brew install xcodegen
+          cd ios && xcodegen generate
+      - name: Bygg for simulator
+        shell: bash
+        run: |
+          cd ios
+          xcodebuild -project GlowStudio.xcodeproj -scheme GlowStudio -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO build | tee build.log | xcpretty
+          grep -q "BUILD SUCCEEDED" build.log || { grep -E "error:" build.log | head -40; exit 1; }
+      - name: Ta skjermbilder
+        shell: bash
+        run: |
+          set -x
+          DEV=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];c=[x for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone 16 Pro') and 'Max' not in x['name']] or [x for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')];print(c[-1]['udid'])")
+          xcrun simctl boot "$DEV"
+          xcrun simctl bootstatus "$DEV" -b
+          xcrun simctl ui "$DEV" appearance dark
+          xcrun simctl status_bar "$DEV" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3 || true
+          APP=$(ls -d ios/build/Build/Products/Debug-iphonesimulator/GlowStudio.app)
+          xcrun simctl install "$DEV" "$APP"
+          xcrun simctl privacy "$DEV" grant all no.hildrehyn.glowstudio || true
+          mkdir -p shots
+          shot() {
+            name=$1; shift
+            xcrun simctl terminate "$DEV" no.hildrehyn.glowstudio 2>/dev/null || true
+            xcrun simctl launch "$DEV" no.hildrehyn.glowstudio -AppleLanguages "(nb)" -AppleLocale nb_NO "$@"
+            sleep 7
+            xcrun simctl io "$DEV" screenshot "shots/$name.png"
+          }
+          shot 00-connect -GlowDemo NO
+          shot 01-home -GlowDemo YES -GlowTab 0
+          shot 02-room -GlowDemo YES -GlowTab 0 -GlowRoom r1
+          shot 03-scenes -GlowDemo YES -GlowTab 1
+          shot 04-studio -GlowDemo YES -GlowTab 1 -GlowSub studio
+          shot 05-templates -GlowDemo YES -GlowTab 1 -GlowSub templates
+          shot 06-plan -GlowDemo YES -GlowTab 2
+          shot 07-automation -GlowDemo YES -GlowTab 3
+          shot 08-settings -GlowDemo YES -GlowTab 4
+          ls -la shots
+      - name: Legg skjermbildene i grenen «screens»
+        shell: bash
+        run: |
+          cd shots
+          for f in *.png; do sips -Z 900 "$f" >/dev/null; done
+          git init -q
+          git config user.name "glow-bot"; git config user.email "bot@users.noreply.github.com"
+          git checkout -q -b screens
+          echo "Run ${GITHUB_RUN_ID} – ${GITHUB_SHA}" > README.txt
+          git add . && git commit -qm "Skjermbilder ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" screens

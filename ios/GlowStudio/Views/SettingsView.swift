@@ -6,24 +6,48 @@ struct SettingsView: View {
     @EnvironmentObject var sync: SyncStore
     @State private var scanningQR = false
 
+    private var version: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
+    }
+
     var body: some View {
         NavigationStack {
-            Form {
+            List {
+                // toppkort: app og Bridge
+                Section {
+                    HStack(spacing: 14) {
+                        Image("AppIcon-Display")
+                            .resizable().scaledToFit()
+                            .frame(width: 58, height: 58)
+                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.accent.gradient))
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Glow Studio").font(.title3.bold())
+                            Text(String(localized: "for Philips Hue")).font(.subheadline).foregroundStyle(.secondary)
+                            Text(String(localized: "Version \(version)")).font(.caption).foregroundStyle(.tertiary)
+                        }
+                    }
+                    .padding(.vertical, 6)
+                }
+
                 Section(String(localized: "Hue Bridge")) {
                     if hue.demo {
-                        LabeledContent(String(localized: "Demo mode"), value: String(localized: "Simulated Bridge"))
-                        Button(String(localized: "End demo mode")) { hue.forget() }
+                        row("play.circle.fill", .orange, String(localized: "Demo mode"), String(localized: "Simulated Bridge"))
+                        Button { hue.forget() } label: { row("arrow.right.circle.fill", .blue, String(localized: "End demo mode"), nil) }
                     } else if let b = hue.bridge {
-                        LabeledContent(String(localized: "Connected"), value: b.ip)
-                        Button(String(localized: "Forget the connection"), role: .destructive) { hue.forget() }
+                        row("checkmark.circle.fill", .green, String(localized: "Connected"), b.ip)
+                        row("lightbulb.2.fill", .yellow, String(localized: "Lights"), "\(hue.lights.count)")
+                        row("square.grid.2x2.fill", .indigo, String(localized: "Rooms"), "\(hue.rooms.filter { !$0.isZone }.count)")
+                        Button(role: .destructive) { hue.forget() } label: { row("xmark.circle.fill", .red, String(localized: "Forget the connection"), nil) }
                     }
                 }
+
                 Section {
                     if let p = sync.peer {
-                        LabeledContent(String(localized: "PC"), value: p.name)
-                        Button(String(localized: "Forget the PC"), role: .destructive) { sync.forget() }
+                        row("desktopcomputer", .teal, String(localized: "PC"), p.name)
+                        Button(role: .destructive) { sync.forget() } label: { row("minus.circle.fill", .red, String(localized: "Forget the PC"), nil) }
                     } else {
-                        Button { scanningQR = true } label: { Label(String(localized: "Connect to PC"), systemImage: "qrcode.viewfinder") }
+                        Button { scanningQR = true } label: { row("qrcode.viewfinder", .teal, String(localized: "Connect to PC"), nil, chevron: true) }
                             .disabled(!DataScannerViewController.isSupported)
                     }
                     if let s = sync.status { Text(s).font(.footnote).foregroundStyle(.secondary) }
@@ -32,13 +56,17 @@ struct SettingsView: View {
                 } footer: {
                     Text(String(localized: "On the PC: Settings → Mobile app → Connect a phone. Scans and the floor plan are sent straight to the PC over your home network, encrypted. Nothing goes via the internet."))
                 }
+
                 Section {
-                    Text(String(localized: "Glow Studio is made by Hildrehyn and is not an app, product or service from Signify. Philips Hue is a trademark of Signify."))
-                        .font(.footnote).foregroundStyle(.secondary)
+                    row("lock.shield.fill", .gray, String(localized: "Privacy"), String(localized: "No account, no cloud"))
+                    row("exclamationmark.triangle.fill", .orange, String(localized: "Health warning"), nil)
                     Text(String(localized: "Health warning: some light effects can cause discomfort and, in rare cases, trigger seizures in people with photosensitive epilepsy."))
                         .font(.footnote).foregroundStyle(.secondary)
+                } footer: {
+                    Text(String(localized: "Glow Studio is made by Hildrehyn and is not an app, product or service from Signify. Philips Hue is a trademark of Signify."))
                 }
             }
+            .glowPage()
             .navigationTitle(String(localized: "Settings"))
             .sheet(isPresented: $scanningQR) {
                 QRScanner { text in
@@ -47,6 +75,16 @@ struct SettingsView: View {
                 }
                 .ignoresSafeArea()
             }
+        }
+    }
+
+    private func row(_ symbol: String, _ color: Color, _ title: String, _ value: String?, chevron: Bool = false) -> some View {
+        HStack(spacing: 12) {
+            IconBadge(symbol: symbol, color: color)
+            Text(title).foregroundStyle(.primary)
+            Spacer()
+            if let value { Text(value).foregroundStyle(.secondary).lineLimit(1) }
+            if chevron { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary) }
         }
     }
 }

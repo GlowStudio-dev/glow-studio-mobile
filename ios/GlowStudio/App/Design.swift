@@ -1,0 +1,251 @@
+import SwiftUI
+
+/// Felles utseende for hele appen, i samme ånd som Apple Hjem: mørk bakgrunn med myke farger fra lyset,
+/// glassfliser, avrundede hjørner og tydelige ikoner.
+enum Theme {
+    static let accent = Color(red: 0.55, green: 0.47, blue: 1.0)
+    static let warm = Color(red: 1.0, green: 0.78, blue: 0.45)
+    static let panel = Color(white: 1, opacity: 0.07)
+    static let panelStrong = Color(white: 1, opacity: 0.12)
+    static let background = Color(red: 0.035, green: 0.04, blue: 0.06)
+    static let corner: CGFloat = 22
+}
+
+// MARK: bakgrunn
+
+/// Mørk bakgrunn med myke fargeskyer. Fargene kommer fra lampene som lyser, så appen «gløder» med hjemmet ditt.
+struct GlowBackground: View {
+    var colors: [Color] = []
+
+    var body: some View {
+        let c = colors.isEmpty ? [Theme.accent, Color(red: 0.2, green: 0.45, blue: 0.9)] : Array(colors.prefix(3))
+        ZStack {
+            Theme.background
+            GeometryReader { geo in
+                let w = geo.size.width, h = geo.size.height
+                ZStack {
+                    Circle().fill(c[0].opacity(0.32)).frame(width: w * 1.1).offset(x: -w * 0.35, y: -h * 0.38)
+                    Circle().fill(c[min(1, c.count - 1)].opacity(0.24)).frame(width: w * 0.95).offset(x: w * 0.42, y: -h * 0.12)
+                    if c.count > 2 { Circle().fill(c[2].opacity(0.16)).frame(width: w).offset(x: -w * 0.1, y: h * 0.42) }
+                }
+                .blur(radius: 90)
+                .frame(width: w, height: h)
+            }
+        }
+        .ignoresSafeArea()
+        .animation(.easeInOut(duration: 0.8), value: colors.map(\.description))
+    }
+}
+
+extension HueStore {
+    /// Fargene til lampene som lyser, til bakgrunnen.
+    var glowColors: [Color] {
+        lights.values.filter(\.on).sorted { $0.id < $1.id }.map(\.color)
+    }
+}
+
+// MARK: fliser og kort
+
+struct GlassCard: ViewModifier {
+    var tint: Color? = nil
+    var corner: CGFloat = Theme.corner
+
+    func body(content: Content) -> some View {
+        content
+            .background {
+                RoundedRectangle(cornerRadius: corner, style: .continuous)
+                    .fill(.ultraThinMaterial)
+                    .overlay {
+                        if let tint {
+                            RoundedRectangle(cornerRadius: corner, style: .continuous).fill(tint)
+                        }
+                    }
+                    .overlay(RoundedRectangle(cornerRadius: corner, style: .continuous).strokeBorder(.white.opacity(0.08)))
+            }
+    }
+}
+
+extension View {
+    func glassCard(tint: Color? = nil, corner: CGFloat = Theme.corner) -> some View { modifier(GlassCard(tint: tint, corner: corner)) }
+
+    /// Standard sidebakgrunn med glød.
+    func glowPage(_ colors: [Color] = []) -> some View {
+        self.scrollContentBackground(.hidden).background(GlowBackground(colors: colors))
+    }
+}
+
+/// Liten overskrift over en gruppe, som i Hjem-appen.
+struct SectionTitle: View {
+    let text: String
+    var action: (String, () -> Void)? = nil
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(text).font(.title3.bold())
+            Spacer()
+            if let action { Button(action.0, action: action.1).font(.subheadline) }
+        }
+        .padding(.horizontal, 4)
+    }
+}
+
+/// Fargerik firkant med symbol – brukes i innstillinger og lister, som i iOS.
+struct IconBadge: View {
+    let symbol: String
+    var color: Color = Theme.accent
+    var size: CGFloat = 30
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: size * 0.5, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: size, height: size)
+            .background(color.gradient, in: RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
+    }
+}
+
+/// Rundt ikon som lyser når noe er på – som lyspærene i Hjem-appen.
+struct LightGlyph: View {
+    let symbol: String
+    let on: Bool
+    var color: Color = Theme.warm
+    var size: CGFloat = 40
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: size * 0.45, weight: .semibold))
+            .symbolRenderingMode(.hierarchical)
+            .foregroundStyle(on ? Color.black.opacity(0.75) : .white.opacity(0.85))
+            .frame(width: size, height: size)
+            .background(Circle().fill(on ? AnyShapeStyle(color.gradient) : AnyShapeStyle(Color.white.opacity(0.14))))
+            .shadow(color: on ? color.opacity(0.7) : .clear, radius: 10)
+    }
+}
+
+// MARK: symboler
+
+enum Symbols {
+    static func room(_ archetype: String, zone: Bool = false) -> String {
+        if zone { return "square.stack.3d.up.fill" }
+        switch archetype {
+        case "living_room", "lounge", "tv": return "sofa.fill"
+        case "kitchen": return "refrigerator.fill"
+        case "dining": return "fork.knife"
+        case "bedroom", "kids_bedroom", "guest_room": return "bed.double.fill"
+        case "bathroom", "toilet": return "shower.fill"
+        case "office", "computer", "studio": return "desktopcomputer"
+        case "hallway", "staircase", "front_door", "upstairs", "downstairs": return "door.left.hand.open"
+        case "garage", "carport": return "car.fill"
+        case "garden", "terrace", "balcony", "porch", "driveway", "pool": return "tree.fill"
+        case "gym": return "dumbbell.fill"
+        case "laundry_room": return "washer.fill"
+        case "nursery": return "teddybear.fill"
+        case "music": return "music.note"
+        case "reading": return "book.fill"
+        default: return "house.fill"
+        }
+    }
+
+    static func light(_ archetype: String) -> String {
+        switch LampStyle.shape(archetype) {
+        case .ceiling: return "light.recessed.fill"
+        case .pendant: return archetype.hasPrefix("up_and_down") ? "light.panel.fill" : "light.cylindrical.ceiling.fill"
+        case .floor: return "lamp.floor.fill"
+        case .table: return "lamp.table.fill"
+        case .wall: return "lamp.desk.fill"
+        case .strip: return "light.strip.2.fill"
+        case .bar: return "rectangle.portrait.fill"
+        case .orb: return "circle.circle.fill"
+        case .spot: return "light.beacon.max.fill"
+        case .ground: return "light.recessed.inverse"
+        }
+    }
+}
+
+// MARK: lysstyrke
+
+/// Stor, myk lysstyrke-bryter (som i Kontrollsenter): dra opp og ned. Fyllfargen er lysets farge.
+struct BrightnessPill: View {
+    @Binding var value: Double          // 0–100
+    var on: Bool
+    var color: Color
+    var onChange: (Double) -> Void
+
+    @State private var start: Double?
+
+    var body: some View {
+        GeometryReader { geo in
+            let h = geo.size.height
+            ZStack(alignment: .bottom) {
+                Rectangle().fill(.ultraThinMaterial)
+                Rectangle()
+                    .fill(LinearGradient(colors: [color, color.opacity(0.75)], startPoint: .top, endPoint: .bottom))
+                    .frame(height: on ? max(18, h * value / 100) : 0)
+                Image(systemName: on ? "sun.max.fill" : "sun.min")
+                    .font(.title2.weight(.semibold))
+                    .foregroundStyle(on ? Color.black.opacity(0.55) : .white.opacity(0.7))
+                    .padding(.bottom, 22)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 34, style: .continuous))
+            .shadow(color: on ? color.opacity(0.45) : .clear, radius: 24)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { g in
+                        if start == nil { start = on ? value : 0 }
+                        let v = max(1, min(100, (start ?? 0) - Double(g.translation.height / h) * 100))
+                        value = v
+                        onChange(v)
+                    }
+                    .onEnded { _ in start = nil }
+            )
+        }
+    }
+}
+
+/// Avrundet knapp med symbol og tekst under, som snarveiene i Hjem-appen.
+struct RoundAction: View {
+    let symbol: String
+    let title: String
+    var active = false
+    var color: Color = Theme.accent
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 6) {
+                Image(systemName: symbol)
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(active ? .white : .primary)
+                    .frame(width: 56, height: 56)
+                    .background(Circle().fill(active ? AnyShapeStyle(color.gradient) : AnyShapeStyle(.ultraThinMaterial)))
+                Text(title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Lett trykk-animasjon for fliser.
+struct PressableStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .animation(.spring(response: 0.25, dampingFraction: 0.7), value: configuration.isPressed)
+    }
+}
+
+extension Color {
+    /// Gjennomsnittsfargen av flere farger (til flisene).
+    static func blend(_ colors: [Color]) -> Color {
+        guard !colors.isEmpty else { return Theme.warm }
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0
+        for c in colors {
+            var cr: CGFloat = 0, cg: CGFloat = 0, cb: CGFloat = 0, a: CGFloat = 0
+            UIColor(c).getRed(&cr, green: &cg, blue: &cb, alpha: &a)
+            r += cr; g += cg; b += cb
+        }
+        let n = CGFloat(colors.count)
+        return Color(red: r / n, green: g / n, blue: b / n)
+    }
+}

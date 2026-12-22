@@ -32,12 +32,14 @@ struct PlanView: View {
                             GeometryReader { geo in
                                 let map = PlanMap(bounds: f.bounds, size: geo.size)
                                 Canvas { ctx, _ in draw(f, map, &ctx) }
-                                    .background(Color(red: 0.06, green: 0.07, blue: 0.09))
+                                    .background(.black.opacity(0.35))
                                     .gesture(gesture(f, map))
                             }
                         }
                     }
-                    .clipShape(RoundedRectangle(cornerRadius: 18))
+                    .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(.white.opacity(0.1)))
+                    .overlay(alignment: .top) { modeSwitch }
                     .padding(.horizontal)
                     unplaced(f)
                 } else {
@@ -45,13 +47,12 @@ struct PlanView: View {
                 }
                 if let s = sync.status { Text(s).font(.footnote).foregroundStyle(.secondary).padding(.horizontal) }
             }
+            .padding(.bottom, 8)
+            .background(GlowBackground(colors: hue.glowColors))
             .navigationTitle(String(localized: "My home"))
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     if home.floor != nil {
-                        Button { show3D.toggle(); if show3D { editing = false } } label: {
-                            Image(systemName: show3D ? "square.split.bottomrightquarter" : "cube")
-                        }
                         if !show3D {
                             Button { editing.toggle() } label: { Image(systemName: editing ? "checkmark.circle.fill" : "pencil") }
                         }
@@ -70,6 +71,27 @@ struct PlanView: View {
     }
 
     private var hasLiDAR: Bool { RoomCaptureSession.isSupported }
+
+    /// 2D/3D-bryter som flyter øverst på planen.
+    private var modeSwitch: some View {
+        HStack(spacing: 2) {
+            ForEach([false, true], id: \.self) { is3D in
+                Button {
+                    withAnimation(.easeInOut(duration: 0.25)) { show3D = is3D; if is3D { editing = false } }
+                } label: {
+                    Label(is3D ? "3D" : "2D", systemImage: is3D ? "cube.fill" : "square.grid.2x2.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 14).padding(.vertical, 7)
+                        .background(Capsule().fill(show3D == is3D ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(Color.clear)))
+                        .foregroundStyle(.white)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(3)
+        .background(.ultraThinMaterial, in: Capsule())
+        .padding(.top, 10)
+    }
 
     /// Hold på en lampe i 3D for å velge den; her justerer du høyden. Dra lampen for å flytte den.
     @ViewBuilder private func heightPanel(_ f: Floor) -> some View {
@@ -105,13 +127,17 @@ struct PlanView: View {
     private var empty: some View {
         VStack(spacing: 16) {
             Spacer()
-            Image(systemName: "cube.transparent").font(.system(size: 56)).foregroundStyle(Theme.accent)
-            Text(String(localized: "Scan your home")).font(.title2.bold())
+            Image(systemName: "cube.transparent").font(.system(size: 64, weight: .light)).foregroundStyle(Theme.accent)
+                .symbolEffect(.pulse)
+                .frame(width: 130, height: 130).glassCard(corner: 36)
+            Text(String(localized: "Scan your home")).font(.title.bold())
             Text(hasLiDAR ? String(localized: "Walk around the room with the camera. Glow Studio finds the walls, doors and windows and draws the floor plan.")
                           : String(localized: "Point the camera at each corner of the floor and tap. Glow Studio draws the walls."))
                 .multilineTextAlignment(.center).foregroundStyle(.secondary).padding(.horizontal, 30)
-            Button { startScan() } label: { Label(String(localized: "Scan a room"), systemImage: "viewfinder") }
-                .buttonStyle(.borderedProminent)
+            Button { startScan() } label: {
+                Label(String(localized: "Scan a room"), systemImage: "viewfinder").font(.headline).padding(.horizontal, 20).padding(.vertical, 6)
+            }
+            .buttonStyle(.borderedProminent).controlSize(.large)
             if sync.peer != nil {
                 Button(String(localized: "Fetch the floor plan from the PC")) { Task { await sync.fetch(home: home) } }
             }
@@ -134,7 +160,7 @@ struct PlanView: View {
 
     private func draw(_ f: Floor, _ m: PlanMap, _ ctx: inout GraphicsContext) {
         for r in f.rooms {
-            ctx.fill(roomPath(r, m), with: .color(r.outdoor == true ? Color(red: 0.09, green: 0.14, blue: 0.11) : Color(red: 0.1, green: 0.11, blue: 0.15)))
+            ctx.fill(roomPath(r, m), with: .color(r.outdoor == true ? Color(red: 0.12, green: 0.2, blue: 0.15).opacity(0.7) : Color.white.opacity(0.06)))
         }
         // lys på gulvet
         for l in f.lamps {
@@ -147,6 +173,16 @@ struct PlanView: View {
             g.fill(Path(ellipseIn: CGRect(x: c.x - rad, y: c.y - rad, width: rad * 2, height: rad * 2)),
                    with: .radialGradient(Gradient(colors: [light.color.opacity(0.2 + 0.5 * light.brightness / 100), light.color.opacity(0)]),
                                          center: c, startRadius: 0, endRadius: rad))
+        }
+        for fu in f.furniture ?? [] {                         // møbler som svake omriss
+            let c = cos(fu.rot), sn = sin(fu.rot)
+            var p = Path()
+            let pts = [(-fu.w / 2, -fu.d / 2), (fu.w / 2, -fu.d / 2), (fu.w / 2, fu.d / 2), (-fu.w / 2, fu.d / 2)].map { dx, dy in
+                m.pt(fu.x + dx * c - dy * sn, fu.y + dx * sn + dy * c)
+            }
+            p.move(to: pts[0]); pts.dropFirst().forEach { p.addLine(to: $0) }; p.closeSubpath()
+            ctx.fill(p, with: .color(.white.opacity(0.07)))
+            ctx.stroke(p, with: .color(.white.opacity(0.22)), lineWidth: 1)
         }
         for w in f.walls ?? [] {
             var p = Path()

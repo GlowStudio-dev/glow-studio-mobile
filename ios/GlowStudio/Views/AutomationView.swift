@@ -14,7 +14,13 @@ struct AutomationView: View {
             List {
                 Section {
                     if schedules.isEmpty && !loading {
-                        Text(String(localized: "No schedules yet.")).foregroundStyle(.secondary)
+                        VStack(spacing: 8) {
+                            Image(systemName: "alarm.waves.left.and.right.fill").font(.system(size: 36)).foregroundStyle(Theme.accent)
+                            Text(String(localized: "No schedules yet.")).font(.headline)
+                            Text(String(localized: "Wake up to light, or let the lights go off by themselves at night."))
+                                .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                        }
+                        .frame(maxWidth: .infinity).padding(.vertical, 12)
                     }
                     ForEach(schedules) { s in
                         Button { editing = s } label: { row(s) }.buttonStyle(.plain)
@@ -25,14 +31,18 @@ struct AutomationView: View {
                             }
                     }
                     Button { editing = GlowSchedule(group: hue.rooms.first?.id) } label: {
-                        Label(String(localized: "New schedule"), systemImage: "plus")
+                        HStack(spacing: 12) {
+                            IconBadge(symbol: "plus", color: Theme.accent, size: 36)
+                            Text(String(localized: "New schedule")).font(.headline)
+                        }
                     }
                 } header: { Text(String(localized: "Schedules")) }
                 footer: { Text(String(localized: "Stored on the Hue Bridge and works even with the PC off. They also show in the Hue app.")) }
 
                 Section {
                     ForEach(hue.rooms.filter { !$0.isZone }) { r in
-                        HStack {
+                        HStack(spacing: 12) {
+                            IconBadge(symbol: Symbols.room(r.archetype), color: hue.hasDaylight(r) ? .orange : .gray, size: 32)
                             Text(r.name)
                             Spacer()
                             if busyRoom == r.id { ProgressView() }
@@ -50,6 +60,7 @@ struct AutomationView: View {
 
                 if let message { Section { Text(message).font(.footnote).foregroundStyle(.secondary) } }
             }
+            .glowPage()
             .navigationTitle(String(localized: "Automation"))
             .refreshable { await reload() }
             .task { await reload() }
@@ -66,9 +77,12 @@ struct AutomationView: View {
 
     private func row(_ s: GlowSchedule) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: s.kind.icon).frame(width: 30, height: 30).background(Theme.panel, in: Circle())
+            IconBadge(symbol: s.kind.icon, color: s.enabled ? Theme.accent : .gray, size: 36)
             VStack(alignment: .leading, spacing: 2) {
-                Text("\(s.timeText)  \(s.name)").font(.headline)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(s.timeText).font(.title3.bold().monospacedDigit())
+                    Text(s.name).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                }
                 Text([dayText(s.days), hue.rooms.first { $0.id == s.group }?.name ?? "–"].joined(separator: " · "))
                     .font(.caption).foregroundStyle(.secondary)
             }
