@@ -102,8 +102,8 @@ final class HomeStore: ObservableObject {
     @Published var plan: HomePlan
     @Published var floorIndex = 0
 
-    static var docs: URL { FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0] }
-    static var scans: URL {
+    nonisolated static var docs: URL { FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0] }
+    nonisolated static var scans: URL {
         let u = docs.appendingPathComponent("scans", isDirectory: true)
         try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
         return u
