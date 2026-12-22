@@ -74,7 +74,16 @@ enum Generator {
         case .style: return mood.colors
         case .analogous: return [-40.0, -20, 0, 20, 40].map { hex(h + $0 / 360, s, 1) }
         case .complementary: return [hex(h, s, 1), hex(h + 0.5, s, 1), hex(h + 0.04, s * 0.7, 1), hex(h + 0.54, s * 0.8, 1), hex(h - 0.04, s, 1)]
-        case .triad: return [0, 1].flatMap { j in (0..<3).map { k in hex(h + Double(k) / 3 + Double(j) * 0.03, s * (1 - Double(j) * 0.2), 1) } }.prefix(5).map { $0 }
+        case .triad:
+            var out: [String] = []
+            for j in 0..<2 {
+                for k in 0..<3 {
+                    let hue: Double = h + Double(k) / 3.0 + Double(j) * 0.03
+                    let sat: Double = s * (1.0 - Double(j) * 0.2)
+                    out.append(hex(hue, sat, 1))
+                }
+            }
+            return Array(out.prefix(5))
         case .mono: return [1, 0.85, 0.7, 0.55, 0.4].map { hex(h, $0, 1) }
         case .surprise:
             let start = Double.random(in: 0..<1, using: &rng)
