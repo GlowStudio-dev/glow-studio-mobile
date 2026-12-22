@@ -122,6 +122,9 @@ final class HomeStore: ObservableObject {
         room.poly = room.poly?.map { [$0[0] + dx, $0[1] + dy] }
         f.rooms.append(room)
         f.walls = (f.walls ?? []) + scanned.walls.map { Wall($0.x1 + dx, $0.y1 + dy, $0.x2 + dx, $0.y2 + dy, $0.kind) }
+        let pointed = Set(scanned.lamps.map(\.lid))
+        f.lamps.removeAll { pointed.contains($0.lid) }
+        f.lamps += scanned.lamps.map { PlanLamp(lid: $0.lid, x: $0.x + dx, y: $0.y + dy, z: $0.z) }
         plan.floors[floorIndex] = f
         save()
     }
@@ -138,6 +141,7 @@ struct ScannedRoom {
     var room: PlanRoom
     var walls: [Wall]
     var bounds: CGRect
+    var lamps: [PlanLamp] = []          // lamper pekt ut i AR (samme koordinater som veggene)
 }
 
 extension HomeStore {

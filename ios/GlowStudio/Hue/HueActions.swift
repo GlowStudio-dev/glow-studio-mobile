@@ -64,6 +64,12 @@ extension HueStore {
         try? await c.delete("scene", s.id)
     }
 
+    /// Får lampen til å blinke, så du ser hvilken det er.
+    func identify(_ lightId: String) {
+        guard !demo, let c = client else { return }
+        Task { try? await c.put("light", lightId, ["identify": ["action": "identify"]]) }
+    }
+
     // MARK: effekter i lampene (stearinlys, peis, prisme …)
     func setEffect(_ lightId: String, _ effect: String) {
         lights[lightId]?.effect = effect

@@ -10,6 +10,7 @@ struct PlanView: View {
     @State private var scanning = false
     @State private var measuring = false
     @State private var drag: DragTarget?
+    @State private var show3D = false
 
     enum DragTarget { case lamp(String, CGSize), room(String, CGSize) }
 
@@ -22,11 +23,17 @@ struct PlanView: View {
                             ForEach(home.plan.floors.indices, id: \.self) { Text(home.plan.floors[$0].name).tag($0) }
                         }.pickerStyle(.segmented).padding(.horizontal)
                     }
-                    GeometryReader { geo in
-                        let map = PlanMap(bounds: f.bounds, size: geo.size)
-                        Canvas { ctx, _ in draw(f, map, &ctx) }
-                            .background(Color(red: 0.06, green: 0.07, blue: 0.09))
-                            .gesture(gesture(f, map))
+                    Group {
+                        if show3D {
+                            Plan3DView(floor: f)
+                        } else {
+                            GeometryReader { geo in
+                                let map = PlanMap(bounds: f.bounds, size: geo.size)
+                                Canvas { ctx, _ in draw(f, map, &ctx) }
+                                    .background(Color(red: 0.06, green: 0.07, blue: 0.09))
+                                    .gesture(gesture(f, map))
+                            }
+                        }
                     }
                     .clipShape(RoundedRectangle(cornerRadius: 18))
                     .padding(.horizontal)
@@ -40,7 +47,12 @@ struct PlanView: View {
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     if home.floor != nil {
-                        Button { editing.toggle() } label: { Image(systemName: editing ? "checkmark.circle.fill" : "pencil") }
+                        Button { show3D.toggle(); if show3D { editing = false } } label: {
+                            Image(systemName: show3D ? "square.split.bottomrightquarter" : "cube")
+                        }
+                        if !show3D {
+                            Button { editing.toggle() } label: { Image(systemName: editing ? "checkmark.circle.fill" : "pencil") }
+                        }
                     }
                     Menu {
                         Button { startScan() } label: { Label(String(localized: "Scan a room"), systemImage: "viewfinder") }

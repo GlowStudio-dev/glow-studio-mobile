@@ -1,16 +1,19 @@
 import SwiftUI
 import RoomPlan
 import simd
+import ARKit
+import SceneKit
 
 /// 3D-scanning med RoomPlan (krever LiDAR: iPhone Pro / iPad Pro).
 final class RoomScanController: UIViewController, RoomCaptureViewDelegate {
+    let arSession = ARSession()          // deles med lampe-utpekingen etterpå, så koordinatene er de samme
     private var captureView: RoomCaptureView!
     private(set) var result: CapturedRoom?
     var onResult: ((CapturedRoom?) -> Void)?
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        captureView = RoomCaptureView(frame: view.bounds)
+        captureView = RoomCaptureView(frame: view.bounds, arSession: arSession)
         captureView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         captureView.delegate = self
         view.addSubview(captureView)
@@ -24,9 +27,10 @@ final class RoomScanController: UIViewController, RoomCaptureViewDelegate {
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         captureView.captureSession.stop()
+        arSession.pause()
     }
 
-    func finish() { captureView.captureSession.stop() }
+    func finish() { captureView.captureSession.stop(pauseARSession: false) }
 
     func captureView(shouldPresent roomDataForProcessing: CapturedRoomData, error: Error?) -> Bool { true }
 
@@ -103,11 +107,19 @@ struct ScanRoomView: View {
     @State private var processing = false
     @State private var name = ""
     @State private var gid: String?
+    @State private var pointing = false
+    @State private var pointed: [PlanLamp] = []
 
     var body: some View {
         ZStack(alignment: .bottom) {
             RoomScanRepresentable(controller: controller).ignoresSafeArea()
-            if captured == nil {
+            if pointing, let gid, let r = hue.rooms.first(where: { $0.id == gid }) {
+                LampPointer(session: controller.arSession, lights: hue.lightsIn(r)) { lamps in
+                    pointed = lamps
+                    pointing = false
+                }
+                .ignoresSafeArea()
+            } else if captured == nil {
                 HStack {
                     Button(String(localized: "Cancel")) { dismiss() }.buttonStyle(.bordered)
                     Spacer()
@@ -144,6 +156,13 @@ struct ScanRoomView: View {
             .onChange(of: gid) { _, new in
                 if name.isEmpty, let r = hue.rooms.first(where: { $0.id == new }) { name = r.name }
             }
+            if gid != nil {
+                Button { pointing = true } label: {
+                    Label(pointed.isEmpty ? String(localized: "Point at the lights (recommended)")
+                                          : String(localized: "\(pointed.count) lights placed"), systemImage: "scope")
+                }
+                .buttonStyle(.bordered)
+            }
             HStack {
                 Button(String(localized: "Discard")) { dismiss() }.buttonStyle(.bordered)
                 Spacer()
@@ -158,6 +177,7 @@ struct ScanRoomView: View {
     private func save() {
         guard let room = captured else { return }
         var scanned = PlanBuilder.convert(room, name: name.isEmpty ? String(localized: "Room") : name, gid: gid)
+        scanned.lamps = pointed
         let file = "scan-\(Int(Date().timeIntervalSince1970)).usdz"
         if (try? room.export(to: HomeStore.scans.appendingPathComponent(file))) != nil {
             scanned.room.model = file
