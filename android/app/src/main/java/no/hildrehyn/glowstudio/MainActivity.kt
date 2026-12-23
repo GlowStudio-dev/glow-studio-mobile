@@ -60,14 +60,14 @@ class MainActivity : ComponentActivity() {
             GlowTheme {
                 val connected by store.connected.collectAsState()
                 if (!connected) ConnectScreen(store)
-                else App(store, intent.getStringExtra("tab"), intent.getStringExtra("room"), intent.getStringExtra("light"), intent.getStringExtra("sub"))
+                else App(store, intent.getStringExtra("tab"), intent.getStringExtra("room"), intent.getStringExtra("light"), intent.getStringExtra("sub"), intent.getBooleanExtra("music", false))
             }
         }
     }
 }
 
 @Composable
-fun App(store: HueStore, startTab: String?, startRoom: String?, startLight: String?, startSub: String?) {
+fun App(store: HueStore, startTab: String?, startRoom: String?, startLight: String?, startSub: String?, startMusic: Boolean = false) {
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route ?: "home"
@@ -92,7 +92,7 @@ fun App(store: HueStore, startTab: String?, startRoom: String?, startLight: Stri
             composable("home") { HomeScreen(store) { nav.navigate("room/${it.id}") } }
             composable("room/{id}") { e ->
                 val id = e.arguments?.getString("id") ?: return@composable
-                RoomScreen(store, id, if (id == startRoom) startLight else null) { nav.popBackStack() }
+                RoomScreen(store, id, if (id == startRoom) startLight else null, id == startRoom && startMusic) { nav.popBackStack() }
             }
             composable("scenes") { ScenesScreen(store, { nav.navigate("studio") }, { nav.navigate("templates") }) }
             composable("studio") { StudioScreen(store) { nav.popBackStack() } }

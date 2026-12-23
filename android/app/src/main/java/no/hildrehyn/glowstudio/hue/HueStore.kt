@@ -71,6 +71,14 @@ class HueStore(app: Application) : AndroidViewModel(app) {
         val ip = prefs.getString("ip", null)
         val key = prefs.getString("key", null)
         remoteLinked.value = savedRemote() != null
+        // Musikk-synk: vis på skjermen det samme som lampene gjør
+        viewModelScope.launch {
+            no.hildrehyn.glowstudio.music.MusicEngine.colors.collect { m ->
+                if (m.isEmpty()) return@collect
+                val st = state.value
+                state.value = st.copy(lights = st.lights.mapValues { (k, v) -> m[k]?.let { (hex, b) -> v.copy(on = true, color = ColorMath.hex(hex), brightness = b) } ?: v })
+            }
+        }
         if (ip != null && key != null) connect(BridgeInfo(ip, key, prefs.getString("client", null), prefs.getString("pin", null)))
     }
 

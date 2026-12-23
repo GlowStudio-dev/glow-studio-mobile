@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -23,13 +24,16 @@ import no.hildrehyn.glowstudio.tr
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RoomScreen(store: HueStore, roomId: String, openLight: String? = null, onBack: () -> Unit) {
+fun RoomScreen(store: HueStore, roomId: String, openLight: String? = null, openMusic: Boolean = false, onBack: () -> Unit) {
     val st by store.state.collectAsState()
     val r = st.rooms.firstOrNull { it.id == roomId } ?: return
     val lights = st.lightsIn(r)
     val on = st.roomOn(r)
     val col = ColorMath.blend(lights.filter { it.on }.map { it.color })
     var sheet by remember { mutableStateOf(openLight) }
+    var music by remember { mutableStateOf(openMusic) }
+    val musicRoom by no.hildrehyn.glowstudio.music.MusicEngine.roomId.collectAsState()
+    val musicHere = musicRoom == roomId
     val scenes = st.scenes.filter { it.group == r.id }
 
     GlowBackground(lights.filter { it.on }.map { it.color }) {
@@ -37,7 +41,10 @@ fun RoomScreen(store: HueStore, roomId: String, openLight: String? = null, onBac
             TopAppBar(
                 title = { Text(r.name, fontWeight = FontWeight.Bold) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, tr("Back")) } },
-                actions = { Switch(checked = on, onCheckedChange = { store.setRoom(r, it) }, modifier = Modifier.padding(end = 12.dp)) },
+                actions = {
+                    IconButton({ music = true }) { Icon(androidx.compose.material.icons.Icons.Rounded.MusicNote, tr("Music sync"),
+                        tint = if (musicHere) Color(0xFFFF2FB3) else Color.White) }
+                    Switch(checked = on, onCheckedChange = { store.setRoom(r, it) }, modifier = Modifier.padding(end = 12.dp)) },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
             )
             LazyVerticalGrid(
@@ -68,6 +75,7 @@ fun RoomScreen(store: HueStore, roomId: String, openLight: String? = null, onBac
         }
     }
     sheet?.let { id -> LightSheet(store, id) { sheet = null } }
+    if (music) MusicSheet(store, r) { music = false }
 }
 
 @Composable

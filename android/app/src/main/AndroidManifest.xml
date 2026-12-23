@@ -5,6 +5,11 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" android:usesPermissionFlags="neverForLocation" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:label="Glow Studio"
@@ -29,6 +34,9 @@
                 <data android:scheme="glowstudio" android:host="hue-auth" />
             </intent-filter>
         </activity>
+
+        <service android:name=".music.MusicService" android:exported="false"
+            android:foregroundServiceType="mediaProjection|microphone" />
 
         <receiver android:name=".widget.GlowWidgetReceiver" android:exported="true" android:label="Glow Studio">
             <intent-filter>

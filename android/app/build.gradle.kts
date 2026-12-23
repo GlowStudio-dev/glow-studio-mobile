@@ -23,6 +23,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+    packaging { resources { excludes += setOf("META-INF/versions/9/OSGI-INF/MANIFEST.MF", "META-INF/*.SF", "META-INF/*.DSA", "META-INF/*.RSA", "META-INF/DEPENDENCIES") } }
     buildTypes {
         release {
             isMinifyEnabled = false
@@ -47,5 +48,7 @@ dependencies {
     implementation("androidx.browser:browser:1.8.0")
     implementation("androidx.glance:glance-appwidget:1.1.1")
     implementation("androidx.glance:glance-material3:1.1.1")
+    implementation("org.bouncycastle:bctls-jdk18on:1.79")       // DTLS for Hue Entertainment
+    implementation("org.bouncycastle:bcprov-jdk18on:1.79")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 }
