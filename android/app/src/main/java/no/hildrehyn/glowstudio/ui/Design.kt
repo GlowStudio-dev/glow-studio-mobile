@@ -155,3 +155,10 @@ object Symbols {
         else -> Icons.Rounded.Lightbulb
     }
 }
+
+/** Tydelig valgt knapp i segmenter (lilla = valgt). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun glowSeg() = SegmentedButtonDefaults.colors(
+    activeContainerColor = Glow.accent, activeContentColor = Color.White, activeBorderColor = Glow.accent,
+    inactiveContainerColor = Color(0x14FFFFFF), inactiveContentColor = Color.White.copy(alpha = 0.75f), inactiveBorderColor = Color(0x33FFFFFF))

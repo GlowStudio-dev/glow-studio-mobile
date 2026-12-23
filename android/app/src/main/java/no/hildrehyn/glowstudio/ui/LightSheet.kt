@@ -54,8 +54,8 @@ fun LightSheet(store: HueStore, id: String, onDismiss: () -> Unit) {
             Slider(value = l.brightness.toFloat(), onValueChange = { store.setLight(id, it.toDouble()) }, valueRange = 1f..100f)
             if (l.hasColor && l.hasCT) {
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                    SegmentedButton(mode == 0, { mode = 0 }, SegmentedButtonDefaults.itemShape(0, 2)) { Text(tr("Color")) }
-                    SegmentedButton(mode == 1, { mode = 1 }, SegmentedButtonDefaults.itemShape(1, 2)) { Text(tr("White")) }
+                    SegmentedButton(mode == 0, { mode = 0 }, SegmentedButtonDefaults.itemShape(0, 2), colors = glowSeg()) { Text(tr("Color")) }
+                    SegmentedButton(mode == 1, { mode = 1 }, SegmentedButtonDefaults.itemShape(1, 2), colors = glowSeg()) { Text(tr("White")) }
                 }
             }
             Spacer(Modifier.height(8.dp))

@@ -109,8 +109,8 @@ fun PlanScreen(store: HueStore, home: HomeStore, start3D: Boolean = false, start
             }
             Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 SingleChoiceSegmentedButtonRow {
-                    SegmentedButton(!show3D, { show3D = false; walking = false; cam.walking = false }, SegmentedButtonDefaults.itemShape(0, 2), icon = {}) { Text("2D") }
-                    SegmentedButton(show3D, { show3D = true }, SegmentedButtonDefaults.itemShape(1, 2), icon = {}) { Text("3D") }
+                    SegmentedButton(!show3D, { show3D = false; walking = false; cam.walking = false }, SegmentedButtonDefaults.itemShape(0, 2), colors = glowSeg(), icon = {}) { Text("2D") }
+                    SegmentedButton(show3D, { show3D = true }, SegmentedButtonDefaults.itemShape(1, 2), colors = glowSeg(), icon = {}) { Text("3D") }
                 }
                 Spacer(Modifier.weight(1f))
                 if (show3D) FilledTonalButton({

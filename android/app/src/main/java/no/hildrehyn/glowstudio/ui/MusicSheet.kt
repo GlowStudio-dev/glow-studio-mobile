@@ -99,9 +99,9 @@ fun MusicSheet(store: HueStore, room: Room, onDismiss: () -> Unit) {
 
             Text(tr("Sound from"), fontWeight = FontWeight.Medium)
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                SegmentedButton(source == MusicSource.PHONE, { MusicEngine.source.value = MusicSource.PHONE }, SegmentedButtonDefaults.itemShape(0, 2),
+                SegmentedButton(source == MusicSource.PHONE, { MusicEngine.source.value = MusicSource.PHONE }, SegmentedButtonDefaults.itemShape(0, 2), colors = glowSeg(),
                     enabled = !here && Build.VERSION.SDK_INT >= 29, icon = {}) { Text(tr("The phone")) }
-                SegmentedButton(source == MusicSource.MIC, { MusicEngine.source.value = MusicSource.MIC }, SegmentedButtonDefaults.itemShape(1, 2),
+                SegmentedButton(source == MusicSource.MIC, { MusicEngine.source.value = MusicSource.MIC }, SegmentedButtonDefaults.itemShape(1, 2), colors = glowSeg(),
                     enabled = !here, icon = {}) { Text(tr("Microphone")) }
             }
             Text(if (source == MusicSource.PHONE) tr("Follows Spotify, YouTube and other apps directly – also with headphones. Some apps block this; then use the microphone.")
