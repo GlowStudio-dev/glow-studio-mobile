@@ -13,11 +13,16 @@ struct GlowSwitch: View {
             Haptics.toggle(!on)
             withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) { action(!on) }
         } label: {
+            // Glow-bryter: mørk «glassrenne» der knotten selv lyser i lysets farge når den er på
             ZStack(alignment: on ? .trailing : .leading) {
-                Capsule().fill(on ? tint.opacity(0.55) : Color.white.opacity(0.16))
-                Circle().fill(.white).shadow(color: .black.opacity(0.25), radius: 3, y: 1).padding(4)
+                Capsule().fill(Color.black.opacity(0.35))
+                    .overlay(Capsule().strokeBorder(on ? tint.opacity(0.9) : Color.white.opacity(0.18), lineWidth: 1.5))
+                Circle().fill(on ? tint : Color.white.opacity(0.55))
+                    .overlay(Circle().fill(RadialGradient(colors: [.white.opacity(on ? 0.8 : 0.3), .clear], center: .topLeading, startRadius: 1, endRadius: 14)))
+                    .shadow(color: on ? tint.opacity(0.9) : .clear, radius: 8)
+                    .padding(5)
             }
-            .frame(width: 62, height: 36)
+            .frame(width: 58, height: 34)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(on ? String(localized: "On") : String(localized: "Off"))
@@ -30,6 +35,7 @@ struct CardSlider: View {
     var value: Double
     var on: Bool
     var dark: Bool = false
+    var colors: [Color] = []
     var onChange: (Double) -> Void
     @State private var dragging: Double?
     @State private var axis: Axis?
@@ -40,12 +46,17 @@ struct CardSlider: View {
             let w = geo.size.width
             let v = dragging ?? (on ? value : 0)
             let x = max(14, min(w - 14, CGFloat(v / 100) * w))
+            let fill = colors.isEmpty ? [Theme.warm, Theme.warm] : (colors.count == 1 ? colors + colors : colors)
             ZStack(alignment: .leading) {
-                Capsule().fill((dark ? Color.black : Color.white).opacity(0.18)).frame(height: 8)
-                Capsule().fill((dark ? Color.black : Color.white).opacity(on ? 0.55 : 0)).frame(width: x, height: 8)
-                Circle().fill(.white).frame(width: 28, height: 28)
-                    .shadow(color: .black.opacity(0.3), radius: 4, y: 1)
-                    .offset(x: x - 14)
+                Capsule().fill(Color.black.opacity(0.35)).frame(height: 12)
+                    .overlay(Capsule().strokeBorder(.white.opacity(0.1)))
+                Capsule().fill(LinearGradient(colors: fill, startPoint: .leading, endPoint: .trailing))
+                    .frame(width: x, height: 12).opacity(on ? 1 : 0)
+                    .shadow(color: (fill.last ?? .clear).opacity(on ? 0.6 : 0), radius: 6)
+                // ring-knott (ikke en hvit kule)
+                Circle().strokeBorder(.white, lineWidth: 3).background(Circle().fill(fill.last ?? .white))
+                    .frame(width: 24, height: 24)
+                    .offset(x: x - 12)
                     .opacity(on || dragging != nil ? 1 : 0.0)
             }
             .frame(maxHeight: .infinity)
@@ -95,17 +106,13 @@ struct RoomCard: View {
         let on = hue.roomOn(room) || !lit.isEmpty
         let cols = Array(lit.map(\.color).prefix(4))
         let blend = Color.blend(cols)
-        let dark = on && blend.luminance > 0.72
-        let fg: Color = dark ? .black.opacity(0.85) : .white
         let bri = hue.roomBrightness(room)
         let lastScene = hue.scenes.filter { $0.groupId == room.id && $0.lastUsed > 0 }.max { $0.lastUsed < $1.lastUsed }
 
         NavigationLink(value: room.id) {
             VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 16) {
-                    Image(systemName: Symbols.room(room.archetype, zone: room.isZone))
-                        .font(.system(size: 26, weight: .semibold))
-                        .frame(width: 34)
+                HStack(spacing: 14) {
+                    LightGlyph(symbol: Symbols.room(room.archetype, zone: room.isZone), on: on, color: blend, size: 44)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(room.name).font(.title3.weight(.semibold)).lineLimit(1)
                         Group {
@@ -116,29 +123,35 @@ struct RoomCard: View {
                                 Text(lights.isEmpty ? String(localized: "No lights") : String(localized: "Off"))
                             }
                         }
-                        .font(.subheadline).opacity(0.75).lineLimit(1)
+                        .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                     }
                     Spacer(minLength: 8)
-                    GlowSwitch(on: on, tint: dark ? .black : .white) { hue.setRoom(room, on: $0) }
+                    GlowSwitch(on: on, tint: blend) { hue.setRoom(room, on: $0) }
                 }
-                CardSlider(value: bri, on: on, dark: dark) { hue.setRoom(room, brightness: $0) }
+                CardSlider(value: bri, on: on, colors: cols) { hue.setRoom(room, brightness: $0) }
             }
-            .foregroundStyle(fg)
+            .foregroundStyle(.white)
             .padding(.horizontal, 18).padding(.vertical, 16)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background {
+                // Glow-kort: mørkt glass, med lyset som en myk glød fra hjørnet – fargene «lekker» inn i kortet
                 ZStack {
+                    Rectangle().fill(.ultraThinMaterial)
+                    Color.black.opacity(0.25)
                     if on {
-                        LinearGradient(colors: cols.count > 1 ? cols : [blend, blend.opacity(0.7)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                        LinearGradient(colors: [.clear, .black.opacity(dark ? 0.08 : 0.28)], startPoint: .top, endPoint: .bottom)
-                    } else {
-                        Color.white.opacity(0.08)
+                        RadialGradient(colors: [(cols.first ?? blend).opacity(0.55), .clear], center: .topLeading, startRadius: 4, endRadius: 260)
+                        RadialGradient(colors: [(cols.last ?? blend).opacity(0.35), .clear], center: .bottomTrailing, startRadius: 4, endRadius: 220)
                     }
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(.white.opacity(on ? 0.15 : 0.08)))
-            .shadow(color: on ? blend.opacity(0.35) : .clear, radius: 14, y: 6)
+            .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 26, style: .continuous)
+                    .strokeBorder(on ? AnyShapeStyle(LinearGradient(colors: (cols.count > 1 ? cols : [blend, blend.opacity(0.3)]).map { $0.opacity(0.85) },
+                                                                    startPoint: .topLeading, endPoint: .bottomTrailing))
+                                     : AnyShapeStyle(Color.white.opacity(0.1)), lineWidth: on ? 1.5 : 1)
+            )
+            .shadow(color: on ? blend.opacity(0.3) : .clear, radius: 16, y: 6)
             .animation(.easeInOut(duration: 0.35), value: on)
         }
         .buttonStyle(PressableStyle())

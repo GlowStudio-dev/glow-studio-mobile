@@ -76,7 +76,7 @@ fun App(store: HueStore, startTab: String?, startRoom: String?, startLight: Stri
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route ?: "home"
-    val tabs = listOf(Triple("home", Icons.Rounded.Home, "Home"), Triple("automation", Icons.Rounded.Bolt, "Automation"), Triple("sync", Icons.Rounded.GraphicEq, "Sync"), Triple("plan", Icons.Rounded.ViewInAr, "My home"), Triple("settings", Icons.Rounded.Settings, "Settings"))
+    val tabs = listOf(Triple("home", Icons.Rounded.Home, "Home"), Triple("automation", Icons.Rounded.Bolt, "Automation"), Triple("sync", Icons.Rounded.MusicNote, "Music"), Triple("plan", Icons.Rounded.ViewInAr, "My home"), Triple("settings", Icons.Rounded.Settings, "Settings"))
     LaunchedEffect(Unit) {
         when (startTab) { "scenes", "plan", "automation", "settings", "sync" -> nav.navigate(startTab) }
         startRoom?.let { nav.navigate("room/$it") }

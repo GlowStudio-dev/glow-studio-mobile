@@ -118,7 +118,7 @@ final class HueStore: ObservableObject {
                 } catch {}
                 // brudd: prøv igjen om litt. Borte (via skyen) finnes ingen hendelser, så vi henter på nytt jevnlig.
                 let away = self?.client?.isRemote ?? false
-                try? await Task.sleep(nanoseconds: away ? 15_000_000_000 : 3_000_000_000)
+                try? await Task.sleep(nanoseconds: away ? 60_000_000_000 : 3_000_000_000)   // Signify: maks 50 000 skykall i døgnet – borte henter vi bare hvert minutt
                 await self?.refresh()
             }
         }

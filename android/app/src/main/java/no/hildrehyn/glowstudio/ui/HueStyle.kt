@@ -37,18 +37,22 @@ import no.hildrehyn.glowstudio.tr
 @Composable
 fun GlowSwitch(on: Boolean, tint: Color = Glow.accent, onChange: (Boolean) -> Unit) {
     val view = LocalView.current
-    val x by animateDpAsState(if (on) 26.dp else 0.dp, spring(dampingRatio = 0.75f), label = "knob")
-    val bg by animateColorAsState(if (on) tint.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.16f), label = "bg")
-    Box(Modifier.size(62.dp, 36.dp).clip(CircleShape).background(bg)
+    // Glow-bryter: mørk renne der knotten selv lyser i lysets farge når den er på
+    val x by animateDpAsState(if (on) 24.dp else 0.dp, spring(dampingRatio = 0.75f), label = "knob")
+    val knob by animateColorAsState(if (on) tint else Color.White.copy(alpha = 0.55f), label = "knob")
+    Box(Modifier.size(58.dp, 34.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.35f))
+        .border(1.5.dp, if (on) tint.copy(alpha = 0.9f) else Color.White.copy(alpha = 0.18f), CircleShape)
         .semantics { contentDescription = if (on) tr("On") else tr("Off") }
         .clickable { Haptics.toggle(view, !on); onChange(!on) }) {
-        Box(Modifier.padding(4.dp).offset(x = x).size(28.dp).shadow(3.dp, CircleShape).clip(CircleShape).background(Color.White))
+        Box(Modifier.padding(5.dp).offset(x = x).size(24.dp)
+            .shadow(if (on) 8.dp else 0.dp, CircleShape, ambientColor = tint, spotColor = tint).clip(CircleShape)
+            .background(Brush.radialGradient(listOf(Color.White.copy(alpha = if (on) 0.7f else 0.3f), knob))))
     }
 }
 
 /** Bred lysstyrkeglider med knott – bare sidelengs dra, så siden ruller som vanlig opp/ned. */
 @Composable
-fun CardSlider(value: Double, on: Boolean, dark: Boolean = false, onChange: (Double) -> Unit) {
+fun CardSlider(value: Double, on: Boolean, dark: Boolean = false, colors: List<Color> = emptyList(), onChange: (Double) -> Unit) {
     val view = LocalView.current
     var dragging by remember { mutableStateOf<Double?>(null) }
     val v = dragging ?: if (on) value else 0.0
@@ -65,10 +69,12 @@ fun CardSlider(value: Double, on: Boolean, dark: Boolean = false, onChange: (Dou
         .pointerInput(Unit) { detectTapGestures { p -> Haptics.tap(view); onChange((p.x / size.width * 100).toDouble().coerceIn(1.0, 100.0)) } },
         contentAlignment = Alignment.CenterStart) {
         val w = maxWidth
-        val x = (w * (v / 100).toFloat()).coerceIn(14.dp, w - 14.dp)
-        Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(track.copy(alpha = 0.18f)))
-        if (on) Box(Modifier.width(x).height(8.dp).clip(CircleShape).background(track.copy(alpha = 0.55f)))
-        if (on || dragging != null) Box(Modifier.offset(x = x - 14.dp).size(28.dp).shadow(4.dp, CircleShape).clip(CircleShape).background(Color.White))
+        val x = (w * (v / 100).toFloat()).coerceIn(12.dp, w - 12.dp)
+        val fill = when { colors.isEmpty() -> listOf(Glow.warm, Glow.warm); colors.size == 1 -> colors + colors; else -> colors }
+        Box(Modifier.fillMaxWidth().height(12.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.35f)).border(1.dp, Color.White.copy(alpha = 0.1f), CircleShape))
+        if (on) Box(Modifier.width(x).height(12.dp).clip(CircleShape).background(Brush.horizontalGradient(fill)))
+        // ring-knott i lysets farge
+        if (on || dragging != null) Box(Modifier.offset(x = x - 12.dp).size(24.dp).clip(CircleShape).background(fill.last()).border(3.dp, Color.White, CircleShape))
     }
 }
 
@@ -80,29 +86,32 @@ fun RoomCard(store: HueStore, st: HueState, r: Room, onClick: () -> Unit) {
     val on = st.roomOn(r)
     val cols = lit.map { it.color }.take(4)
     val blend = ColorMath.blend(cols)
-    val dark = on && blend.luminance() > 0.62f
-    val fg = if (dark) Color.Black.copy(alpha = 0.85f) else Color.White
     val bri = st.roomBri(r)
     val last = st.scenes.filter { it.group == r.id && it.lastUsed > 0 }.maxByOrNull { it.lastUsed }
-    val bg = if (on) Brush.linearGradient(if (cols.size > 1) cols else listOf(blend, blend.copy(alpha = 0.7f))) else Brush.linearGradient(listOf(Color(0x14FFFFFF), Color(0x14FFFFFF)))
-    Column(Modifier.fillMaxWidth().shadow(if (on) 10.dp else 0.dp, RoundedCornerShape(24.dp), ambientColor = blend, spotColor = blend)
-        .clip(RoundedCornerShape(24.dp)).background(bg)
-        .then(if (on) Modifier.background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = if (dark) 0.08f else 0.28f)))) else Modifier)
-        .border(1.dp, Color.White.copy(alpha = if (on) 0.15f else 0.08f), RoundedCornerShape(24.dp))
+    // Glow-kort: mørkt glass der lyset gløder inn fra hjørnene, og kanten får lysets farger
+    val c0 = cols.firstOrNull() ?: blend; val c1 = cols.lastOrNull() ?: blend
+    val border = if (on) Brush.linearGradient((if (cols.size > 1) cols else listOf(blend, blend.copy(alpha = 0.3f))).map { it.copy(alpha = 0.85f) })
+                 else Brush.linearGradient(listOf(Color.White.copy(alpha = 0.1f), Color.White.copy(alpha = 0.1f)))
+    Column(Modifier.fillMaxWidth().shadow(if (on) 12.dp else 0.dp, RoundedCornerShape(26.dp), ambientColor = blend, spotColor = blend)
+        .clip(RoundedCornerShape(26.dp)).background(Color(0xFF15161E))
+        .then(if (on) Modifier.background(Brush.radialGradient(listOf(c0.copy(alpha = 0.55f), Color.Transparent), center = androidx.compose.ui.geometry.Offset(0f, 0f), radius = 900f))
+                           .background(Brush.radialGradient(listOf(c1.copy(alpha = 0.32f), Color.Transparent), center = androidx.compose.ui.geometry.Offset(1400f, 400f), radius = 700f))
+              else Modifier.background(Color(0x0FFFFFFF)))
+        .border(if (on) 1.5.dp else 1.dp, border, RoundedCornerShape(26.dp))
         .clickable { onClick() }.padding(horizontal = 18.dp, vertical = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Symbols.room(r.archetype, r.isZone), null, tint = fg, modifier = Modifier.size(28.dp))
-            Spacer(Modifier.width(16.dp))
+            LightGlyph(Symbols.room(r.archetype, r.isZone), on, blend, size = 44.dp)
+            Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text(r.name, color = fg, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(r.name, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val sub = if (!on) (if (lights.isEmpty()) tr("No lights") else tr("Off"))
                           else listOfNotNull(last?.name, "${bri.toInt()} %", if (lit.size < lights.size) tr("%lld of %lld on", lit.size, lights.size) else null).joinToString(" · ")
-                Text(sub, color = fg.copy(alpha = 0.75f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(sub, color = Color.White.copy(alpha = 0.65f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            GlowSwitch(on, if (dark) Color.Black else Color.White) { store.setRoom(r, it) }
+            GlowSwitch(on, blend) { store.setRoom(r, it) }
         }
         Spacer(Modifier.height(12.dp))
-        CardSlider(bri, on, dark) { store.setRoom(r, it) }
+        CardSlider(bri, on, colors = cols) { store.setRoom(r, it) }
     }
 }
 

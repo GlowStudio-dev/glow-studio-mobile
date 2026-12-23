@@ -94,7 +94,7 @@ fun SyncScreen(store: HueStore) {
     GlowBackground(pal) {
         Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp).padding(bottom = 90.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            Text(tr("Sync"), fontSize = 34.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+            Text(tr("Music"), fontSize = 34.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
             // Stort bilde som pulserer med musikken
             val lv by animateFloatAsState(if (running) level else 0f, label = "lv")
             Box(Modifier.fillMaxWidth().height(240.dp).scale(if (running) 0.97f + 0.05f * lv else 1f).clip(RoundedCornerShape(30.dp))

@@ -117,7 +117,8 @@ struct SettingsView: View {
                         row("exclamationmark.triangle.fill", .orange, String(localized: "Health warning"), nil)
                     }
                 } footer: {
-                    Text(String(localized: "Glow Studio is made by Hildrehyn and is not an app, product or service from Signify. Philips Hue is a trademark of Signify."))
+                    Text(String(localized: "Glow Studio is made by Hildrehyn and is not an app, product or service from Signify. Philips Hue is a trademark of Signify.")
+                         + " " + String(localized: "Hildrehyn alone is responsible for Glow Studio."))
                 }
             }
             .glowPage()

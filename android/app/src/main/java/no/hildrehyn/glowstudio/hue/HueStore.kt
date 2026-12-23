@@ -236,7 +236,7 @@ class HueStore(app: Application) : AndroidViewModel(app) {
             val http = c.http.newBuilder().readTimeout(0, TimeUnit.SECONDS).build()
             while (isActive) {
                 if (c.isRemote) {          // hendelser finnes bare på hjemmenettet; borte henter vi hvert 15. sekund
-                    delay(15000); refresh(); continue
+                    delay(60000); refresh(); continue   // Signify: maks 50 000 skykall i døgnet
                 }
                 try {
                     val req = Request.Builder().url("https://${c.info.ip}/eventstream/clip/v2")

@@ -60,7 +60,7 @@ fun RoomScreen(store: HueStore, roomId: String, openLight: String? = null, openM
                         Text(if (on) tr("%lld of %lld on", lights.count { it.on }, lights.size) else tr("%lld lights", lights.size),
                             fontSize = 14.sp, color = Color.White.copy(alpha = 0.6f))
                         Spacer(Modifier.height(10.dp))
-                        CardSlider(st.roomBri(r), on) { store.setRoom(r, it) }
+                        CardSlider(st.roomBri(r), on, colors = lights.filter { it.on }.map { it.color }) { store.setRoom(r, it) }
                     }
                 }
                 if (scenes.isNotEmpty()) {

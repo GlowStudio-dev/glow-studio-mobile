@@ -87,7 +87,9 @@ fun ConnectScreen(store: HueStore) {
             Spacer(Modifier.height(18.dp))
             TextButton({ store.startDemo() }) { Text(tr("Try demo mode")) }
             Spacer(Modifier.height(24.dp))
-            Text(tr("Glow Studio is not made by or affiliated with Signify / Philips Hue."), fontSize = 12.sp,
+            Text(tr("Effects and music sync can flash. Do not use if you or others are sensitive to flashing light (photosensitive epilepsy)."),
+                fontSize = 12.sp, color = Color(0xFFFFB74D), textAlign = TextAlign.Center, modifier = Modifier.padding(bottom = 8.dp))
+            Text(tr("Glow Studio is not made by or affiliated with Signify / Philips Hue.") + " " + tr("Hildrehyn alone is responsible for Glow Studio."), fontSize = 12.sp,
                 color = Color.White.copy(alpha = 0.45f), textAlign = TextAlign.Center)
         }
     }

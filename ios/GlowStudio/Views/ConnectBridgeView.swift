@@ -103,8 +103,13 @@ struct ConnectBridgeView: View {
                         .padding(.horizontal, 4)
                     }
 
-                    Text(String(localized: "Glow Studio is made by Hildrehyn and is not an app, product or service from Signify. Philips Hue is a trademark of Signify."))
-                        .font(.caption2).foregroundStyle(.tertiary).multilineTextAlignment(.center).padding(.top, 10)
+                    // Krav fra Signify: helseadvarsel før bruk, og tydelig at appen ikke er deres
+                    Label(String(localized: "Health warning: some light effects can cause discomfort and, in rare cases, trigger seizures in people with photosensitive epilepsy."),
+                          systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption).foregroundStyle(.orange).padding(.top, 10)
+                    Text(String(localized: "Glow Studio is made by Hildrehyn and is not an app, product or service from Signify. Philips Hue is a trademark of Signify.")
+                         + " " + String(localized: "Hildrehyn alone is responsible for Glow Studio."))
+                        .font(.caption2).foregroundStyle(.tertiary).multilineTextAlignment(.center).padding(.top, 4)
                 }
                 .padding(.horizontal, 20)
                 .padding(.bottom, 30)

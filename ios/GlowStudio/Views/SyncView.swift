@@ -32,7 +32,7 @@ struct SyncView: View {
                 .padding(20)
             }
             .glowPage(music.palette.map { Color(hex: $0) })
-            .navigationTitle(String(localized: "Sync"))
+            .navigationTitle(String(localized: "Music"))
             .animation(.spring(response: 0.35), value: panel)
         }
     }

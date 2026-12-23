@@ -67,7 +67,7 @@ fun SettingsScreen(store: HueStore, onDevices: () -> Unit = {}, onAreas: () -> U
             Group(tr("About")) {
                 SRow(Icons.Rounded.Info, "Glow Studio™ ${BuildConfig.VERSION_NAME}", "© 2026 Hildrehyn · " + tr("All rights reserved"))
                 SRow(Icons.Rounded.Policy, tr("Privacy"), tr("Glow Studio talks only to your Hue Bridge on your own network. No data is collected."))
-                SRow(Icons.Rounded.Copyright, tr("Philips Hue is a trademark of Signify. Glow Studio is not made by or affiliated with Signify."))
+                SRow(Icons.Rounded.Copyright, tr("Philips Hue is a trademark of Signify. Glow Studio is not made by or affiliated with Signify.") + " " + tr("Hildrehyn alone is responsible for Glow Studio."))
             }
         }
     }

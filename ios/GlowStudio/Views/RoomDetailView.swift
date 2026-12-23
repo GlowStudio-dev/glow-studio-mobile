@@ -29,7 +29,7 @@ struct RoomDetailView: View {
                         }
                         Text(on ? String(localized: "\(lit.count) of \(lights.count) on") : String(localized: "\(lights.count) lights"))
                             .font(.subheadline).foregroundStyle(.secondary)
-                        CardSlider(value: bri, on: on) { v in bri = v; hue.setRoom(room, brightness: v) }
+                        CardSlider(value: bri, on: on, colors: lit.map(\.color)) { v in bri = v; hue.setRoom(room, brightness: v) }
                         Button { showMusic = true } label: {
                             Label(music.running && music.roomId == room.id ? String(localized: "Music is on") : String(localized: "Music sync"),
                                   systemImage: "music.note")
