@@ -63,7 +63,7 @@ fun SettingsScreen(store: HueStore) {
                     tr("Effects and music sync can flash. Do not use if you or others are sensitive to flashing light (photosensitive epilepsy)."))
             }
             Group(tr("About")) {
-                SRow(Icons.Rounded.Info, "Glow Studio ${BuildConfig.VERSION_NAME}", "Made by Hildrehyn")
+                SRow(Icons.Rounded.Info, "Glow Studio™ ${BuildConfig.VERSION_NAME}", "© 2026 Hildrehyn · " + tr("All rights reserved"))
                 SRow(Icons.Rounded.Policy, tr("Privacy"), tr("Glow Studio talks only to your Hue Bridge on your own network. No data is collected."))
                 SRow(Icons.Rounded.Copyright, tr("Philips Hue is a trademark of Signify. Glow Studio is not made by or affiliated with Signify."))
             }

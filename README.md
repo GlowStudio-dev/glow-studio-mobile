@@ -3,6 +3,9 @@
 Glow Studio for iPhone, iPad (SwiftUI) og etter hvert Android (Kotlin).
 Laget av Hildrehyn. Ikke et produkt fra Signify. Philips Hue er et varemerke som tilhører Signify.
 
+**© 2026 Hildrehyn. Med enerett. Glow Studio™ er et varemerke som tilhører Hildrehyn.**
+Koden er offentlig bare for å kunne leses og bygges – den er ikke åpen kildekode. Se [LICENSE](LICENSE).
+
 ## iOS
 - `ios/project.yml` – prosjektet (XcodeGen lager `GlowStudio.xcodeproj` av den)
 - `ios/GlowStudio/` – kildekoden

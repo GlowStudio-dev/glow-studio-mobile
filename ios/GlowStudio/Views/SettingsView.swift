@@ -27,6 +27,7 @@ struct SettingsView: View {
                             Text("Glow Studio").font(.title3.bold())
                             Text(String(localized: "for Philips Hue")).font(.subheadline).foregroundStyle(.secondary)
                             Text(String(localized: "Version \(version)")).font(.caption).foregroundStyle(.tertiary)
+                            Text("Glow Studio™ · © 2026 Hildrehyn").font(.caption2).foregroundStyle(.tertiary)
                         }
                     }
                     .padding(.vertical, 6)
