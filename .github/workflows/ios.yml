@@ -72,6 +72,8 @@ jobs:
 
   screens:
     # Skjermbilder fra simulatoren i demomodus, så utseendet kan sjekkes uten Mac. Legges i grenen «screens».
+    # Mac-minutter er dyre: kjøres bare når det bes om (knappen «Run workflow») eller «[skjerm]» står i commit-meldingen.
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[skjerm]')
     needs: build
     runs-on: macos-15
     env:
