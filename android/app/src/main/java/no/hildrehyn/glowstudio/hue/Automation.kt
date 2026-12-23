@@ -118,6 +118,21 @@ suspend fun HueStore.saveSchedule(s: GlowSchedule) {
     else { body.remove("autodelete"); c.v1("PUT", "/schedules/${s.id}", body) }
 }
 
+/** Tidtaker: slår rommet av om `minutes` minutter. Kjører på Bridgen og sletter seg selv etterpå. */
+suspend fun HueStore.startTimer(r: Room, minutes: Int) {
+    if (demo.value) return
+    val c = client ?: throw HueException(tr("Could not reach the Bridge."))
+    val g = ScheduleCodec.v1Number(r.idV1) ?: throw HueException(tr("Choose a room."))
+    val m = minutes.coerceIn(1, 23 * 60)
+    c.v1("POST", "/schedules", JSONObject()
+        .put("name", (tr("Timer") + " · " + r.name).take(32))
+        .put("description", ScheduleCodec.TAG + " timer")
+        .put("command", JSONObject().put("address", "/api/${c.info.key}/groups/$g/action").put("method", "PUT")
+            .put("body", JSONObject().put("on", false).put("transitiontime", 50)))
+        .put("localtime", "PT%02d:%02d:00".format(m / 60, m % 60))
+        .put("autodelete", true))
+}
+
 suspend fun HueStore.deleteSchedule(s: GlowSchedule) {
     if (demo.value || s.id.isEmpty()) return
     runCatching { client?.v1("DELETE", "/schedules/${s.id}") }

@@ -76,16 +76,16 @@ fun App(store: HueStore, startTab: String?, startRoom: String?, startLight: Stri
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route ?: "home"
-    val tabs = listOf(Triple("home", Icons.Rounded.Home, "Home"), Triple("scenes", Icons.Rounded.AutoAwesome, "Scenes"), Triple("plan", Icons.Rounded.ViewInAr, "My home"), Triple("automation", Icons.Rounded.Schedule, "Automation"), Triple("settings", Icons.Rounded.Settings, "Settings"))
+    val tabs = listOf(Triple("home", Icons.Rounded.Home, "Home"), Triple("automation", Icons.Rounded.Bolt, "Automation"), Triple("sync", Icons.Rounded.GraphicEq, "Sync"), Triple("plan", Icons.Rounded.ViewInAr, "My home"), Triple("settings", Icons.Rounded.Settings, "Settings"))
     LaunchedEffect(Unit) {
-        when (startTab) { "scenes", "plan", "automation", "settings" -> nav.navigate(startTab) }
+        when (startTab) { "scenes", "plan", "automation", "settings", "sync" -> nav.navigate(startTab) }
         startRoom?.let { nav.navigate("room/$it") }
         startSub?.let { nav.navigate(it) }
     }
     Scaffold(
         containerColor = Glow.bg,
         bottomBar = {
-            if (route in tabs.map { it.first }) NavigationBar(containerColor = Color(0xF0101118)) {
+            if (route in tabs.map { it.first } + "scenes") NavigationBar(containerColor = Color(0xF0101118)) {
                 tabs.forEach { (r, icon, label) ->
                     NavigationBarItem(selected = route == r, icon = { Icon(icon, null) }, label = { Text(tr(label)) },
                         onClick = { nav.navigate(r) { popUpTo("home") { saveState = true }; launchSingleTop = true; restoreState = true } })
@@ -94,7 +94,8 @@ fun App(store: HueStore, startTab: String?, startRoom: String?, startLight: Stri
         }
     ) { pad ->
         NavHost(nav, "home", Modifier.padding(bottom = pad.calculateBottomPadding())) {
-            composable("home") { HomeScreen(store) { nav.navigate("room/${it.id}") } }
+            composable("home") { HomeScreen(store, { nav.navigate("scenes") }) { nav.navigate("room/${it.id}") } }
+            composable("sync") { SyncScreen(store) }
             composable("room/{id}") { e ->
                 val id = e.arguments?.getString("id") ?: return@composable
                 RoomScreen(store, id, if (id == startRoom) startLight else null, id == startRoom && startMusic) { nav.popBackStack() }
@@ -104,7 +105,9 @@ fun App(store: HueStore, startTab: String?, startRoom: String?, startLight: Stri
             composable("templates") { TemplatesScreen(store) { nav.popBackStack() } }
             composable("plan") { no.hildrehyn.glowstudio.plan.PlanScreen(store, home, startPlan3D, startWalk) }
             composable("automation") { AutomationScreen(store) }
-            composable("settings") { SettingsScreen(store) }
+            composable("settings") { SettingsScreen(store, { nav.navigate("devices") }, { nav.navigate("areas") }) }
+            composable("devices") { DevicesScreen(store) { nav.popBackStack() } }
+            composable("areas") { EntertainmentScreen(store) { nav.popBackStack() } }
         }
     }
 }

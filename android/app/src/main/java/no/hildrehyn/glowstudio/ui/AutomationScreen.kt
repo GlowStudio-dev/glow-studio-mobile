@@ -60,6 +60,9 @@ fun AutomationScreen(store: HueStore) {
     var message by remember { mutableStateOf<String?>(null) }
     var busyRoom by remember { mutableStateOf<String?>(null) }
     var daylightTick by remember { mutableIntStateOf(0) }
+    var showTimer by remember { mutableStateOf(false) }
+    var timerRoom by remember { mutableStateOf<String?>(null) }
+    var timerMinutes by remember { mutableIntStateOf(30) }
     suspend fun reload() { loading = true; schedules = store.loadSchedules(); loading = false }
     LaunchedEffect(st.rooms.size, demo) { reload() }
 
@@ -67,6 +70,24 @@ fun AutomationScreen(store: HueStore) {
         LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 100.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item { Text(tr("Automation"), fontSize = 34.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp)) }
+            // Ferdige oppsett som i Hue
+            item { SectionTitle(tr("Add")) }
+            item {
+                val first = st.rooms.firstOrNull()?.id
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    item { Template(tr("Wake up"), tr("Slowly brighter in the morning"), Icons.Rounded.WbTwilight, Color(0xFFFFA040)) {
+                        editing = GlowSchedule(name = tr("Wake-up"), kind = ScheduleKind.WAKE, hour = 7, minute = 0, days = (0..4).toSet(), minutes = 20, group = first) } }
+                    item { Template(tr("Go to sleep"), tr("Dims down and turns off"), Icons.Rounded.Bedtime, Color(0xFF6C63FF)) {
+                        editing = GlowSchedule(name = tr("Go to sleep"), kind = ScheduleKind.SLEEP, hour = 23, minute = 0, minutes = 20, group = first) } }
+                    item { Template(tr("Timer"), tr("Off in a while"), Icons.Rounded.Timer, Color(0xFFFF4FA3)) { timerRoom = first; showTimer = true } }
+                    item { Template(tr("Scene at a time"), tr("For example cosy in the evening"), Icons.Rounded.AutoAwesome, Glow.accent) {
+                        editing = GlowSchedule(name = tr("Evening glow"), kind = ScheduleKind.SCENE, hour = 19, minute = 0, minutes = 10, group = first) } }
+                    item { Template(tr("Lights on"), tr("At a fixed time"), Icons.Rounded.Lightbulb, Color(0xFFFFD54F)) {
+                        editing = GlowSchedule(name = tr("Lights on"), kind = ScheduleKind.ON, hour = 16, minute = 0, minutes = 0, group = first) } }
+                    item { Template(tr("Lights off"), tr("At a fixed time"), Icons.Rounded.PowerSettingsNew, Color(0xFF9E9E9E)) {
+                        editing = GlowSchedule(name = tr("Lights off"), kind = ScheduleKind.OFF, hour = 1, minute = 0, minutes = 0, group = first) } }
+                }
+            }
             item { SectionTitle(tr("Schedules")) }
             if (schedules.isEmpty() && !loading) item {
                 Column(Modifier.fillMaxWidth().glassCard().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -127,6 +148,27 @@ fun AutomationScreen(store: HueStore) {
             message?.let { m -> item { Text(m, color = Glow.warm, fontSize = 13.sp) } }
         }
     }
+
+    if (showTimer) AlertDialog(onDismissRequest = { showTimer = false }, title = { Text(tr("Timer")) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(st.rooms) { r -> FilterChip(timerRoom == r.id, { timerRoom = r.id }, { Text(r.name) }) }
+                }
+                Text(tr("%lld min", timerMinutes), fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                Slider(timerMinutes.toFloat(), { timerMinutes = ((it / 5).toInt() * 5).coerceAtLeast(5) }, valueRange = 5f..240f)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf(15, 30, 60, 90).forEach { m -> AssistChip({ timerMinutes = m }, { Text("$m") }) } }
+                Text(tr("The timer runs on the Hue Bridge, so it works even if the phone is off."), fontSize = 12.sp, color = Color.White.copy(alpha = 0.6f))
+            }
+        },
+        confirmButton = { TextButton({
+            val r = st.rooms.firstOrNull { it.id == timerRoom }
+            if (r != null) scope.launch {
+                message = try { store.startTimer(r, timerMinutes); tr("%@ turns off in %lld min.", r.name, timerMinutes) } catch (e: Exception) { e.message }
+            }
+            showTimer = false
+        }) { Text(tr("Start timer")) } },
+        dismissButton = { TextButton({ showTimer = false }) { Text(tr("Cancel")) } })
 
     editing?.let { s ->
         ScheduleEditor(store, s, onDismiss = { editing = null }, onDelete = if (s.id.isEmpty()) null else ({
@@ -203,5 +245,16 @@ fun ScheduleEditor(store: HueStore, initial: GlowSchedule, onDismiss: () -> Unit
             confirmButton = { TextButton({ s = s.copy(hour = tp.hour, minute = tp.minute); pickTime = false }) { Text("OK") } },
             dismissButton = { TextButton({ pickTime = false }) { Text(tr("Cancel")) } },
             text = { TimePicker(tp) })
+    }
+}
+
+@Composable
+private fun Template(title: String, sub: String, icon: ImageVector, color: Color, onClick: () -> Unit) {
+    val view = androidx.compose.ui.platform.LocalView.current
+    Column(Modifier.width(150.dp).glassCard(tint = color.copy(alpha = 0.14f), corner = 20.dp).clickable { Haptics.tap(view); onClick() }.padding(14.dp)) {
+        LightGlyph(icon, true, color, size = 40.dp)
+        Spacer(Modifier.height(10.dp))
+        Text(title, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(sub, fontSize = 12.sp, color = Color.White.copy(alpha = 0.6f), maxLines = 2, modifier = Modifier.height(34.dp))
     }
 }

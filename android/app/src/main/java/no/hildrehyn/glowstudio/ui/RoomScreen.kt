@@ -45,31 +45,43 @@ fun RoomScreen(store: HueStore, roomId: String, openLight: String? = null, openM
                 actions = {
                     IconButton({ music = true }) { Icon(androidx.compose.material.icons.Icons.Rounded.MusicNote, tr("Music sync"),
                         tint = if (musicHere) Color(0xFFFF2FB3) else Color.White) }
-                    Switch(checked = on, onCheckedChange = { Haptics.toggle(view, it); store.setRoom(r, it) }, modifier = Modifier.padding(end = 12.dp)) },
+                    Box(Modifier.padding(end = 12.dp)) { GlowSwitch(on, col) { store.setRoom(r, it) } } },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
             )
             LazyVerticalGrid(
-                columns = GridCells.Adaptive(160.dp),
+                columns = GridCells.Adaptive(96.dp),
                 contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 100.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                // Toppkort som i Hue: stor prosent, hvor mange som er på og bred glider
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.Center) {
-                        BrightnessPill(st.roomBri(r), on, col, Modifier.width(110.dp).height(260.dp)) { store.setRoom(r, it) }
+                    Column(Modifier.fillMaxWidth().glassCard(tint = if (on) col.copy(alpha = 0.22f) else null, corner = 24.dp).padding(18.dp)) {
+                        Text(if (on) "${st.roomBri(r).toInt()} %" else tr("Off"), fontSize = 40.sp, fontWeight = FontWeight.Bold)
+                        Text(if (on) tr("%lld of %lld on", lights.count { it.on }, lights.size) else tr("%lld lights", lights.size),
+                            fontSize = 14.sp, color = Color.White.copy(alpha = 0.6f))
+                        Spacer(Modifier.height(10.dp))
+                        CardSlider(st.roomBri(r), on) { store.setRoom(r, it) }
                     }
                 }
                 if (scenes.isNotEmpty()) {
-                    item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle(tr("Scenes")) }
-                    items(scenes, key = { it.id }) { s -> SceneCard(s) { Haptics.success(view); store.recall(s) } }
+                    val last = scenes.filter { it.lastUsed > 0 }.maxByOrNull { it.lastUsed }?.id
+                    item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle(tr("My scenes")) }
+                    items(scenes, key = { it.id }) { s -> SceneBubble(s, on && s.id == last, { Haptics.success(view); store.recall(s) }) }
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle(tr("Lights")) }
-                items(lights, key = { it.id }) { l ->
-                    Column(Modifier.fillMaxWidth().glassCard(tint = if (l.on) l.color.copy(alpha = 0.16f) else null)
-                        .clickable { sheet = l.id }.padding(14.dp)) {
-                        LightGlyph(Symbols.light(l.archetype), l.on, l.color) { store.toggleLight(l.id) }
-                        Spacer(Modifier.height(10.dp))
-                        Text(l.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(if (l.on) "${l.brightness.toInt()} %" else tr("Off"), fontSize = 13.sp, color = Color.White.copy(alpha = 0.6f))
+                // Lampefliser som i Hue: ikon og navn øverst, bryter nederst – trykk på flisen for farge og lysstyrke
+                items(lights, key = { it.id }, span = { GridItemSpan(if (maxLineSpan >= 4) 1 else maxOf(1, maxLineSpan / 2)) }) { l ->
+                    Column(Modifier.fillMaxWidth().glassCard(tint = if (l.on) l.color.copy(alpha = 0.18f) else null, corner = 20.dp)
+                        .clickable { sheet = l.id }, horizontalAlignment = Alignment.CenterHorizontally) {
+                        Column(Modifier.padding(top = 16.dp, start = 10.dp, end = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(Symbols.light(l.archetype), null, tint = if (l.on) l.color else Color.White, modifier = Modifier.size(30.dp))
+                            Spacer(Modifier.height(8.dp))
+                            Text(l.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(if (l.on) "${l.brightness.toInt()} %" else tr("Off"), fontSize = 12.sp, color = Color.White.copy(alpha = 0.6f))
+                        }
+                        Box(Modifier.fillMaxWidth().padding(top = 10.dp).background(Color(0x0FFFFFFF)).padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
+                            GlowSwitch(l.on, l.color) { store.toggleLight(l.id) }
+                        }
                     }
                 }
             }

@@ -44,13 +44,18 @@ class LightMapper {
     private val sent = mutableMapOf<String, Pair<String, Double>>()
     var current: List<Pair<String, Double>> = emptyList(); private set
 
-    fun update(lights: List<String>, palette: List<String>, level: Double, beat: Boolean, intensity: Double): Map<String, Pair<String, Double>> {
-        if (beat) offset++
+    private var beats = 0
+
+    /** style: «pulse» følger slagene, «wave» lar fargene vandre mellom lampene, «calm» er rolig. */
+    fun update(lights: List<String>, palette: List<String>, level: Double, beat: Boolean, intensity: Double,
+               style: String = "pulse", maxBrightness: Double = 1.0): Map<String, Pair<String, Double>> {
+        if (beat) { beats++; if (style != "calm" || beats % 2 == 0) offset++ }
+        val swing = if (style == "calm") 0.35 else 0.75
         val out = mutableMapOf<String, Pair<String, Double>>()
         val cur = mutableListOf<Pair<String, Double>>()
         lights.forEachIndexed { i, id ->
-            val col = palette[(i + offset) % palette.size]
-            val target = ((10 + 90 * (0.25 + 0.75 * level)) * max(0.3, intensity)).coerceIn(1.0, 100.0)
+            val col = palette[((if (style == "wave") i * 2 else i) + offset) % palette.size]
+            val target = ((10 + 90 * ((1 - swing) + swing * level)) * max(0.3, intensity) * max(0.1, maxBrightness)).coerceIn(1.0, 100.0)
             val prev = bri[id]
             val b = prev?.let { max(it - maxStep, min(it + maxStep, target)) } ?: target
             bri[id] = b

@@ -24,7 +24,7 @@ import no.hildrehyn.glowstudio.hue.*
 import no.hildrehyn.glowstudio.tr
 
 @Composable
-fun HomeScreen(store: HueStore, onRoom: (Room) -> Unit) {
+fun HomeScreen(store: HueStore, onScenes: () -> Unit = {}, onRoom: (Room) -> Unit) {
     val view = androidx.compose.ui.platform.LocalView.current
     val st by store.state.collectAsState()
     val demo by store.demo.collectAsState()
@@ -32,13 +32,21 @@ fun HomeScreen(store: HueStore, onRoom: (Room) -> Unit) {
     val onLights = st.lights.values.filter { it.on }
     GlowBackground(onLights.map { it.color }) {
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(160.dp),
+            columns = GridCells.Adaptive(330.dp),
             contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 100.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.fillMaxSize().statusBarsPadding()
         ) {
             item(span = { GridItemSpan(maxLineSpan) }) {
-                Text(tr("Home"), fontSize = 34.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+                Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(tr("Home"), fontSize = 34.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    androidx.compose.material3.IconButton(onScenes) { Icon(Icons.Rounded.AutoAwesome, tr("Scenes")) }
+                    androidx.compose.material3.IconButton({
+                        val any = onLights.isNotEmpty()
+                        Haptics.toggle(view, !any)
+                        st.rooms.filter { !it.isZone }.forEach { store.setRoom(it, !any) }
+                    }) { Icon(Icons.Rounded.PowerSettingsNew, if (onLights.isNotEmpty()) tr("Turn off") else tr("Turn on")) }
+                }
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -60,9 +68,9 @@ fun HomeScreen(store: HueStore, onRoom: (Room) -> Unit) {
             val rooms = st.rooms.filter { !it.isZone }
             val zones = st.rooms.filter { it.isZone }
             if (rooms.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle(tr("Rooms")) }
-            items(rooms, key = { it.id }) { r -> RoomTile(store, st, r) { onRoom(r) } }
+            items(rooms, key = { it.id }) { r -> RoomCard(store, st, r) { onRoom(r) } }
             if (zones.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle(tr("Zones")) }
-            items(zones, key = { it.id }) { r -> RoomTile(store, st, r) { onRoom(r) } }
+            items(zones, key = { it.id }) { r -> RoomCard(store, st, r) { onRoom(r) } }
             if (st.rooms.isEmpty() && st.error != null) item(span = { GridItemSpan(maxLineSpan) }) {
                 Text(tr("Could not reach the Bridge."), color = Color.White.copy(alpha = 0.7f))
             }

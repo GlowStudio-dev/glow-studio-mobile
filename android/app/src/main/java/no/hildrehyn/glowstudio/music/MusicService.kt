@@ -39,6 +39,8 @@ object MusicEngine {
     val error = MutableStateFlow<String?>(null)
     val paletteId = MutableStateFlow("party")
     val intensity = MutableStateFlow(0.8f)
+    val style = MutableStateFlow("pulse")
+    val maxBrightness = MutableStateFlow(1f)
     val source = MutableStateFlow(MusicSource.PHONE)
     /** lampe-ID → (farge, lysstyrke) akkurat nå, så skjermen kan vise det samme som lampene. */
     val colors = MutableStateFlow<Map<String, Pair<String, Double>>>(emptyMap())
@@ -170,7 +172,8 @@ class MusicService : Service() {
                 val beat = pend.beat; pend.beat = false
                 MusicEngine.level.value = pend.level
                 if (beat) MusicEngine.beats.value++
-                val out = mapper.update(lights, MusicEngine.palette, pend.level.toDouble(), beat, MusicEngine.intensity.value.toDouble())
+                val out = mapper.update(lights, MusicEngine.palette, pend.level.toDouble(), beat, MusicEngine.intensity.value.toDouble(),
+                    MusicEngine.style.value, MusicEngine.maxBrightness.value.toDouble())
                 MusicEngine.colors.value = lights.zip(mapper.current).toMap()
                 val s = stream; val c = client
                 if (s != null) s.send(mapper.current)

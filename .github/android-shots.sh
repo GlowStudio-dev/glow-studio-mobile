@@ -27,6 +27,7 @@ shot a-music --ez demo true --es room r1 --ez music true
 shot a-plan --ez demo true --es tab plan
 shot a-plan3d --ez demo true --es tab plan --ez plan3d true
 shot a-walk --ez demo true --es tab plan --ez plan3d true --ez walk true
+shot a-sync --ez demo true --es tab sync
 shot a-automation --ez demo true --es tab automation
 shot a-settings --ez demo true --es tab settings
 ls -la shots
