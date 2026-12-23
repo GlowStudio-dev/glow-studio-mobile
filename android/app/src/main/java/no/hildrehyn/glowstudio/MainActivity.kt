@@ -71,9 +71,9 @@ fun App(store: HueStore, startTab: String?, startRoom: String?, startLight: Stri
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route ?: "home"
-    val tabs = listOf(Triple("home", Icons.Rounded.Home, "Home"), Triple("scenes", Icons.Rounded.AutoAwesome, "Scenes"), Triple("settings", Icons.Rounded.Settings, "Settings"))
+    val tabs = listOf(Triple("home", Icons.Rounded.Home, "Home"), Triple("scenes", Icons.Rounded.AutoAwesome, "Scenes"), Triple("automation", Icons.Rounded.Schedule, "Automation"), Triple("settings", Icons.Rounded.Settings, "Settings"))
     LaunchedEffect(Unit) {
-        when (startTab) { "scenes" -> nav.navigate("scenes"); "settings" -> nav.navigate("settings") }
+        when (startTab) { "scenes", "automation", "settings" -> nav.navigate(startTab) }
         startRoom?.let { nav.navigate("room/$it") }
         startSub?.let { nav.navigate(it) }
     }
@@ -97,6 +97,7 @@ fun App(store: HueStore, startTab: String?, startRoom: String?, startLight: Stri
             composable("scenes") { ScenesScreen(store, { nav.navigate("studio") }, { nav.navigate("templates") }) }
             composable("studio") { StudioScreen(store) { nav.popBackStack() } }
             composable("templates") { TemplatesScreen(store) { nav.popBackStack() } }
+            composable("automation") { AutomationScreen(store) }
             composable("settings") { SettingsScreen(store) }
         }
     }

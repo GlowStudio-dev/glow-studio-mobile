@@ -21,7 +21,7 @@ import kotlin.math.pow
 
 data class Room(
     val id: String, val name: String, val archetype: String, val grouped: String?,
-    val lightIds: List<String>, val isZone: Boolean = false
+    val lightIds: List<String>, val isZone: Boolean = false, val idV1: String? = null
 )
 
 data class Light(
@@ -30,7 +30,7 @@ data class Light(
     val archetype: String = "", val effects: List<String> = emptyList()
 )
 
-data class Scene(val id: String, val name: String, val group: String, val colors: List<Color>, val lastUsed: Long = 0)
+data class Scene(val id: String, val name: String, val group: String, val colors: List<Color>, val lastUsed: Long = 0, val idV1: String? = null)
 
 /** Sist brukte scener først, så alfabetisk. */
 fun List<Scene>.byLastUsed() = sortedWith(compareByDescending<Scene> { it.lastUsed }.thenBy { it.name.lowercase() })
@@ -169,7 +169,7 @@ class HueStore(app: Application) : AndroidViewModel(app) {
                     }
                     val gl = (o.optJSONArray("services") ?: JSONArray()).objs().firstOrNull { it.optString("rtype") == "grouped_light" }?.optString("rid")
                     val meta = o.optJSONObject("metadata") ?: JSONObject()
-                    return Room(o.optString("id"), meta.optString("name"), meta.optString("archetype"), gl, ids, zone)
+                    return Room(o.optString("id"), meta.optString("name"), meta.optString("archetype"), gl, ids, zone, o.optString("id_v1").ifEmpty { null })
                 }
                 val rooms = r.await().map { parse(it, false) }.sortedBy { it.name } + z.await().map { parse(it, true) }.sortedBy { it.name }
                 val lights = l.await().associate { it.optString("id") to parseLight(it) }
@@ -189,7 +189,7 @@ class HueStore(app: Application) : AndroidViewModel(app) {
                     // Bridge husker når scenen sist ble slått på (også fra Philips Hue-appen); vi bruker det nyeste av det og vår egen tid.
                     val bridgeUsed = runCatching { java.time.Instant.parse(x.optJSONObject("status")?.optString("last_recall") ?: "").toEpochMilli() }.getOrDefault(0L)
                     Scene(sid, x.optJSONObject("metadata")?.optString("name") ?: "", grp, cols.ifEmpty { listOf(Color(0xFFFFA040)) },
-                        max(bridgeUsed, usage.getLong(sid, 0L)))
+                        max(bridgeUsed, usage.getLong(sid, 0L)), x.optString("id_v1").ifEmpty { null })
                 }.byLastUsed()
                 state.value = HueState(rooms, lights, gOn, gBri, scenes, null)
             }

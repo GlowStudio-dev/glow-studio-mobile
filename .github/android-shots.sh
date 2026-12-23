@@ -23,6 +23,7 @@ shot a-room --ez demo true --es room r1
 shot a-light --ez demo true --es room r1 --es light l1
 shot a-scenes --ez demo true --es tab scenes
 shot a-templates --ez demo true --es tab scenes --es sub templates
+shot a-automation --ez demo true --es tab automation
 shot a-settings --ez demo true --es tab settings
 ls -la shots
 adb logcat -d -b crash > shots/crash.txt || true

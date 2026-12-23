@@ -79,6 +79,13 @@ class HueClient(var info: BridgeInfo, private val onPinned: (String) -> Unit = {
         } catch (_: Exception) { false }
     }
 
+    /** Gammelt v1-API (tidsplaner ligger bare der). Svaret er JSONObject eller JSONArray. */
+    suspend fun v1(method: String, path: String, body: JSONObject? = null): Any {
+        val key = remote?.appKey ?: info.key
+        val txt = request(method, "/api/$key$path", body)
+        return org.json.JSONTokener(txt).nextValue()
+    }
+
     suspend fun get(type: String): List<JSONObject> {
         val o = JSONObject(request("GET", "/clip/v2/resource/$type"))
         val a = o.optJSONArray("data") ?: JSONArray()
