@@ -65,7 +65,7 @@ fun PlanScreen(store: HueStore, home: HomeStore, start3D: Boolean = false, start
     var adding by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf<String?>(null) }
-    val cam = remember { Camera3D().apply { walking = startWalk } }
+    val cam = remember { Camera3D() }
     var walking by remember { mutableStateOf(startWalk) }
 
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -114,11 +114,7 @@ fun PlanScreen(store: HueStore, home: HomeStore, start3D: Boolean = false, start
                 }
                 Spacer(Modifier.weight(1f))
                 if (show3D) FilledTonalButton({
-                    walking = !walking; cam.walking = walking
-                    if (walking) {
-                        val r = floor.rooms.firstOrNull { !it.outdoor } ?: floor.rooms.firstOrNull()
-                        cam.eye = V3((r?.x ?: 0.0) + (r?.w ?: 4.0) / 2, (r?.y ?: 0.0) + (r?.h ?: 4.0) * 0.8, 1.6); cam.yaw = -PI / 2; cam.pitch = -0.08
-                    } else { cam.yaw = -PI / 2 + 0.6; cam.pitch = 0.85 }
+                    walking = !walking
                 }) {
                     Icon(if (walking) Icons.Rounded.ZoomOutMap else Icons.AutoMirrored.Rounded.DirectionsWalk, null); Spacer(Modifier.width(6.dp))
                     Text(if (walking) tr("Overview") else tr("Walk in"))
@@ -241,7 +237,16 @@ private fun Plan3D(store: HueStore, home: HomeStore, floor: Floor, st: HueState,
     var frame by remember { mutableIntStateOf(0) }
     var hits by remember { mutableStateOf<Map<String, Offset>>(emptyMap()) }
     val b = floor.bounds
-    LaunchedEffect(floor.id) { if (!cam.walking) cam.target = V3((b[0] + b[2]) / 2, (b[1] + b[3]) / 2, 0.0); cam.dist = max(b[2] - b[0], b[3] - b[1]) * 1.35 + 2 }
+    LaunchedEffect(floor.id) { cam.target = V3((b[0] + b[2]) / 2, (b[1] + b[3]) / 2, 0.0); cam.dist = max(b[2] - b[0], b[3] - b[1]) * 1.35 + 2; frame++ }
+    // Gå inn: stå i det første rommet og se innover. Oversikt: tilbake til fugleperspektiv.
+    LaunchedEffect(walking, floor.id) {
+        cam.walking = walking
+        if (walking) {
+            val r = floor.rooms.firstOrNull { !it.outdoor } ?: floor.rooms.firstOrNull()
+            cam.eye = V3((r?.x ?: 0.0) + (r?.w ?: 4.0) / 2, (r?.y ?: 0.0) + (r?.h ?: 4.0) * 0.8, 1.6); cam.yaw = -PI / 2; cam.pitch = -0.12
+        } else { cam.yaw = -PI / 2 + 0.6; cam.pitch = 0.85 }
+        frame++
+    }
     // gange: joysticken flytter kameraet jevnt
     LaunchedEffect(walking) {
         while (walking && isActive) {
