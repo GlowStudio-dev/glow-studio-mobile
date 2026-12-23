@@ -181,11 +181,13 @@ final class HueStore: ObservableObject {
     /// Sender maks ca. 10 kommandoer i sekundet per lampe mens du drar (Bridge tåler ikke mer).
     private var pending: [String: [String: Any]] = [:]
     private var lastSent: [String: Date] = [:]
-    private func send(_ id: String, _ body: [String: Any]) {
+    private func send(_ id: String, _ body: [String: Any], every: Double = 0.1) {
         touch([id])
         guard !demo, let c = client else { return }
+        let first = pending[id] == nil
         pending[id] = body
-        let wait = max(0, 0.1 - Date().timeIntervalSince(lastSent[id] ?? .distantPast))
+        guard first else { return }                 // en sending er allerede på vei: den tar med siste verdi
+        let wait = max(0, every - Date().timeIntervalSince(lastSent[id] ?? .distantPast))
         Task { [weak self] in
             if wait > 0 { try? await Task.sleep(nanoseconds: UInt64(wait * 1e9)) }
             guard let self, let b = self.pending.removeValue(forKey: id) else { return }
@@ -354,16 +356,22 @@ final class HueStore: ObservableObject {
         for id in room.lightIds { lights[id]?.brightness = brightness }
         groupOn[g] = true
         guard !demo, let c = client else { return }
-        // Bridge tar bare ca. én gruppekommando i sekundet – flere legges i kø og gjør alt tregt.
-        // Derfor: første verdi med en gang, så høyst én per 0,8 s med en myk overgang, og alltid den siste verdien til slutt.
+        // Små rom (opptil 4 lys): send til hver lampe – Bridge tar ca. 10 lampekommandoer i sekundet, så det følger fingeren.
+        let ids = room.lightIds.filter { lights[$0] != nil }
+        if !ids.isEmpty && ids.count <= 4 && !c.isRemote {
+            for id in ids { send(id, ["dimming": ["brightness": max(1, brightness)], "on": ["on": true]], every: 0.1 * Double(ids.count)) }
+            return
+        }
+        // Større rom: Bridge tar bare ca. én gruppekommando i sekundet – flere legges i kø og gjør alt tregt.
+        // Derfor: første verdi med en gang, så høyst én per 0,5 s med en myk overgang, og alltid den siste verdien til slutt.
         groupPending[g] = brightness
         guard !groupBusy.contains(g) else { return }
         groupBusy.insert(g)
         Task { [weak self] in
             while let self, let b = self.groupPending.removeValue(forKey: g) {
                 try? await c.put("grouped_light", g, ["dimming": ["brightness": max(1, b)], "on": ["on": true],
-                                                      "dynamics": ["duration": 600]])
-                try? await Task.sleep(nanoseconds: 800_000_000)
+                                                      "dynamics": ["duration": 400]])
+                try? await Task.sleep(nanoseconds: 500_000_000)
             }
             self?.groupBusy.remove(g)
         }
@@ -397,10 +405,11 @@ final class HueStore: ObservableObject {
             return
         }
         guard let c = client else { return }
+        // Vis med en gang at rommet er på; resten kommer fra Bridge (hendelser) straks etterpå.
+        if let r = rooms.first(where: { $0.id == scene.groupId }), let g = r.groupedLight { groupOn[g] = true }
         Task {
             try? await c.put("scene", scene.id, ["recall": ["action": "active"]])
-            try? await Task.sleep(nanoseconds: 600_000_000)
-            await refresh()
+            if c.isRemote { try? await Task.sleep(nanoseconds: 400_000_000); await refresh() }
         }
     }
 

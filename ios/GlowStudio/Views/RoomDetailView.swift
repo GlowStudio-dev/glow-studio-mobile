@@ -28,6 +28,7 @@ struct RoomDetailView: View {
                             Text(on ? String(localized: "\(lit.count) of \(lights.count) on") : String(localized: "\(lights.count) lights"))
                                 .foregroundStyle(.secondary)
                             Button {
+                                Haptics.toggle(!on)
                                 withAnimation(.spring(response: 0.3)) { hue.setRoom(room, on: !on) }
                             } label: {
                                 Label(on ? String(localized: "Turn off") : String(localized: "Turn on"), systemImage: "power")
@@ -36,7 +37,6 @@ struct RoomDetailView: View {
                                     .glassCard(tint: on ? nil : Theme.accent.opacity(0.35), corner: 18)
                             }
                             .buttonStyle(PressableStyle())
-                            .sensoryFeedback(.impact(weight: .medium), trigger: on)
                             Button { showMusic = true } label: {
                                 Label(music.running && music.roomId == room.id ? String(localized: "Music is on") : String(localized: "Music sync"),
                                       systemImage: "music.note")
@@ -56,9 +56,8 @@ struct RoomDetailView: View {
                             SectionTitle(text: String(localized: "Scenes"))
                             LazyVGrid(columns: [GridItem(.adaptive(minimum: 160, maximum: 320), spacing: 10)], spacing: 10) {
                                 ForEach(scenes) { s in
-                                    Button { withAnimation { hue.recall(s) } } label: { SceneCard(scene: s) }
+                                    Button { Haptics.success(); withAnimation { hue.recall(s) } } label: { SceneCard(scene: s) }
                                         .buttonStyle(PressableStyle())
-                                        .sensoryFeedback(.success, trigger: hue.lightsIn(room).map(\.color.description))
                                 }
                             }
                         }
@@ -138,12 +137,12 @@ struct LightTile: View {
         Button { open = true } label: {
             HStack(spacing: 12) {
                 Button {
+                    Haptics.toggle(!light.on)
                     withAnimation(.spring(response: 0.3)) { hue.toggleLight(light.id) }
                 } label: {
                     LightGlyph(symbol: Symbols.light(light.archetype), on: light.on, color: light.color, size: 38)
                 }
                 .buttonStyle(.plain)
-                .sensoryFeedback(.impact(weight: .light), trigger: light.on)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(light.name).font(.subheadline.weight(.semibold)).lineLimit(1)
                     Text(light.on ? "\(Int(light.brightness.rounded())) %" : String(localized: "Off"))

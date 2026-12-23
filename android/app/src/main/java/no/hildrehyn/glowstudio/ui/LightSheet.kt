@@ -35,6 +35,7 @@ import kotlin.math.*
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LightSheet(store: HueStore, id: String, onDismiss: () -> Unit) {
+    val view = androidx.compose.ui.platform.LocalView.current
     val st by store.state.collectAsState()
     val l = st.lights[id] ?: return
     var mode by remember { mutableIntStateOf(if (l.hasColor) 0 else 1) }
@@ -47,7 +48,7 @@ fun LightSheet(store: HueStore, id: String, onDismiss: () -> Unit) {
                     Text(l.name, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                     Text(if (l.on) "${l.brightness.toInt()} %" else tr("Off"), color = Color.White.copy(alpha = 0.6f))
                 }
-                Switch(l.on, { store.toggleLight(id) })
+                Switch(l.on, { Haptics.toggle(view, it); store.toggleLight(id) })
             }
             Spacer(Modifier.height(16.dp))
             Text(tr("Brightness"), Modifier.fillMaxWidth(), fontWeight = FontWeight.Medium)
@@ -85,6 +86,7 @@ fun LightSheet(store: HueStore, id: String, onDismiss: () -> Unit) {
 
 @Composable
 fun ColorWheel(current: Color, modifier: Modifier = Modifier, onPick: (Color) -> Unit) {
+    val view = androidx.compose.ui.platform.LocalView.current
     val haptic = LocalHapticFeedback.current
     var knob by remember { mutableStateOf<Offset?>(null) }
     var wheel by remember { mutableFloatStateOf(1f) }
@@ -97,7 +99,7 @@ fun ColorWheel(current: Color, modifier: Modifier = Modifier, onPick: (Color) ->
     }
     Canvas(modifier.pointerInput(Unit) {
         wheel = this.size.width.toFloat()
-        detectTapGestures { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); pick(it) }
+        detectTapGestures { Haptics.tap(view); pick(it) }
     }.pointerInput(Unit) { detectDragGestures { ch, _ -> pick(ch.position) } }) {
         wheel = this.size.width
         val hues = (0..12).map { Color.hsv((it * 30f) % 360f, 1f, 1f) }

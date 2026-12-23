@@ -133,7 +133,11 @@ struct PlanView: View {
             let ceiling = f.rooms.compactMap(\.height).max() ?? 2.5
             let z = l.z ?? LampStyle.height(a, ceiling: ceiling)
             let group = home.siblings(of: lid, hue: hue)
-            let setZ: (Double) -> Void = { home.setLampHeight(lid, min(ceiling, max(0, $0)), hue: hue) }
+            let setZ: (Double) -> Void = { v in
+                let nz = min(ceiling, max(0, v))
+                if Int(nz * 10) != Int(z * 10) { if nz <= 0 || nz >= ceiling { Haptics.edge() } else { Haptics.tick() } }
+                home.setLampHeight(lid, nz, hue: hue)
+            }
             VStack(spacing: 10) {
                 HStack(spacing: 10) {
                     LightGlyph(symbol: Symbols.light(a), on: hue.lights[lid]?.on ?? false, color: hue.lights[lid]?.color ?? .gray, size: 32)
@@ -156,7 +160,6 @@ struct PlanView: View {
                     Button { setZ(z + 0.1) } label: { Image(systemName: "arrow.up").font(.headline).frame(width: 44, height: 44) }
                         .buttonStyle(.bordered).buttonBorderShape(.circle)
                 }
-                .sensoryFeedback(.selection, trigger: Int(z * 10))
                 HStack(spacing: 8) {
                     ForEach([(String(localized: "Floor"), 0.05), (String(localized: "Table"), 0.8), (String(localized: "Standing"), 1.5),
                              (String(localized: "Hanging"), ceiling - 0.75), (String(localized: "Ceiling"), ceiling - 0.05)], id: \.0) { p in

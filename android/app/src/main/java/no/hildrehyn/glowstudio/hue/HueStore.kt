@@ -303,14 +303,20 @@ class HueStore(app: Application) : AndroidViewModel(app) {
         state.value = st.copy(groupBri = st.groupBri + (g to brightness), groupOn = st.groupOn + (g to true),
             lights = st.lights.mapValues { (k, v) -> if (k in r.lightIds) v.copy(brightness = brightness, on = true) else v })
         val c = client ?: return
+        // Små rom (opptil 4 lys): send til hver lampe, så lyset følger fingeren (Bridge tar ca. 10 lampekommandoer i sekundet).
+        val ids = r.lightIds.filter { it in st.lights }
+        if (ids.isNotEmpty() && ids.size <= 4 && !c.isRemote) {
+            ids.forEach { sendLight(it, json("dimming" to json("brightness" to max(1.0, brightness)), "on" to json("on" to true)), 100L * ids.size) }
+            return
+        }
         groupPending[g] = brightness
         if (g in groupBusy) return
         groupBusy += g
         viewModelScope.launch {
             while (true) {
                 val b = groupPending.remove(g) ?: break
-                runCatching { c.put("grouped_light", g, json("dimming" to json("brightness" to max(1.0, b)), "on" to json("on" to true), "dynamics" to json("duration" to 600))) }
-                delay(800)
+                runCatching { c.put("grouped_light", g, json("dimming" to json("brightness" to max(1.0, b)), "on" to json("on" to true), "dynamics" to json("duration" to 400))) }
+                delay(500)
             }
             groupBusy -= g
         }
@@ -326,7 +332,7 @@ class HueStore(app: Application) : AndroidViewModel(app) {
 
     private val lightPending = mutableMapOf<String, JSONObject>()
     private val lightBusy = mutableSetOf<String>()
-    private fun sendLight(id: String, body: JSONObject) {
+    private fun sendLight(id: String, body: JSONObject, every: Long = 110L) {
         touch(listOf(id))
         val c = client ?: return
         lightPending[id] = body
@@ -336,7 +342,7 @@ class HueStore(app: Application) : AndroidViewModel(app) {
             while (true) {
                 val b = lightPending.remove(id) ?: break
                 runCatching { c.put("light", id, b) }
-                delay(110)
+                delay(every)
             }
             lightBusy -= id
         }

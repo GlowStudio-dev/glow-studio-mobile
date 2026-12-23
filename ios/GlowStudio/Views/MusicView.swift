@@ -67,6 +67,7 @@ struct MusicView: View {
                         Task {
                             starting = true
                             defer { starting = false }
+                            Haptics.toggle(!activeHere)
                             if activeHere { await music.stop() } else { await music.start(room: room, hue: hue) }
                         }
                     } label: {
@@ -77,7 +78,6 @@ struct MusicView: View {
                     .buttonStyle(.borderedProminent).controlSize(.large)
                     .tint(activeHere ? .red : Theme.accent)
                     .disabled(starting)
-                    .sensoryFeedback(.impact(weight: .medium), trigger: activeHere)
 
                     if let e = music.error {
                         Label(e, systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(.orange)

@@ -25,6 +25,7 @@ import no.hildrehyn.glowstudio.tr
 
 @Composable
 fun HomeScreen(store: HueStore, onRoom: (Room) -> Unit) {
+    val view = androidx.compose.ui.platform.LocalView.current
     val st by store.state.collectAsState()
     val demo by store.demo.collectAsState()
     val away by store.away.collectAsState()
@@ -42,7 +43,7 @@ fun HomeScreen(store: HueStore, onRoom: (Room) -> Unit) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     item { GlowChip(Icons.Rounded.Lightbulb, tr("%lld lights on", onLights.size), Glow.warm) }
-                    if (onLights.isNotEmpty()) item { GlowChip(Icons.Rounded.PowerSettingsNew, tr("All off"), Color.White) { store.allOff() } }
+                    if (onLights.isNotEmpty()) item { GlowChip(Icons.Rounded.PowerSettingsNew, tr("All off"), Color.White) { Haptics.toggle(view, false); store.allOff() } }
                     if (away) item { GlowChip(Icons.Rounded.Public, tr("Away") + " · " + tr("Via Hue account"), Color(0xFF7FB2FF)) }
                     if (demo) item { GlowChip(Icons.Rounded.AutoAwesome, tr("Demo"), Glow.accent) }
                 }
@@ -52,7 +53,7 @@ fun HomeScreen(store: HueStore, onRoom: (Room) -> Unit) {
                 item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle(tr("Scenes")) }
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(roomScenes) { s -> ScenePill(s) { store.recall(s) } }
+                        items(roomScenes) { s -> ScenePill(s) { Haptics.success(view); store.recall(s) } }
                     }
                 }
             }
@@ -71,6 +72,7 @@ fun HomeScreen(store: HueStore, onRoom: (Room) -> Unit) {
 
 @Composable
 fun GlowChip(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, tint: Color, onClick: (() -> Unit)? = null) {
+    val view = androidx.compose.ui.platform.LocalView.current
     Row(Modifier.clip(CircleShape).glassCard(corner = 50.dp).then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
         .padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, null, tint = tint, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(6.dp))
@@ -80,6 +82,7 @@ fun GlowChip(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String
 
 @Composable
 fun ScenePill(s: Scene, onClick: () -> Unit) {
+    val view = androidx.compose.ui.platform.LocalView.current
     Row(Modifier.glassCard(corner = 50.dp).clickable { onClick() }.padding(start = 6.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(28.dp).clip(CircleShape).background(androidx.compose.ui.graphics.Brush.sweepGradient(s.colors + s.colors.first())))
@@ -90,6 +93,7 @@ fun ScenePill(s: Scene, onClick: () -> Unit) {
 
 @Composable
 fun RoomTile(store: HueStore, st: HueState, r: Room, onClick: () -> Unit) {
+    val view = androidx.compose.ui.platform.LocalView.current
     val lights = st.lightsIn(r)
     val on = st.roomOn(r)
     val col = ColorMath.blend(lights.filter { it.on }.map { it.color })

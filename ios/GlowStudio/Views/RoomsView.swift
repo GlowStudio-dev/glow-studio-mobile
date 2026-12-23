@@ -48,12 +48,12 @@ struct RoomsView: View {
                            value: lightsOn == 0 ? String(localized: "All off") : String(localized: "\(lightsOn) on"),
                            active: lightsOn > 0)
                 Button {
+                    Haptics.heavy()
                     withAnimation { hue.rooms.filter { !$0.isZone }.forEach { hue.setRoom($0, on: false) } }
                 } label: {
                     StatusChip(symbol: "power", title: String(localized: "Everything"), value: String(localized: "Turn off"), active: false)
                 }
                 .buttonStyle(PressableStyle())
-                .sensoryFeedback(.impact(weight: .heavy), trigger: lightsOn == 0)
                 if music.running {
                     Button { Task { await music.stop() } } label: {
                         StatusChip(symbol: "music.note", title: String(localized: "Music sync"), value: String(localized: "Tap to stop"), active: true)
@@ -150,12 +150,12 @@ struct RoomTile: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .top) {
                     Button {
+                        Haptics.toggle(!on)
                         withAnimation(.spring(response: 0.3)) { hue.setRoom(room, on: !on) }
                     } label: {
                         LightGlyph(symbol: Symbols.room(room.archetype, zone: room.isZone), on: on, color: color, size: 42)
                     }
                     .buttonStyle(.plain)
-                    .sensoryFeedback(.impact(weight: .light), trigger: on)
                     Spacer()
                     if on {
                         Text("\(Int(hue.roomBrightness(room).rounded())) %")
@@ -194,6 +194,8 @@ struct MiniBrightness: View {
     var color: Color
     var onChange: (Double) -> Void
     @State private var dragging: Double?
+    @State private var axis: Axis?
+    @State private var steps = StepHaptics()
 
     var body: some View {
         GeometryReader { geo in
@@ -209,16 +211,28 @@ struct MiniBrightness: View {
                     .padding(.leading, 7)
             }
             .contentShape(Rectangle())
-            .highPriorityGesture(
-                DragGesture(minimumDistance: 0)
+            // Bare sidelengs dra endrer lysstyrken. Sveiper du opp/ned for å rulle, skjer ingenting her.
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 10)
                     .onChanged { g in
+                        if axis == nil {
+                            let dx = abs(g.translation.width), dy = abs(g.translation.height)
+                            axis = dx > dy * 1.4 ? .horizontal : .vertical
+                            if axis == .horizontal { steps.begin(on ? value : 0) }
+                        }
+                        guard axis == .horizontal else { return }
                         let nv = max(1, min(100, Double(g.location.x / geo.size.width) * 100))
                         dragging = nv
+                        steps.update(nv)
                         onChange(nv)
                     }
-                    .onEnded { _ in dragging = nil }
+                    .onEnded { _ in dragging = nil; axis = nil; steps.end() }
             )
-            .sensoryFeedback(.selection, trigger: Int((dragging ?? -10) / 10))
+            .onTapGesture(coordinateSpace: .local) { p in
+                let nv = max(1, min(100, Double(p.x / geo.size.width) * 100))
+                Haptics.tap()
+                onChange(nv)
+            }
         }
         .frame(height: 22)
         .accessibilityElement()

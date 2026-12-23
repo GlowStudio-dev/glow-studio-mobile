@@ -29,6 +29,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import android.os.Build
+import android.view.HapticFeedbackConstants
 
 /** Felles utseende: samme Glow Studio-stil som iPhone-appen, med Androids egne vaner (Material 3). */
 object Glow {
@@ -74,14 +79,34 @@ fun Modifier.glassCard(tint: Color? = null, corner: Dp = 22.dp): Modifier = this
 @Composable
 fun SectionTitle(text: String) = Text(text, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 4.dp))
 
+/** Tydelig vibrasjon bare når brukeren gjør noe (Androids egne mønstre for brytere og glidere). */
+object Haptics {
+    private fun fire(v: android.view.View, c: Int) { v.performHapticFeedback(c) }
+    fun toggle(v: android.view.View, on: Boolean) = fire(v, when {
+        Build.VERSION.SDK_INT >= 34 -> if (on) HapticFeedbackConstants.TOGGLE_ON else HapticFeedbackConstants.TOGGLE_OFF
+        Build.VERSION.SDK_INT >= 30 -> HapticFeedbackConstants.CONFIRM
+        else -> HapticFeedbackConstants.VIRTUAL_KEY })
+    fun tick(v: android.view.View) = fire(v, if (Build.VERSION.SDK_INT >= 34) HapticFeedbackConstants.SEGMENT_FREQUENT_TICK else HapticFeedbackConstants.CLOCK_TICK)
+    fun edge(v: android.view.View) = fire(v, if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.GESTURE_END else HapticFeedbackConstants.LONG_PRESS)
+    fun tap(v: android.view.View) = fire(v, HapticFeedbackConstants.VIRTUAL_KEY)
+    fun success(v: android.view.View) = fire(v, if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.LONG_PRESS)
+    /** Vibrer når et nytt 10 %-trinn nås (kantene kjennes kraftigere). */
+    fun step(v: android.view.View, old: Double?, new: Double) {
+        val a = old?.let { if (it <= 1) -1 else (it / 10).toInt() } ?: return
+        val b = if (new <= 1) -1 else (new / 10).toInt()
+        if (a != b) { if (new <= 1 || new >= 100) edge(v) else tick(v) }
+    }
+}
+
 /** Rundt ikon som lyser når noe er på. */
 @Composable
 fun LightGlyph(icon: ImageVector, on: Boolean, color: Color, size: Dp = 42.dp, onClick: (() -> Unit)? = null) {
-    val haptic = LocalHapticFeedback.current
+    val view = LocalView.current
+    val onNow by rememberUpdatedState(on)
     Box(
         Modifier.size(size).clip(CircleShape)
             .background(if (on) Brush.linearGradient(listOf(color, color.copy(alpha = 0.75f))) else Brush.linearGradient(listOf(Color(0x26FFFFFF), Color(0x26FFFFFF))))
-            .then(if (onClick != null) Modifier.pointerInput(Unit) { detectTapGestures { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onClick() } } else Modifier),
+            .then(if (onClick != null) Modifier.pointerInput(Unit) { detectTapGestures { Haptics.toggle(view, !onNow); onClick() } } else Modifier),
         contentAlignment = Alignment.Center
     ) { Icon(icon, null, tint = if (on) Color.Black.copy(alpha = 0.75f) else Color.White.copy(alpha = 0.85f), modifier = Modifier.size(size * 0.5f)) }
 }
@@ -90,19 +115,20 @@ fun LightGlyph(icon: ImageVector, on: Boolean, color: Color, size: Dp = 42.dp, o
 @Composable
 fun MiniBrightness(value: Double, on: Boolean, color: Color, modifier: Modifier = Modifier, onChange: (Double) -> Unit) {
     var dragging by remember { mutableStateOf<Double?>(null) }
-    var width by remember { mutableFloatStateOf(1f) }
-    val haptic = LocalHapticFeedback.current
+    val view = LocalView.current
     val v = dragging ?: if (on) value else 0.0
     Box(modifier.fillMaxWidth().height(24.dp).clip(RoundedCornerShape(12.dp)).background(Color(0x4D000000))
+        // Bare sidelengs dra endrer lysstyrken – sveiper du opp/ned, ruller siden som vanlig.
         .pointerInput(Unit) {
-            width = size.width.toFloat()
-            detectDragGestures(onDragEnd = { dragging = null }, onDragCancel = { dragging = null }) { ch, _ ->
-                val nv = (ch.position.x / width * 100).toDouble().coerceIn(1.0, 100.0)
-                if ((nv / 10).toInt() != ((dragging ?: -10.0) / 10).toInt()) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                dragging = nv; onChange(nv)
+            detectHorizontalDragGestures(
+                onDragStart = { p -> dragging = (p.x / size.width * 100).toDouble().coerceIn(1.0, 100.0) },
+                onDragEnd = { dragging = null }, onDragCancel = { dragging = null }) { ch, _ ->
+                val nv = (ch.position.x / size.width * 100).toDouble().coerceIn(1.0, 100.0)
+                Haptics.step(view, dragging, nv)
+                dragging = nv; onChange(nv); ch.consume()
             }
         }
-        .pointerInput(Unit) { detectTapGestures { p -> onChange((p.x / size.width * 100).toDouble().coerceIn(1.0, 100.0)) } }
+        .pointerInput(Unit) { detectTapGestures { p -> Haptics.tap(view); onChange((p.x / size.width * 100).toDouble().coerceIn(1.0, 100.0)) } }
     ) {
         Box(Modifier.fillMaxHeight().fillMaxWidth((v / 100).toFloat().coerceIn(0f, 1f)).background(Brush.horizontalGradient(listOf(color.copy(alpha = 0.75f), color))))
         Icon(Icons.Rounded.WbSunny, null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.padding(start = 7.dp).size(12.dp).align(Alignment.CenterStart))
@@ -113,13 +139,13 @@ fun MiniBrightness(value: Double, on: Boolean, color: Color, modifier: Modifier 
 @Composable
 fun BrightnessPill(value: Double, on: Boolean, color: Color, modifier: Modifier = Modifier, onChange: (Double) -> Unit) {
     var local by remember(value) { mutableDoubleStateOf(value) }
-    val haptic = LocalHapticFeedback.current
+    val view = LocalView.current
     Box(modifier.clip(RoundedCornerShape(34.dp)).background(Color(0x59000000)).border(1.dp, Glow.cardBorder, RoundedCornerShape(34.dp))
         .pointerInput(Unit) {
-            detectDragGestures { _, d ->
-                val nv = (local - d.y / size.height * 100).coerceIn(1.0, 100.0)
-                if ((nv / 10).toInt() != (local / 10).toInt()) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                local = nv; onChange(nv)
+            detectVerticalDragGestures { ch, d ->
+                val nv = (local - d / size.height * 100).coerceIn(1.0, 100.0)
+                Haptics.step(view, local, nv)
+                local = nv; onChange(nv); ch.consume()
             }
         }, contentAlignment = Alignment.BottomCenter) {
         Box(Modifier.fillMaxWidth().fillMaxHeight(if (on) (local / 100).toFloat().coerceIn(0.08f, 1f) else 0f)

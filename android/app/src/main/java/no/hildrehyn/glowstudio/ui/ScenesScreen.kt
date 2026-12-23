@@ -29,6 +29,7 @@ import no.hildrehyn.glowstudio.tr
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ScenesScreen(store: HueStore, onStudio: () -> Unit, onTemplates: () -> Unit) {
+    val view = androidx.compose.ui.platform.LocalView.current
     val st by store.state.collectAsState()
     var confirm by remember { mutableStateOf<Scene?>(null) }
     GlowBackground(st.lights.values.filter { it.on }.map { it.color }) {
@@ -45,7 +46,7 @@ fun ScenesScreen(store: HueStore, onStudio: () -> Unit, onTemplates: () -> Unit)
                 if (sc.isEmpty()) continue
                 item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle(r.name) }
                 items(sc, key = { it.id }) { s ->
-                    Column(Modifier.fillMaxWidth().glassCard().combinedClickable(onClick = { store.recall(s) }, onLongClick = { confirm = s })) {
+                    Column(Modifier.fillMaxWidth().glassCard().combinedClickable(onClick = { Haptics.success(view); store.recall(s) }, onLongClick = { confirm = s })) {
                         Box(Modifier.fillMaxWidth().height(64.dp).background(Brush.linearGradient(if (s.colors.size > 1) s.colors else s.colors + s.colors)))
                         Text(s.name, Modifier.padding(12.dp), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
@@ -63,6 +64,7 @@ fun ScenesScreen(store: HueStore, onStudio: () -> Unit, onTemplates: () -> Unit)
 
 @Composable
 fun CreateCard(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, sub: String, tint: Color, onClick: () -> Unit) {
+    val view = androidx.compose.ui.platform.LocalView.current
     Column(Modifier.fillMaxWidth().glassCard(tint = tint.copy(alpha = 0.14f)).clickable { onClick() }.padding(14.dp)) {
         LightGlyph(icon, true, tint)
         Spacer(Modifier.height(10.dp))
@@ -75,6 +77,7 @@ fun CreateCard(icon: androidx.compose.ui.graphics.vector.ImageVector, title: Str
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MoodPage(store: HueStore, title: String, onBack: () -> Unit, top: @Composable ColumnScope.(select: (Mood?) -> Unit) -> Unit) {
+    val view = androidx.compose.ui.platform.LocalView.current
     val st by store.state.collectAsState()
     var mood by remember { mutableStateOf<Mood?>(null) }
     var roomId by remember { mutableStateOf(st.rooms.firstOrNull()?.id) }
@@ -116,6 +119,7 @@ fun MoodPage(store: HueStore, title: String, onBack: () -> Unit, top: @Composabl
 
 @Composable
 fun StudioScreen(store: HueStore, onBack: () -> Unit) {
+    val view = androidx.compose.ui.platform.LocalView.current
     var text by remember { mutableStateOf("") }
     var none by remember { mutableStateOf(false) }
     MoodPage(store, tr("Scene studio"), onBack) { select ->
@@ -135,6 +139,7 @@ fun StudioScreen(store: HueStore, onBack: () -> Unit) {
 
 @Composable
 fun TemplatesScreen(store: HueStore, onBack: () -> Unit) {
+    val view = androidx.compose.ui.platform.LocalView.current
     MoodPage(store, tr("Templates"), onBack) { select ->
         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             items(MOODS) { m ->

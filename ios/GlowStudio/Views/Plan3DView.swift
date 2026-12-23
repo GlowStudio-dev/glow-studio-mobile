@@ -524,6 +524,7 @@ struct WalkStick: View {
         .gesture(
             DragGesture(minimumDistance: 0)
                 .onChanged { g in
+                    if knob == .zero { Haptics.tap() }
                     var d = g.translation
                     let len = hypot(d.width, d.height)
                     if len > radius { d = CGSize(width: d.width * radius / len, height: d.height * radius / len) }
@@ -536,6 +537,5 @@ struct WalkStick: View {
                     input.x = 0; input.y = 0
                 }
         )
-        .sensoryFeedback(.impact(weight: .light), trigger: knob == .zero)
     }
 }

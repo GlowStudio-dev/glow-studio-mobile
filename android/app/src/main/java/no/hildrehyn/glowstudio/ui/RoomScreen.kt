@@ -25,6 +25,7 @@ import no.hildrehyn.glowstudio.tr
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RoomScreen(store: HueStore, roomId: String, openLight: String? = null, openMusic: Boolean = false, onBack: () -> Unit) {
+    val view = androidx.compose.ui.platform.LocalView.current
     val st by store.state.collectAsState()
     val r = st.rooms.firstOrNull { it.id == roomId } ?: return
     val lights = st.lightsIn(r)
@@ -44,7 +45,7 @@ fun RoomScreen(store: HueStore, roomId: String, openLight: String? = null, openM
                 actions = {
                     IconButton({ music = true }) { Icon(androidx.compose.material.icons.Icons.Rounded.MusicNote, tr("Music sync"),
                         tint = if (musicHere) Color(0xFFFF2FB3) else Color.White) }
-                    Switch(checked = on, onCheckedChange = { store.setRoom(r, it) }, modifier = Modifier.padding(end = 12.dp)) },
+                    Switch(checked = on, onCheckedChange = { Haptics.toggle(view, it); store.setRoom(r, it) }, modifier = Modifier.padding(end = 12.dp)) },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
             )
             LazyVerticalGrid(
@@ -59,7 +60,7 @@ fun RoomScreen(store: HueStore, roomId: String, openLight: String? = null, openM
                 }
                 if (scenes.isNotEmpty()) {
                     item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle(tr("Scenes")) }
-                    items(scenes, key = { it.id }) { s -> SceneCard(s) { store.recall(s) } }
+                    items(scenes, key = { it.id }) { s -> SceneCard(s) { Haptics.success(view); store.recall(s) } }
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle(tr("Lights")) }
                 items(lights, key = { it.id }) { l ->
@@ -80,6 +81,7 @@ fun RoomScreen(store: HueStore, roomId: String, openLight: String? = null, openM
 
 @Composable
 fun SceneCard(s: Scene, onClick: () -> Unit) {
+    val view = androidx.compose.ui.platform.LocalView.current
     Column(Modifier.fillMaxWidth().glassCard().clickable { onClick() }) {
         Box(Modifier.fillMaxWidth().height(64.dp).background(Brush.linearGradient(if (s.colors.size > 1) s.colors else s.colors + s.colors)))
         Text(s.name, Modifier.padding(12.dp), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)

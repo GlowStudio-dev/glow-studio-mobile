@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// Felles utseende for hele appen, i samme ånd som Apple Hjem: mørk bakgrunn med myke farger fra lyset,
 /// glassfliser, avrundede hjørner og tydelige ikoner.
@@ -18,7 +19,17 @@ struct GlowBackground: View {
     var colors: [Color] = []
 
     var body: some View {
-        let c = colors.isEmpty ? [Theme.accent, Color(red: 0.2, green: 0.45, blue: 0.9)] : Array(colors.prefix(3))
+        // Bare de tre første fargene teller – da tegnes ikke den tunge uskarpe bakgrunnen på nytt ved hver liten endring.
+        GlowBackgroundLayer(colors: Array(colors.prefix(3))).equatable()
+    }
+}
+
+private struct GlowBackgroundLayer: View, Equatable {
+    var colors: [Color]
+    static func == (a: Self, b: Self) -> Bool { a.colors.map(\.description) == b.colors.map(\.description) }
+
+    var body: some View {
+        let c = colors.isEmpty ? [Theme.accent, Color(red: 0.2, green: 0.45, blue: 0.9)] : colors
         ZStack {
             Theme.background
             GeometryReader { geo in
@@ -30,9 +41,11 @@ struct GlowBackground: View {
                 }
                 .blur(radius: 90)
                 .frame(width: w, height: h)
+                .drawingGroup()                 // tegnes på skjermkortet i ett lag – mye raskere
             }
         }
         .ignoresSafeArea()
+        .allowsHitTesting(false)
         .animation(.easeInOut(duration: 0.8), value: colors.map(\.description))
     }
 }
@@ -162,6 +175,51 @@ enum Symbols {
     }
 }
 
+// MARK: haptikk
+
+/// Tydelig, kontrollert vibrasjon: bare når DU gjør noe (ikke når Bridge eller andre endrer lyset).
+@MainActor
+enum Haptics {
+    private static let light = UIImpactFeedbackGenerator(style: .light)
+    private static let medium = UIImpactFeedbackGenerator(style: .medium)
+    private static let rigid = UIImpactFeedbackGenerator(style: .rigid)
+    private static let soft = UIImpactFeedbackGenerator(style: .soft)
+    private static let note = UINotificationFeedbackGenerator()
+    private static var lastTick = Date.distantPast
+
+    /// Rett før en dra-bevegelse starter: gjør motoren klar, så første tikk kommer uten forsinkelse.
+    static func prepare() { soft.prepare(); rigid.prepare(); light.prepare() }
+    /// Av/på-bryter.
+    static func toggle(_ on: Bool) { (on ? medium : light).impactOccurred(intensity: on ? 0.9 : 0.7) }
+    /// Vanlig trykk.
+    static func tap() { light.impactOccurred(intensity: 0.8) }
+    /// Hvert tiende prosent mens du drar (maks ca. 25 i sekundet).
+    static func tick() {
+        let now = Date(); guard now.timeIntervalSince(lastTick) > 0.04 else { return }
+        lastTick = now; soft.impactOccurred(intensity: 0.75); soft.prepare()
+    }
+    /// Kanten (1 % eller 100 %).
+    static func edge() { rigid.impactOccurred(intensity: 1); rigid.prepare() }
+    /// Scene valgt / noe ferdig.
+    static func success() { note.notificationOccurred(.success) }
+    static func heavy() { UIImpactFeedbackGenerator(style: .heavy).impactOccurred() }
+}
+
+/// Holder styr på 10 %-trinn under en dra-bevegelse og vibrerer når et nytt trinn nås.
+@MainActor
+struct StepHaptics {
+    private var last: Int?
+    mutating func begin(_ v: Double) { last = v <= 1 ? -1 : Int(v / 10); Haptics.prepare() }
+    mutating func update(_ v: Double) {
+        let step = v <= 1 ? -1 : Int(v / 10)        // 1 % (bunnen) er sitt eget trinn
+        guard let l = last else { last = step; return }
+        guard step != l else { return }
+        last = step
+        if v <= 1 || v >= 100 { Haptics.edge() } else { Haptics.tick() }
+    }
+    mutating func end() { last = nil }
+}
+
 // MARK: lysstyrke
 
 /// Stor, myk lysstyrke-bryter (som i Kontrollsenter): dra opp og ned. Fyllfargen er lysets farge.
@@ -172,6 +230,7 @@ struct BrightnessPill: View {
     var onChange: (Double) -> Void
 
     @State private var start: Double?
+    @State private var steps = StepHaptics()
 
     var body: some View {
         GeometryReader { geo in
@@ -190,16 +249,16 @@ struct BrightnessPill: View {
             .clipShape(RoundedRectangle(cornerRadius: 34, style: .continuous))
             .shadow(color: on ? color.opacity(0.45) : .clear, radius: 24)
             .contentShape(Rectangle())
-            .sensoryFeedback(.selection, trigger: Int(value / 10))
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { g in
-                        if start == nil { start = on ? value : 0 }
+                        if start == nil { start = on ? value : 0; steps.begin(start ?? 0) }
                         let v = max(1, min(100, (start ?? 0) - Double(g.translation.height / h) * 100))
                         value = v
+                        steps.update(v)
                         onChange(v)
                     }
-                    .onEnded { _ in start = nil }
+                    .onEnded { _ in start = nil; steps.end() }
             )
         }
     }

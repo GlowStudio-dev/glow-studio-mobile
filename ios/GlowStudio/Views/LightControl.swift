@@ -26,6 +26,7 @@ struct LightControlSheet: View {
                                     .font(.system(size: 42, weight: .bold, design: .rounded))
                                     .contentTransition(.numericText())
                                 Button {
+                                    Haptics.toggle(!light.on)
                                     withAnimation { hue.toggleLight(lightId) }
                                 } label: {
                                     Label(light.on ? String(localized: "Turn off") : String(localized: "Turn on"), systemImage: "power")
@@ -33,7 +34,6 @@ struct LightControlSheet: View {
                                         .glassCard(corner: 18)
                                 }
                                 .buttonStyle(PressableStyle())
-                                .sensoryFeedback(.impact(weight: .medium), trigger: light.on)
                                 Button { hue.identify(lightId) } label: {
                                     Label(String(localized: "Blink"), systemImage: "light.beacon.max").font(.subheadline)
                                 }
@@ -54,11 +54,10 @@ struct LightControlSheet: View {
                                 .frame(width: 270, height: 270)
                             HStack(spacing: 10) {
                                 ForEach(presets, id: \.self) { h in
-                                    Button { hue.setLight(lightId, hex: h) } label: {
+                                    Button { Haptics.tap(); hue.setLight(lightId, hex: h) } label: {
                                         Circle().fill(Color(hex: h)).frame(width: 32, height: 32)
                                             .overlay(Circle().stroke(.white.opacity(0.5), lineWidth: 1.5))
                                     }
-                                    .sensoryFeedback(.selection, trigger: light.color.description)
                                 }
                             }
                         } else if light.hasCT {
@@ -126,6 +125,9 @@ struct ColorWheel: View {
                         var dx = g.location.x - c.x, dy = g.location.y - c.y
                         let d = hypot(dx, dy)
                         if d > r { dx *= r / d; dy *= r / d }
+                        if knob == nil { Haptics.prepare(); Haptics.tap() }
+                        let seg = Int((atan2(dy, dx) + .pi) / (.pi / 6))          // 12 fargefelt rundt hjulet
+                        if let k = knob, Int((atan2(k.y - c.y, k.x - c.x) + .pi) / (.pi / 6)) != seg { Haptics.tick() }
                         knob = CGPoint(x: c.x + dx, y: c.y + dy)
                         var h = atan2(dy, dx) / (2 * .pi)
                         if h < 0 { h += 1 }
@@ -134,7 +136,6 @@ struct ColorWheel: View {
                     }
                     .onEnded { _ in knob = nil }
             )
-            .sensoryFeedback(.selection, trigger: knob.map { Int(atan2($0.y - c.y, $0.x - c.x) * 6) })
         }
     }
 
@@ -164,11 +165,12 @@ struct WhiteSlider: View {
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0).onChanged { g in
-                    x = min(1, max(0, g.location.x / geo.size.width))
+                    let nx = min(1, max(0, g.location.x / geo.size.width))
+                    if Int(nx * 10) != Int(x * 10) { if nx <= 0 || nx >= 1 { Haptics.edge() } else { Haptics.tick() } }
+                    x = nx
                     onPick(range.upperBound - Double(x) * (range.upperBound - range.lowerBound))
                 }
             )
-            .sensoryFeedback(.selection, trigger: Int(x * 10))
         }
     }
 }
