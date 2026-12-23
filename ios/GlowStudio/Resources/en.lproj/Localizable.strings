@@ -91,3 +91,14 @@
 "No Bridge found." = "No Bridge found.";
 "Search again" = "Search again";
 "Or enter the IP address" = "Or enter the IP address";
+
+/* Apple Home */
+"Not responding" = "Not responding";
+"From Apple Home" = "From Apple Home";
+"Lights from Apple Home" = "Lights from Apple Home";
+"Shows Matter and HomeKit lights from the Home app (IKEA, Nanoleaf, LIFX, Eve and more) next to your Hue lights. Rooms with the same name are joined. Hue lamps are still controlled directly through the Bridge." = "Shows Matter and HomeKit lights from the Home app (IKEA, Nanoleaf, LIFX, Eve and more) next to your Hue lights. Rooms with the same name are joined. Hue lamps are still controlled directly through the Bridge.";
+"%lld lights found" = "%lld lights found";
+"Other lights" = "Other lights";
+"Apple Home" = "Apple Home";
+"Office" = "Office";
+"Glow Studio doesn’t have access to Apple Home. Turn it on in Settings → Privacy → HomeKit." = "Glow Studio doesn’t have access to Apple Home. Turn it on in Settings → Privacy → HomeKit.";

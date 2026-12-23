@@ -7,6 +7,7 @@ struct RoomDetailView: View {
     @State private var bri: Double = 50
     @State private var showMusic = UserDefaults.standard.bool(forKey: "GlowMusic")
     @EnvironmentObject var music: MusicSync
+    @EnvironmentObject var apple: AppleHomeStore
     private var room: HueRoom? { hue.rooms.first { $0.id == roomId } }
 
     var body: some View {
@@ -89,6 +90,7 @@ struct RoomDetailView: View {
                         SectionTitle(text: String(localized: "Lights"))
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 160, maximum: 320), spacing: 10)], spacing: 10) {
                             ForEach(lights) { l in LightTile(light: l) }
+                            if apple.enabled { ForEach(apple.lights(matching: room)) { HKLightTile(light: $0) } }
                         }
                     }
                 }

@@ -116,8 +116,9 @@ jobs:
             xcrun simctl io "$DEV" screenshot "shots/$name.png"
           }
           shot 00-connect -GlowDemo NO
-          shot 01-home -GlowDemo YES -GlowTab 0
-          shot 02-room -GlowDemo YES -GlowTab 0 -GlowRoom r1
+          shot 01-home -GlowDemo YES -GlowTab 0 -GlowAppleHome YES
+          shot 02-room -GlowDemo YES -GlowTab 0 -GlowRoom r1 -GlowAppleHome YES
+          shot 02d-applehome -GlowDemo YES -GlowTab 0 -GlowRoom hk:hkr2 -GlowAppleHome YES
           shot 02b-light -GlowDemo YES -GlowTab 0 -GlowRoom r1 -GlowLight l1
           shot 02c-music -GlowDemo YES -GlowTab 0 -GlowRoom r1 -GlowMusic YES
           shot 03-scenes -GlowDemo YES -GlowTab 1

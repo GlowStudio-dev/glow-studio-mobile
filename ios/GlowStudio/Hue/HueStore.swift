@@ -340,7 +340,11 @@ final class HueStore: ObservableObject {
     }
 
     // MARK: handlinger
+    /// Andre lys i samme rom (Apple Home) følger med når rommet slås av/på eller dimmes.
+    var roomHook: ((HueRoom, Bool?, Double?) -> Void)?
+
     func setRoom(_ room: HueRoom, on: Bool) {
+        roomHook?(room, on, nil)
         guard let g = room.groupedLight else { return }
         touch([g] + room.lightIds)
         groupOn[g] = on
@@ -350,6 +354,7 @@ final class HueStore: ObservableObject {
     }
 
     func setRoom(_ room: HueRoom, brightness: Double) {
+        roomHook?(room, nil, brightness)
         guard let g = room.groupedLight else { return }
         touch([g] + room.lightIds)
         groupBri[g] = brightness

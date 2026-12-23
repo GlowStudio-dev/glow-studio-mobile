@@ -263,3 +263,14 @@
 "Open Glow Studio on your iPhone." = "Abra o Glow Studio no iPhone.";
 "Can’t reach your iPhone. Keep it nearby with Bluetooth or Wi‑Fi on." = "Não foi possível alcançar o iPhone. Mantenha-o por perto com Bluetooth ou Wi‑Fi ligado.";
 "No Bridge found." = "Nenhuma Bridge encontrada.";
+
+/* Apple Home */
+"Not responding" = "Não responde";
+"From Apple Home" = "Do app Casa";
+"Lights from Apple Home" = "Luzes do app Casa";
+"Shows Matter and HomeKit lights from the Home app (IKEA, Nanoleaf, LIFX, Eve and more) next to your Hue lights. Rooms with the same name are joined. Hue lamps are still controlled directly through the Bridge." = "Mostra luzes Matter e HomeKit do app Casa (IKEA, Nanoleaf, LIFX, Eve e outras) ao lado das suas luzes Hue. Cômodos com o mesmo nome são unidos. As luzes Hue continuam sendo controladas direto pelo Bridge.";
+"%lld lights found" = "%lld luzes encontradas";
+"Other lights" = "Outras luzes";
+"Apple Home" = "App Casa";
+"Office" = "Escritório";
+"Glow Studio doesn’t have access to Apple Home. Turn it on in Settings → Privacy → HomeKit." = "O Glow Studio não tem acesso ao app Casa. Ative em Ajustes → Privacidade → HomeKit.";

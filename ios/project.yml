@@ -35,6 +35,7 @@ targets:
         UIRequiredDeviceCapabilities: [arkit]
         NSMicrophoneUsageDescription: Glow Studio listens to the music in the room while music sync is on, so the lights can follow the beat. Nothing is recorded or stored.
         NSCameraUsageDescription: Glow Studio uses the camera to scan your rooms in 3D and to read the QR code from Glow Studio on your PC.
+        NSHomeKitUsageDescription: Glow Studio shows the lights from the Home app (Matter and HomeKit) next to your Hue lights, so you can control them together. Nothing leaves your phone.
         NSLocalNetworkUsageDescription: Glow Studio talks to your Philips Hue Bridge and to Glow Studio on your PC over your home network.
         NSBonjourServices: [_hue._tcp]
         NSAppTransportSecurity:
@@ -47,6 +48,7 @@ targets:
       path: GlowStudio/GlowStudio.entitlements
       properties:
         keychain-access-groups: [$(AppIdentifierPrefix)no.hildrehyn.glowstudio.shared]
+        com.apple.developer.homekit: true
     dependencies:
       - target: GlowWidgets
       - target: GlowWatch
@@ -130,6 +132,7 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
         UIRequiredDeviceCapabilities: [arm64]
+        NSHomeKitUsageDescription: Glow Studio shows the lights from the Home app (Matter and HomeKit) next to your Hue lights, so you can control them together. Nothing leaves your phone.
         NSLocalNetworkUsageDescription: Glow Studio talks to your Philips Hue Bridge over your home network.
         NSBonjourServices: [_hue._tcp]
         NSAppTransportSecurity:

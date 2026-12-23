@@ -6,6 +6,7 @@ struct GlowStudioApp: App {
     @StateObject private var home = HomeStore()
     @StateObject private var sync = SyncStore()
     @StateObject private var music = MusicSync()
+    @StateObject private var apple = AppleHomeStore()
     @Environment(\.scenePhase) private var phase
 
     init() { WatchBridge.shared.activate() }
@@ -17,11 +18,19 @@ struct GlowStudioApp: App {
                 .environmentObject(home)
                 .environmentObject(sync)
                 .environmentObject(music)
+                .environmentObject(apple)
                 .preferredColorScheme(.dark)
                 .tint(Theme.accent)
                 .task {
                     // Til skjermbilder i skyen: -GlowDemo YES -GlowTab 2 starter demo på en bestemt fane.
-                    if UserDefaults.standard.bool(forKey: "GlowDemo") { hue.startDemo(); home.loadDemoIfEmpty() }
+                    if UserDefaults.standard.bool(forKey: "GlowDemo") {
+                        hue.startDemo(); home.loadDemoIfEmpty()
+                        if UserDefaults.standard.bool(forKey: "GlowAppleHome") { apple.loadDemo(hueRooms: hue.rooms) }
+                    }
+                    hue.roomHook = { [weak apple] room, on, bri in
+                        guard let apple, apple.enabled else { return }
+                        apple.setRoom(apple.lights(matching: room), on: on, brightness: bri)
+                    }
                     else { await hue.start() }
                 }
                 .onChange(of: phase) { _, p in

@@ -77,6 +77,12 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    AppleHomeSettings()
+                } header: {
+                    Text(String(localized: "Other lights"))
+                }
+
+                Section {
                     if let p = sync.peer {
                         row("desktopcomputer", .teal, String(localized: "PC"), p.name)
                         Button(role: .destructive) { sync.forget() } label: { row("minus.circle.fill", .red, String(localized: "Forget the PC"), nil) }

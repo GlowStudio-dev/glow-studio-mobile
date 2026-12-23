@@ -4,6 +4,7 @@ import SwiftUI
 struct RoomsView: View {
     @EnvironmentObject var hue: HueStore
     @EnvironmentObject var music: MusicSync
+    @EnvironmentObject var apple: AppleHomeStore
 
     private var realRooms: [HueRoom] { hue.rooms.filter { !$0.isZone } }
     private var zones: [HueRoom] { hue.rooms.filter(\.isZone) }
@@ -24,6 +25,13 @@ struct RoomsView: View {
                         SectionTitle(text: String(localized: "Zones"))
                         grid(zones)
                     }
+                    let extra = apple.enabled ? apple.extraRooms(hueRooms: hue.rooms) : []
+                    if !extra.isEmpty {
+                        SectionTitle(text: String(localized: "Apple Home"))
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 160, maximum: 320), spacing: 12)], spacing: 12) {
+                            ForEach(extra) { HKRoomTile(room: $0) }
+                        }
+                    }
                     if let e = hue.error {
                         Label(e, systemImage: "exclamationmark.triangle.fill")
                             .font(.footnote).foregroundStyle(.orange)
@@ -35,7 +43,9 @@ struct RoomsView: View {
             }
             .glowPage(hue.glowColors)
             .navigationTitle(String(localized: "Home"))
-            .navigationDestination(for: String.self) { RoomDetailView(roomId: $0) }
+            .navigationDestination(for: String.self) { id in
+                if id.hasPrefix("hk:") { HKRoomDetail(roomId: String(id.dropFirst(3))) } else { RoomDetailView(roomId: id) }
+            }
             .refreshable { await hue.refresh() }
         }
     }
@@ -49,7 +59,10 @@ struct RoomsView: View {
                            active: lightsOn > 0)
                 Button {
                     Haptics.heavy()
-                    withAnimation { hue.rooms.filter { !$0.isZone }.forEach { hue.setRoom($0, on: false) } }
+                    withAnimation {
+                        hue.rooms.filter { !$0.isZone }.forEach { hue.setRoom($0, on: false) }
+                        if apple.enabled { apple.setRoom(Array(apple.lights.values), on: false) }
+                    }
                 } label: {
                     StatusChip(symbol: "power", title: String(localized: "Everything"), value: String(localized: "Turn off"), active: false)
                 }
