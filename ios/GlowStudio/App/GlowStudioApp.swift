@@ -23,13 +23,14 @@ struct GlowStudioApp: App {
                 .tint(Theme.accent)
                 .task {
                     // Til skjermbilder i skyen: -GlowDemo YES -GlowTab 2 starter demo på en bestemt fane.
+                    let ah = apple
+                    hue.roomHook = { [weak ah] room, on, bri in
+                        guard let ah, ah.enabled else { return }
+                        ah.setRoom(ah.lights(matching: room), on: on, brightness: bri)
+                    }
                     if UserDefaults.standard.bool(forKey: "GlowDemo") {
                         hue.startDemo(); home.loadDemoIfEmpty()
                         if UserDefaults.standard.bool(forKey: "GlowAppleHome") { apple.loadDemo(hueRooms: hue.rooms) }
-                    }
-                    hue.roomHook = { [weak apple] room, on, bri in
-                        guard let apple, apple.enabled else { return }
-                        apple.setRoom(apple.lights(matching: room), on: on, brightness: bri)
                     }
                     else { await hue.start() }
                 }
