@@ -39,6 +39,10 @@ final class AppleHomeStore: NSObject, ObservableObject, HMHomeManagerDelegate, H
     @Published private(set) var rooms: [HKRoomInfo] = []
     @Published var status: String?
     @Published private(set) var demo = false
+    /// Til forklaring når ingen lys vises: hvor mange hjem og Hue-lys vi så (Hue-lys skjules fordi de styres via Bridgen).
+    @Published private(set) var homeCount = 0
+    @Published private(set) var hiddenHue = 0
+    @Published private(set) var otherAccessories = 0
 
     private var manager: HMHomeManager?
     private var services: [String: HMService] = [:]
@@ -83,8 +87,12 @@ final class AppleHomeStore: NSObject, ObservableObject, HMHomeManagerDelegate, H
         var ls: [String: HKLight] = [:]
         var rs: [String: HKRoomInfo] = [:]
         var sv: [String: HMService] = [:]
+        var hue = 0, other = 0
         for home in m.homes {
-            for acc in home.accessories where !Self.isHue(acc) {
+            for acc in home.accessories {
+                let isLight = acc.services.contains { $0.serviceType == HMServiceTypeLightbulb }
+                if Self.isHue(acc) { if isLight { hue += 1 }; continue }
+                if !isLight { other += 1 }
                 acc.delegate = self
                 for s in acc.services where s.serviceType == HMServiceTypeLightbulb {
                     let id = s.uniqueIdentifier.uuidString
@@ -112,6 +120,9 @@ final class AppleHomeStore: NSObject, ObservableObject, HMHomeManagerDelegate, H
                 }
             }
         }
+        homeCount = m.homes.count
+        hiddenHue = hue
+        otherAccessories = other
         services = sv
         lights = ls
         rooms = rs.values.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }

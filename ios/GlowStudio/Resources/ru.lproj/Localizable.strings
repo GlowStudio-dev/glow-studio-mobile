@@ -274,3 +274,29 @@
 "Apple Home" = "«Дом» Apple";
 "Office" = "Офис";
 "Glow Studio doesn’t have access to Apple Home. Turn it on in Settings → Privacy → HomeKit." = "У Glow Studio нет доступа к «Дому». Включите его в Настройки → Конфиденциальность → HomeKit.";
+
+/* Personvern, helse, like scener */
+"No homes found in Apple Home. If you have set up the Home app, the app may be missing HomeKit permission in this installation." = "В «Доме» не найдено ни одного дома. Если вы настроили приложение «Дом», возможно, этой установке не хватает разрешения HomeKit.";
+"Found %lld Hue lights in Apple Home – they are already controlled through the Bridge, so they are not shown twice. Lights of other brands appear here when you add them to the Home app." = "В «Доме» найдено ламп Hue: %lld – они уже управляются через Bridge, поэтому не показываются дважды. Лампы других марок появятся здесь, когда вы добавите их в приложение «Дом».";
+"Glow Studio talks directly to your Hue Bridge on your home network. You don’t need an account, and nothing about you or your home is sent to us or anyone else. There are no ads and no tracking." = "Glow Studio общается напрямую с вашим Hue Bridge в домашней сети. Аккаунт не нужен, и ничего о вас или вашем доме не отправляется нам или кому-либо ещё. Без рекламы и отслеживания.";
+"You have turned on control from away. When you are not home, commands go through Philips Hue’s own servers with your Hue account, exactly as in the Hue app. You can turn it off at any time under Settings." = "Вы включили управление вне дома. Когда вас нет дома, команды идут через серверы Philips Hue с вашим аккаунтом Hue, как в приложении Hue. Это можно выключить в любой момент в Настройках.";
+"Off. If you turn it on, commands go through Philips Hue’s own servers with your Hue account only when you are away from home." = "Выключено. Если включить, команды будут идти через серверы Philips Hue с вашим аккаунтом Hue только когда вас нет дома.";
+"Microphone" = "Микрофон";
+"Only used while music sync is on. The sound is analysed in memory a few milliseconds at a time – nothing is recorded, stored or sent." = "Используется только при включённой синхронизации с музыкой. Звук анализируется в памяти по несколько миллисекунд – ничего не записывается, не сохраняется и не отправляется.";
+"Camera and 3D scans" = "Камера и 3D-сканы";
+"Room scans and photos of walls and floors stay on your phone. They are only sent to Glow Studio on your PC if you connect it yourself, directly over your home network and encrypted." = "Сканы комнат и фото стен и пола остаются на телефоне. Они отправляются в Glow Studio на ПК, только если вы сами его подключите – напрямую по домашней сети и в зашифрованном виде.";
+"If you turn on lights from Apple Home, Glow Studio reads and controls them on your phone. Nothing leaves your phone." = "Если включить свет из «Дома», Glow Studio читает его и управляет им на телефоне. Ничего не покидает телефон.";
+"Stored on the phone" = "Хранится на телефоне";
+"The Bridge key and the Hue account login are kept in the iPhone keychain. Your floor plan and settings are stored in the app and are deleted if you delete the app." = "Ключ Bridge и вход в аккаунт Hue хранятся в связке ключей iPhone. План и настройки хранятся в приложении и удаляются вместе с ним.";
+"Flashing light" = "Мигающий свет";
+"Some light effects and music sync change colour and brightness quickly. This can cause discomfort and, in rare cases, trigger seizures in people with photosensitive epilepsy." = "Некоторые эффекты и синхронизация с музыкой быстро меняют цвет и яркость. Это может вызвать дискомфорт, а в редких случаях – приступы у людей с фоточувствительной эпилепсией.";
+"What Glow Studio does" = "Что делает Glow Studio";
+"Music sync never uses strobe: colours change at most about three times a second, and the brightness moves in small steps." = "Синхронизация с музыкой никогда не использует стробоскоп: цвета меняются не чаще примерно трёх раз в секунду, а яркость – небольшими шагами.";
+"Take care" = "Будьте осторожны";
+"Stop the effect at once if you or anyone in the room feels unwell, dizzy or gets a headache. Do not use flashing effects if someone in the room has epilepsy or is sensitive to light, and be careful with children present." = "Сразу остановите эффект, если вам или кому-то в комнате стало плохо, закружилась или заболела голова. Не используйте мигающие эффекты, если у кого-то эпилепсия или чувствительность к свету, и будьте осторожны при детях.";
+"Make all «%@» scenes like this one" = "Сделать все сцены «%@» как эта";
+"%lld scenes updated on the Bridge – they are now the same in every app." = "Обновлено сцен на Bridge: %lld – теперь они одинаковые во всех приложениях.";
+"Scenes with the same name are different" = "Сцены с одинаковым названием отличаются";
+"Different in: %@" = "Отличается в: %@";
+"Use the one in %@" = "Взять из %@";
+"The lamps that the scenes share get the same colour and brightness. It is saved on the Hue Bridge, so the Hue app, the PC and the phone show the same." = "Общие лампы сцен получают одинаковый цвет и яркость. Это сохраняется на Hue Bridge, поэтому приложение Hue, ПК и телефон показывают одно и то же.";

@@ -185,8 +185,17 @@ struct AppleHomeSettings: View {
             }
             Text(String(localized: "Shows Matter and HomeKit lights from the Home app (IKEA, Nanoleaf, LIFX, Eve and more) next to your Hue lights. Rooms with the same name are joined. Hue lamps are still controlled directly through the Bridge."))
                 .font(.caption).foregroundStyle(.secondary)
-            if apple.enabled {
+            if apple.enabled && !apple.demo {
                 Text(String(localized: "\(apple.lights.count) lights found")).font(.caption).foregroundStyle(.secondary)
+                if apple.lights.isEmpty {
+                    if apple.homeCount == 0 {
+                        Text(String(localized: "No homes found in Apple Home. If you have set up the Home app, the app may be missing HomeKit permission in this installation."))
+                            .font(.caption).foregroundStyle(.orange)
+                    } else if apple.hiddenHue > 0 {
+                        Text(String(localized: "Found \(apple.hiddenHue) Hue lights in Apple Home – they are already controlled through the Bridge, so they are not shown twice. Lights of other brands appear here when you add them to the Home app."))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
             }
             if let s = apple.status { Text(s).font(.caption).foregroundStyle(.orange) }
         }

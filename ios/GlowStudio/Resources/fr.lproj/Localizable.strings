@@ -274,3 +274,29 @@
 "Apple Home" = "Maison d’Apple";
 "Office" = "Bureau";
 "Glow Studio doesn’t have access to Apple Home. Turn it on in Settings → Privacy → HomeKit." = "Glow Studio n’a pas accès à Maison. Activez-le dans Réglages → Confidentialité → HomeKit.";
+
+/* Personvern, helse, like scener */
+"No homes found in Apple Home. If you have set up the Home app, the app may be missing HomeKit permission in this installation." = "Aucune maison trouvée dans Maison. Si vous avez configuré l’app Maison, il manque peut-être l’autorisation HomeKit dans cette installation.";
+"Found %lld Hue lights in Apple Home – they are already controlled through the Bridge, so they are not shown twice. Lights of other brands appear here when you add them to the Home app." = "%lld lumières Hue trouvées dans Maison – elles sont déjà pilotées par le Bridge, donc pas affichées deux fois. Les lumières d’autres marques apparaissent ici quand vous les ajoutez à l’app Maison.";
+"Glow Studio talks directly to your Hue Bridge on your home network. You don’t need an account, and nothing about you or your home is sent to us or anyone else. There are no ads and no tracking." = "Glow Studio communique directement avec votre Hue Bridge sur votre réseau. Aucun compte n’est nécessaire et rien sur vous ou votre maison ne nous est envoyé, ni à personne. Pas de publicité, pas de pistage.";
+"You have turned on control from away. When you are not home, commands go through Philips Hue’s own servers with your Hue account, exactly as in the Hue app. You can turn it off at any time under Settings." = "Vous avez activé le contrôle à distance. Hors de chez vous, les commandes passent par les serveurs de Philips Hue avec votre compte Hue, comme dans l’app Hue. Vous pouvez le désactiver à tout moment dans Réglages.";
+"Off. If you turn it on, commands go through Philips Hue’s own servers with your Hue account only when you are away from home." = "Désactivé. Si vous l’activez, les commandes passent par les serveurs de Philips Hue avec votre compte Hue uniquement quand vous êtes absent.";
+"Microphone" = "Micro";
+"Only used while music sync is on. The sound is analysed in memory a few milliseconds at a time – nothing is recorded, stored or sent." = "Utilisé seulement pendant la synchro musicale. Le son est analysé en mémoire quelques millisecondes à la fois – rien n’est enregistré, stocké ni envoyé.";
+"Camera and 3D scans" = "Caméra et scans 3D";
+"Room scans and photos of walls and floors stay on your phone. They are only sent to Glow Studio on your PC if you connect it yourself, directly over your home network and encrypted." = "Les scans des pièces et les photos des murs et sols restent sur votre téléphone. Ils ne sont envoyés à Glow Studio sur le PC que si vous le connectez vous-même, directement sur votre réseau et chiffrés.";
+"If you turn on lights from Apple Home, Glow Studio reads and controls them on your phone. Nothing leaves your phone." = "Si vous activez les lumières de Maison, Glow Studio les lit et les pilote sur votre téléphone. Rien ne quitte votre téléphone.";
+"Stored on the phone" = "Stocké sur le téléphone";
+"The Bridge key and the Hue account login are kept in the iPhone keychain. Your floor plan and settings are stored in the app and are deleted if you delete the app." = "La clé du Bridge et la connexion au compte Hue sont gardées dans le trousseau de l’iPhone. Le plan et les réglages sont stockés dans l’app et supprimés avec elle.";
+"Flashing light" = "Lumière clignotante";
+"Some light effects and music sync change colour and brightness quickly. This can cause discomfort and, in rare cases, trigger seizures in people with photosensitive epilepsy." = "Certains effets et la synchro musicale changent vite de couleur et de luminosité. Cela peut causer un inconfort et, rarement, déclencher des crises chez les personnes atteintes d’épilepsie photosensible.";
+"What Glow Studio does" = "Ce que fait Glow Studio";
+"Music sync never uses strobe: colours change at most about three times a second, and the brightness moves in small steps." = "La synchro musicale n’utilise jamais de stroboscope : les couleurs changent au plus environ trois fois par seconde et la luminosité varie par petits pas.";
+"Take care" = "Prudence";
+"Stop the effect at once if you or anyone in the room feels unwell, dizzy or gets a headache. Do not use flashing effects if someone in the room has epilepsy or is sensitive to light, and be careful with children present." = "Arrêtez l’effet immédiatement si vous ou quelqu’un dans la pièce se sent mal, a des vertiges ou mal à la tête. N’utilisez pas d’effets clignotants si quelqu’un est épileptique ou sensible à la lumière, et soyez prudent en présence d’enfants.";
+"Make all «%@» scenes like this one" = "Rendre toutes les scènes «%@» identiques à celle-ci";
+"%lld scenes updated on the Bridge – they are now the same in every app." = "%lld scènes mises à jour sur le Bridge – elles sont maintenant identiques dans toutes les apps.";
+"Scenes with the same name are different" = "Des scènes du même nom sont différentes";
+"Different in: %@" = "Différente dans : %@";
+"Use the one in %@" = "Utiliser celle de %@";
+"The lamps that the scenes share get the same colour and brightness. It is saved on the Hue Bridge, so the Hue app, the PC and the phone show the same." = "Les lampes communes aux scènes reçoivent la même couleur et luminosité. C’est enregistré sur le Hue Bridge, donc l’app Hue, le PC et le téléphone affichent la même chose.";

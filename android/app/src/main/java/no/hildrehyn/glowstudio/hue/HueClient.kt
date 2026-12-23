@@ -2,6 +2,7 @@ package no.hildrehyn.glowstudio.hue
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.withLock
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -62,10 +63,19 @@ class HueClient(var info: BridgeInfo, private val onPinned: (String) -> Unit = {
             else if (auth) b.header("hue-application-key", info.key)
             val rb = body?.toString()?.toRequestBody("application/json".toMediaType())
             b.method(method, rb ?: if (method == "GET" || method == "DELETE") null else "".toRequestBody())
-            (if (cloud) cloudHttp else http).newCall(b.build()).execute().use { res ->
-                if (!res.isSuccessful) throw HueException("HTTP ${res.code}")
-                res.body?.string() ?: "{}"
+            // Bridge tåler ca. 10 endringer i sekundet: litt avstand mellom skrivinger, og ved 429 venter vi og prøver igjen.
+            if (method != "GET") writeGate(if (cloud) 250L else 90L)
+            var attempt = 0
+            while (true) {
+                val res = (if (cloud) cloudHttp else http).newCall(b.build()).execute()
+                res.use {
+                    if (it.code == 429 && attempt < 3) { attempt++; null }
+                    else if (!it.isSuccessful) throw HueException("HTTP ${it.code}")
+                    else it.body?.string() ?: "{}"
+                }?.let { return@withContext it }
+                kotlinx.coroutines.delay(400L * attempt)
             }
+            @Suppress("UNREACHABLE_CODE") ""
         }
 
     /** En kopi som alltid går lokalt (brukes til å teste om vi er hjemme). */
@@ -102,6 +112,16 @@ class HueClient(var info: BridgeInfo, private val onPinned: (String) -> Unit = {
     suspend fun delete(type: String, id: String) { request("DELETE", "/clip/v2/resource/$type/$id") }
 
     companion object {
+        private val gateLock = kotlinx.coroutines.sync.Mutex()
+        private var nextWrite = 0L
+        /** Felles kø for skrivinger til Bridgen (alle lamper og rom deler den). */
+        suspend fun writeGate(gap: Long) {
+            val wait = gateLock.withLock {
+                val now = System.currentTimeMillis(); val at = maxOf(now, nextWrite); nextWrite = at + gap; at - now
+            }
+            if (wait > 0) kotlinx.coroutines.delay(wait)
+        }
+
         /** Vanlig TLS-sjekk mot Philips' sky (ikke festet sertifikat som mot Bridgen). */
         val cloudHttp: OkHttpClient = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).build()
 

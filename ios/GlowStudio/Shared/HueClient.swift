@@ -87,11 +87,35 @@ final class HueClient: NSObject, URLSessionDelegate {
             r.httpBody = try JSONSerialization.data(withJSONObject: body)
             r.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
-        let (data, resp) = try await session.data(for: r)
-        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-        guard (200..<300).contains(code) else { throw HueError.http(code) }
-        return try JSONSerialization.jsonObject(with: data.isEmpty ? Data("{}".utf8) : data)
+        // Bridge tåler ca. 10 endringer i sekundet totalt. Vi holder litt avstand mellom skrivinger,
+        // og får vi likevel «for mange» (429), venter vi litt og prøver igjen i stedet for å vise en feil.
+        if method != "GET" { await HueClient.gate.wait(remote != nil ? 0.25 : 0.09) }
+        var attempt = 0
+        while true {
+            let (data, resp) = try await session.data(for: r)
+            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            if code == 429 && attempt < 3 {
+                attempt += 1
+                try? await Task.sleep(nanoseconds: UInt64(Double(attempt) * 0.4 * 1e9))
+                continue
+            }
+            guard (200..<300).contains(code) else { throw HueError.http(code) }
+            return try JSONSerialization.jsonObject(with: data.isEmpty ? Data("{}".utf8) : data)
+        }
     }
+
+    /// Felles «kø» for skrivinger til Bridgen (alle lamper og rom deler den).
+    private actor Gate {
+        private var next = Date.distantPast
+        func wait(_ gap: TimeInterval) async {
+            let now = Date()
+            let at = max(now, next)
+            next = at.addingTimeInterval(gap)
+            let d = at.timeIntervalSince(now)
+            if d > 0 { try? await Task.sleep(nanoseconds: UInt64(d * 1e9)) }
+        }
+    }
+    private static let gate = Gate()
 
     /// Rask sjekk av om Bridgen svarer på hjemmenettet.
     func reachableLocally() async -> Bool {

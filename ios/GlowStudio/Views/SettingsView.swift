@@ -98,11 +98,16 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    row("lock.shield.fill", .gray, String(localized: "Privacy"),
-                        hue.remoteLinked ? String(localized: "Hue account only when away") : String(localized: "No account, no cloud"))
-                    row("exclamationmark.triangle.fill", .orange, String(localized: "Health warning"), nil)
-                    Text(String(localized: "Health warning: some light effects can cause discomfort and, in rare cases, trigger seizures in people with photosensitive epilepsy."))
-                        .font(.footnote).foregroundStyle(.secondary)
+                    NavigationLink {
+                        InfoPage(title: String(localized: "Privacy"), symbol: "lock.shield.fill", color: .gray, paragraphs: InfoPage.privacy(remote: hue.remoteLinked))
+                    } label: {
+                        row("lock.shield.fill", .gray, String(localized: "Privacy"), nil)
+                    }
+                    NavigationLink {
+                        InfoPage(title: String(localized: "Health warning"), symbol: "exclamationmark.triangle.fill", color: .orange, paragraphs: InfoPage.health)
+                    } label: {
+                        row("exclamationmark.triangle.fill", .orange, String(localized: "Health warning"), nil)
+                    }
                 } footer: {
                     Text(String(localized: "Glow Studio is made by Hildrehyn and is not an app, product or service from Signify. Philips Hue is a trademark of Signify."))
                 }
@@ -160,5 +165,61 @@ struct QRScanner: UIViewControllerRepresentable {
                 }
             }
         }
+    }
+}
+
+/// Hel tekst for personvern og helseadvarsel (åpnes fra Innstillinger).
+struct InfoPage: View {
+    let title: String
+    let symbol: String
+    let color: Color
+    let paragraphs: [(String, String)]
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                IconBadge(symbol: symbol, color: color).scaleEffect(1.4).padding(.leading, 6).padding(.top, 8)
+                ForEach(paragraphs.indices, id: \.self) { i in
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(paragraphs[i].0).font(.headline)
+                        Text(paragraphs[i].1).font(.body).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(16).frame(maxWidth: .infinity, alignment: .leading).glassCard(corner: 18)
+                }
+            }
+            .padding(16)
+        }
+        .glowPage()
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    static func privacy(remote: Bool) -> [(String, String)] {
+        [
+            (String(localized: "No account, no cloud"),
+             String(localized: "Glow Studio talks directly to your Hue Bridge on your home network. You don’t need an account, and nothing about you or your home is sent to us or anyone else. There are no ads and no tracking.")),
+            (String(localized: "Control from away"),
+             remote ? String(localized: "You have turned on control from away. When you are not home, commands go through Philips Hue’s own servers with your Hue account, exactly as in the Hue app. You can turn it off at any time under Settings.")
+                    : String(localized: "Off. If you turn it on, commands go through Philips Hue’s own servers with your Hue account only when you are away from home.")),
+            (String(localized: "Microphone"),
+             String(localized: "Only used while music sync is on. The sound is analysed in memory a few milliseconds at a time – nothing is recorded, stored or sent.")),
+            (String(localized: "Camera and 3D scans"),
+             String(localized: "Room scans and photos of walls and floors stay on your phone. They are only sent to Glow Studio on your PC if you connect it yourself, directly over your home network and encrypted.")),
+            (String(localized: "Apple Home"),
+             String(localized: "If you turn on lights from Apple Home, Glow Studio reads and controls them on your phone. Nothing leaves your phone.")),
+            (String(localized: "Stored on the phone"),
+             String(localized: "The Bridge key and the Hue account login are kept in the iPhone keychain. Your floor plan and settings are stored in the app and are deleted if you delete the app.")),
+        ]
+    }
+
+    static var health: [(String, String)] {
+        [
+            (String(localized: "Flashing light"),
+             String(localized: "Some light effects and music sync change colour and brightness quickly. This can cause discomfort and, in rare cases, trigger seizures in people with photosensitive epilepsy.")),
+            (String(localized: "What Glow Studio does"),
+             String(localized: "Music sync never uses strobe: colours change at most about three times a second, and the brightness moves in small steps.")),
+            (String(localized: "Take care"),
+             String(localized: "Stop the effect at once if you or anyone in the room feels unwell, dizzy or gets a headache. Do not use flashing effects if someone in the room has epilepsy or is sensitive to light, and be careful with children present.")),
+        ]
     }
 }

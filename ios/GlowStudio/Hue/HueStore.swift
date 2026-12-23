@@ -10,6 +10,14 @@ struct HueRoom: Identifiable, Hashable {
     var idV1: String?
 }
 
+/// Scener med samme navn som er ulike – med forslag til hvilken som er «riktig».
+struct SceneConflict: Identifiable {
+    let id: String
+    let name: String
+    let scenes: [HueScene]
+    let suggested: HueScene
+}
+
 struct HueLight: Identifiable, Hashable {
     let id: String
     var name: String
@@ -333,10 +341,96 @@ final class HueStore: ObservableObject {
                                 lastUsed: max(bridgeUsed, used[id] ?? 0))
             }
             self.scenes = SceneUsage.sort(self.scenes)
+            var acts: [String: [String: [String: Any]]] = [:]
+            for sc in scenes {
+                guard let id = sc["id"] as? String else { continue }
+                var m: [String: [String: Any]] = [:]
+                for a in sc["actions"] as? [[String: Any]] ?? [] {
+                    if let lid = (a["target"] as? [String: Any])?["rid"] as? String, let act = a["action"] as? [String: Any] { m[lid] = act }
+                }
+                acts[id] = m
+            }
+            sceneActions = acts
+            sceneConflicts = findSceneConflicts()
             error = nil
+        } catch HueError.http(429) {
+            // Bridge var bare opptatt et øyeblikk – prøv stille igjen litt senere, ingen feilmelding.
+            Task { [weak self] in try? await Task.sleep(nanoseconds: 1_500_000_000); await self?.refresh() }
         } catch {
             self.error = error.localizedDescription
         }
+    }
+
+    // MARK: like scener
+    /// Hva hver scene gjør med hver lampe (scene-ID → lampe-ID → innstilling), slik Bridge har det lagret.
+    private var sceneActions: [String: [String: [String: Any]]] = [:]
+    /// Scener med samme navn i flere rom/soner som setter de samme lampene ulikt.
+    @Published private(set) var sceneConflicts: [SceneConflict] = []
+
+    private static func fold(_ s: String) -> String {
+        s.trimmingCharacters(in: .whitespaces).folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+    }
+
+    /// To innstillinger for samme lampe er «like» hvis forskjellen ikke synes (litt slingring i lysstyrke og farge).
+    private static func sameAction(_ a: [String: Any], _ b: [String: Any]) -> Bool {
+        let onA = (a["on"] as? [String: Any])?["on"] as? Bool ?? true, onB = (b["on"] as? [String: Any])?["on"] as? Bool ?? true
+        if onA != onB { return false }
+        if !onA { return true }
+        let ba = (a["dimming"] as? [String: Any])?["brightness"] as? Double, bb = (b["dimming"] as? [String: Any])?["brightness"] as? Double
+        if let ba, let bb, abs(ba - bb) > 3 { return false }
+        let xa = (a["color"] as? [String: Any])?["xy"] as? [String: Any], xb = (b["color"] as? [String: Any])?["xy"] as? [String: Any]
+        if (xa == nil) != (xb == nil) { return false }
+        if let xa, let xb {
+            let dx = ((xa["x"] as? Double) ?? 0) - ((xb["x"] as? Double) ?? 0), dy = ((xa["y"] as? Double) ?? 0) - ((xb["y"] as? Double) ?? 0)
+            if abs(dx) > 0.012 || abs(dy) > 0.012 { return false }
+        }
+        let ma = (a["color_temperature"] as? [String: Any])?["mirek"] as? Double, mb = (b["color_temperature"] as? [String: Any])?["mirek"] as? Double
+        if (ma == nil) != (mb == nil) { return false }
+        if let ma, let mb, abs(ma - mb) > 8 { return false }
+        return true
+    }
+
+    private func findSceneConflicts() -> [SceneConflict] {
+        let byName = Dictionary(grouping: scenes) { Self.fold($0.name) }
+        var out: [SceneConflict] = []
+        for (key, list) in byName where list.count > 1 {
+            var differs = false
+            outer: for i in list.indices {
+                for j in list.indices where j > i {
+                    let a = sceneActions[list[i].id] ?? [:], b = sceneActions[list[j].id] ?? [:]
+                    for (lid, act) in a { if let other = b[lid], !Self.sameAction(act, other) { differs = true; break outer } }
+                }
+            }
+            guard differs else { continue }
+            // Forslag: scenen som dekker flest lamper (f.eks. sonen «1. etg»), ellers den sist brukte.
+            let best = list.max { a, b in
+                let na = sceneActions[a.id]?.count ?? 0, nb = sceneActions[b.id]?.count ?? 0
+                return na != nb ? na < nb : a.lastUsed < b.lastUsed
+            } ?? list[0]
+            out.append(SceneConflict(id: key, name: list[0].name, scenes: list, suggested: best))
+        }
+        return out.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    func otherScenes(sameNameAs s: HueScene) -> [HueScene] {
+        scenes.filter { $0.id != s.id && Self.fold($0.name) == Self.fold(s.name) }
+    }
+
+    /// Gjør alle scener med samme navn like `source` for lampene de har felles – lagres på Bridgen, så det er likt i alle apper.
+    @discardableResult
+    func makeScenesLike(_ source: HueScene) async -> Int {
+        guard let c = client, !demo, let src = sceneActions[source.id] else { return 0 }
+        var changed = 0
+        for t in otherScenes(sameNameAs: source) {
+            guard var acts = sceneActions[t.id] else { continue }
+            var diff = false
+            for (lid, act) in acts { if let s = src[lid], !Self.sameAction(act, s) { acts[lid] = s; diff = true } }
+            guard diff else { continue }
+            let body: [[String: Any]] = acts.map { ["target": ["rid": $0.key, "rtype": "light"], "action": $0.value] }
+            do { try await c.put("scene", t.id, ["actions": body]); changed += 1 } catch {}
+        }
+        await refresh()
+        return changed
     }
 
     // MARK: handlinger
@@ -364,7 +458,7 @@ final class HueStore: ObservableObject {
         // Små rom (opptil 4 lys): send til hver lampe – Bridge tar ca. 10 lampekommandoer i sekundet, så det følger fingeren.
         let ids = room.lightIds.filter { lights[$0] != nil }
         if !ids.isEmpty && ids.count <= 4 && !c.isRemote {
-            for id in ids { send(id, ["dimming": ["brightness": max(1, brightness)], "on": ["on": true]], every: 0.1 * Double(ids.count)) }
+            for id in ids { send(id, ["dimming": ["brightness": max(1, brightness)], "on": ["on": true]], every: 0.14 * Double(ids.count)) }
             return
         }
         // Større rom: Bridge tar bare ca. én gruppekommando i sekundet – flere legges i kø og gjør alt tregt.

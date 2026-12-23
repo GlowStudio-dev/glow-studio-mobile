@@ -199,7 +199,15 @@ class HueStore(app: Application) : AndroidViewModel(app) {
                     Scene(sid, x.optJSONObject("metadata")?.optString("name") ?: "", grp, cols.ifEmpty { listOf(Color(0xFFFFA040)) },
                         max(bridgeUsed, usage.getLong(sid, 0L)), x.optString("id_v1").ifEmpty { null })
                 }.byLastUsed()
+                sceneActions = s.await().associate { x ->
+                    x.optString("id") to (x.optJSONArray("actions") ?: JSONArray()).objs().mapNotNull { a ->
+                        val lid = a.optJSONObject("target")?.optString("rid") ?: return@mapNotNull null
+                        val act = a.optJSONObject("action") ?: return@mapNotNull null
+                        lid to act
+                    }.toMap()
+                }
                 state.value = HueState(rooms, lights, gOn, gBri, scenes, null)
+                sceneConflicts.value = findConflicts(scenes)
             }
         } catch (e: Exception) {
             state.value = state.value.copy(error = e.message)
@@ -395,6 +403,61 @@ class HueStore(app: Application) : AndroidViewModel(app) {
 
     fun allOff() {
         state.value.rooms.filter { !it.isZone }.forEach { setRoom(it, false) }
+    }
+
+    // ------------------------------------------------------------ like scener
+    /** scene-ID → lampe-ID → innstilling, slik Bridge har det lagret. */
+    private var sceneActions: Map<String, Map<String, JSONObject>> = emptyMap()
+    data class SceneConflict(val name: String, val scenes: List<Scene>, val suggested: Scene)
+    /** Scener med samme navn i flere rom/soner som setter de samme lampene ulikt. */
+    val sceneConflicts = MutableStateFlow<List<SceneConflict>>(emptyList())
+
+    private fun fold(s: String) = java.text.Normalizer.normalize(s.trim().lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")
+
+    private fun sameAction(a: JSONObject, b: JSONObject): Boolean {
+        val onA = a.optJSONObject("on")?.optBoolean("on", true) ?: true
+        val onB = b.optJSONObject("on")?.optBoolean("on", true) ?: true
+        if (onA != onB) return false
+        if (!onA) return true
+        val ba = a.optJSONObject("dimming")?.optDouble("brightness"); val bb = b.optJSONObject("dimming")?.optDouble("brightness")
+        if (ba != null && bb != null && !ba.isNaN() && !bb.isNaN() && kotlin.math.abs(ba - bb) > 3) return false
+        val xa = a.optJSONObject("color")?.optJSONObject("xy"); val xb = b.optJSONObject("color")?.optJSONObject("xy")
+        if ((xa == null) != (xb == null)) return false
+        if (xa != null && xb != null && (kotlin.math.abs(xa.optDouble("x") - xb.optDouble("x")) > 0.012 || kotlin.math.abs(xa.optDouble("y") - xb.optDouble("y")) > 0.012)) return false
+        val ma = a.optJSONObject("color_temperature")?.optDouble("mirek"); val mb = b.optJSONObject("color_temperature")?.optDouble("mirek")
+        if ((ma == null) != (mb == null)) return false
+        if (ma != null && mb != null && kotlin.math.abs(ma - mb) > 8) return false
+        return true
+    }
+
+    private fun findConflicts(scenes: List<Scene>): List<SceneConflict> =
+        scenes.groupBy { fold(it.name) }.values.filter { it.size > 1 }.mapNotNull { list ->
+            val differs = list.indices.any { i -> list.indices.any { j -> j > i && run {
+                val a = sceneActions[list[i].id].orEmpty(); val b = sceneActions[list[j].id].orEmpty()
+                a.any { (lid, act) -> b[lid]?.let { !sameAction(act, it) } ?: false }
+            } } }
+            if (!differs) null
+            else SceneConflict(list[0].name, list, list.maxWith(compareBy<Scene>({ sceneActions[it.id]?.size ?: 0 }, { it.lastUsed })))
+        }.sortedBy { it.name.lowercase() }
+
+    fun otherScenes(s: Scene) = state.value.scenes.filter { it.id != s.id && fold(it.name) == fold(s.name) }
+
+    /** Gjør alle scener med samme navn like `source` for lampene de har felles – lagres på Bridgen, så det er likt i alle apper. */
+    suspend fun makeScenesLike(source: Scene): Int {
+        val c = client ?: return 0
+        if (demo.value) return 0
+        val src = sceneActions[source.id] ?: return 0
+        var changed = 0
+        for (t in otherScenes(source)) {
+            val acts = sceneActions[t.id]?.toMutableMap() ?: continue
+            var diff = false
+            for ((lid, act) in acts.toMap()) { val sa = src[lid]; if (sa != null && !sameAction(act, sa)) { acts[lid] = sa; diff = true } }
+            if (!diff) continue
+            val arr = JSONArray(acts.map { (lid, a) -> json("target" to json("rid" to lid, "rtype" to "light"), "action" to a) })
+            if (runCatching { c.put("scene", t.id, json("actions" to arr)) }.isSuccess) changed++
+        }
+        refresh()
+        return changed
     }
 
     // ------------------------------------------------------------ scenestudio

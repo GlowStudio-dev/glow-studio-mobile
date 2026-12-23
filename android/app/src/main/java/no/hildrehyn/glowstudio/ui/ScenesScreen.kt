@@ -14,6 +14,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,6 +33,11 @@ fun ScenesScreen(store: HueStore, onStudio: () -> Unit, onTemplates: () -> Unit)
     val view = androidx.compose.ui.platform.LocalView.current
     val st by store.state.collectAsState()
     var confirm by remember { mutableStateOf<Scene?>(null) }
+    val conflicts by store.sceneConflicts.collectAsState()
+    var fixing by remember { mutableStateOf(false) }
+    var msg by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    fun roomName(s: Scene) = st.rooms.firstOrNull { it.id == s.group }?.name ?: ""
     GlowBackground(st.lights.values.filter { it.on }.map { it.color }) {
         LazyVerticalGrid(
             columns = GridCells.Adaptive(160.dp), contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 100.dp),
@@ -39,6 +45,26 @@ fun ScenesScreen(store: HueStore, onStudio: () -> Unit, onTemplates: () -> Unit)
             modifier = Modifier.fillMaxSize().statusBarsPadding()
         ) {
             item(span = { GridItemSpan(maxLineSpan) }) { Text(tr("Scenes"), fontSize = 34.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp)) }
+            if (conflicts.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(tr("Scenes with the same name are different"), color = Color(0xFFFFB74D), fontWeight = FontWeight.SemiBold)
+                    conflicts.forEach { c ->
+                        Column(Modifier.fillMaxWidth().glassCard().padding(14.dp)) {
+                            Text("«${c.name}»", fontWeight = FontWeight.SemiBold)
+                            Text(tr("Different in: %@", c.scenes.joinToString(", ") { roomName(it) }), fontSize = 12.sp, color = Color.White.copy(alpha = 0.6f))
+                            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button({ scope.launch { fixing = true; val n = store.makeScenesLike(c.suggested); fixing = false; Haptics.success(view)
+                                    msg = tr("%lld scenes updated on the Bridge – they are now the same in every app.", n) } }, enabled = !fixing) {
+                                    Text(tr("Use the one in %@", roomName(c.suggested)))
+                                }
+                            }
+                        }
+                    }
+                    Text(tr("The lamps that the scenes share get the same colour and brightness. It is saved on the Hue Bridge, so the Hue app, the PC and the phone show the same."),
+                        fontSize = 12.sp, color = Color.White.copy(alpha = 0.5f))
+                }
+            }
+            msg?.let { m -> item(span = { GridItemSpan(maxLineSpan) }) { Text(m, color = Color(0xFF7CF5A8), fontSize = 13.sp) } }
             item { CreateCard(Icons.Rounded.AutoAwesome, tr("Scene studio"), tr("Describe a mood"), Glow.accent, onStudio) }
             item { CreateCard(Icons.Rounded.Palette, tr("Templates"), tr("Ready-made moods"), Glow.warm, onTemplates) }
             for (r in st.rooms) {
@@ -58,7 +84,15 @@ fun ScenesScreen(store: HueStore, onStudio: () -> Unit, onTemplates: () -> Unit)
         AlertDialog(onDismissRequest = { confirm = null },
             title = { Text(tr("Delete scene?")) }, text = { Text(s.name) },
             confirmButton = { TextButton({ store.deleteScene(s); confirm = null }) { Text(tr("Delete")) } },
-            dismissButton = { TextButton({ confirm = null }) { Text(tr("Cancel")) } })
+            dismissButton = {
+                Row {
+                    if (store.otherScenes(s).isNotEmpty()) TextButton({
+                        confirm = null
+                        scope.launch { val n = store.makeScenesLike(s); msg = tr("%lld scenes updated on the Bridge – they are now the same in every app.", n) }
+                    }) { Text(tr("Make all like this")) }
+                    TextButton({ confirm = null }) { Text(tr("Cancel")) }
+                }
+            })
     }
 }
 

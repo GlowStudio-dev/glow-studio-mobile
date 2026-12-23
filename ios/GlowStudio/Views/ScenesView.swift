@@ -4,6 +4,8 @@ import SwiftUI
 struct ScenesView: View {
     @EnvironmentObject var hue: HueStore
     @State private var path: [String] = UserDefaults.standard.string(forKey: "GlowSub").map { [$0] } ?? []
+    @State private var fixing: String?
+    @State private var fixedMessage: String?
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -21,6 +23,9 @@ struct ScenesView: View {
                     }
                     .buttonStyle(PressableStyle())
 
+                    if !hue.sceneConflicts.isEmpty { conflicts }
+                    if let m = fixedMessage { Label(m, systemImage: "checkmark.circle.fill").font(.footnote).foregroundStyle(.green) }
+
                     ForEach(hue.rooms) { room in
                         let scenes = hue.scenes.filter { $0.groupId == room.id }
                         if !scenes.isEmpty {
@@ -35,6 +40,11 @@ struct ScenesView: View {
                                         Button { withAnimation { hue.recall(s) } } label: { SceneCard(scene: s) }
                                             .buttonStyle(PressableStyle())
                                             .contextMenu {
+                                                if !hue.otherScenes(sameNameAs: s).isEmpty {
+                                                    Button { Task { await makeLike(s) } } label: {
+                                                        Label(String(localized: "Make all «\(s.name)» scenes like this one"), systemImage: "equal.circle")
+                                                    }
+                                                }
                                                 Button(role: .destructive) { Task { await hue.deleteScene(s) } } label: {
                                                     Label(String(localized: "Delete scene"), systemImage: "trash")
                                                 }
@@ -58,6 +68,52 @@ struct ScenesView: View {
                 if v == "templates" { TemplatesView() } else { StudioView() }
             }
             .refreshable { await hue.refresh() }
+        }
+    }
+}
+
+extension ScenesView {
+    private func roomName(_ s: HueScene) -> String { hue.rooms.first { $0.id == s.groupId }?.name ?? "" }
+
+    func makeLike(_ s: HueScene) async {
+        fixing = s.name
+        let n = await hue.makeScenesLike(s)
+        fixing = nil
+        Haptics.success()
+        fixedMessage = String(localized: "\(n) scenes updated on the Bridge – they are now the same in every app.")
+    }
+
+    /// Scener med samme navn som er ulike: foreslå å gjøre dem like (lagres på Bridgen, gjelder alle apper).
+    var conflicts: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label(String(localized: "Scenes with the same name are different"), systemImage: "exclamationmark.circle.fill")
+                .font(.headline).foregroundStyle(.orange)
+            ForEach(hue.sceneConflicts) { c in
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("«\(c.name)»").font(.subheadline.weight(.semibold))
+                    Text(String(localized: "Different in: \(c.scenes.map(roomName).joined(separator: ", "))"))
+                        .font(.caption).foregroundStyle(.secondary)
+                    HStack {
+                        Button {
+                            Task { await makeLike(c.suggested) }
+                        } label: {
+                            Label(String(localized: "Use the one in \(roomName(c.suggested))"), systemImage: "equal.circle.fill")
+                                .font(.subheadline.weight(.semibold))
+                        }
+                        .buttonStyle(.borderedProminent).tint(Theme.accent)
+                        .disabled(fixing != nil)
+                        Menu {
+                            ForEach(c.scenes) { s in
+                                Button(String(localized: "Use the one in \(roomName(s))")) { Task { await makeLike(s) } }
+                            }
+                        } label: { Image(systemName: "ellipsis.circle").font(.title3) }
+                        if fixing == c.name { ProgressView().padding(.leading, 6) }
+                    }
+                }
+                .padding(14).frame(maxWidth: .infinity, alignment: .leading).glassCard(corner: 18)
+            }
+            Text(String(localized: "The lamps that the scenes share get the same colour and brightness. It is saved on the Hue Bridge, so the Hue app, the PC and the phone show the same."))
+                .font(.caption).foregroundStyle(.secondary)
         }
     }
 }

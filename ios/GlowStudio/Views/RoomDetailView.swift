@@ -59,6 +59,13 @@ struct RoomDetailView: View {
                                 ForEach(scenes) { s in
                                     Button { Haptics.success(); withAnimation { hue.recall(s) } } label: { SceneCard(scene: s) }
                                         .buttonStyle(PressableStyle())
+                                        .contextMenu {
+                                            if !hue.otherScenes(sameNameAs: s).isEmpty {
+                                                Button { Task { _ = await hue.makeScenesLike(s); Haptics.success() } } label: {
+                                                    Label(String(localized: "Make all «\(s.name)» scenes like this one"), systemImage: "equal.circle")
+                                                }
+                                            }
+                                        }
                                 }
                             }
                         }
