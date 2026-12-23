@@ -1,5 +1,6 @@
 package no.hildrehyn.glowstudio
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -27,6 +28,22 @@ import no.hildrehyn.glowstudio.ui.*
 class MainActivity : ComponentActivity() {
     private val store: HueStore by viewModels()
 
+    /** Svar fra Philips-innloggingen (glowstudio://hue-auth?code=...). */
+    private fun handleLink(i: Intent?) {
+        val u = i?.data ?: return
+        if (u.scheme == "glowstudio" && u.host == "hue-auth") { store.finishRemote(u); i.data = null }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        lifecycleScope.launch { no.hildrehyn.glowstudio.widget.GlowWidget.refreshAll(applicationContext) }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleLink(intent)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         I18n.load(this)
@@ -36,7 +53,8 @@ class MainActivity : ComponentActivity() {
         // Demo og skjermbilder i CI: adb shell am start ... --ez demo true --es tab scenes --es room r1 --es light l1 --es sub studio
         val demo = intent.getBooleanExtra("demo", false)
         if (demo) store.startDemo()
-        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { if (!store.demo.value) store.refresh() } }
+        handleLink(intent)
+        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { store.resume() } }
 
         setContent {
             GlowTheme {

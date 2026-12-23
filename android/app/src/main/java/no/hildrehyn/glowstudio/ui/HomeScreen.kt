@@ -27,6 +27,7 @@ import no.hildrehyn.glowstudio.tr
 fun HomeScreen(store: HueStore, onRoom: (Room) -> Unit) {
     val st by store.state.collectAsState()
     val demo by store.demo.collectAsState()
+    val away by store.away.collectAsState()
     val onLights = st.lights.values.filter { it.on }
     GlowBackground(onLights.map { it.color }) {
         LazyVerticalGrid(
@@ -42,6 +43,7 @@ fun HomeScreen(store: HueStore, onRoom: (Room) -> Unit) {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     item { GlowChip(Icons.Rounded.Lightbulb, tr("%lld lights on", onLights.size), Glow.warm) }
                     if (onLights.isNotEmpty()) item { GlowChip(Icons.Rounded.PowerSettingsNew, tr("All off"), Color.White) { store.allOff() } }
+                    if (away) item { GlowChip(Icons.Rounded.Public, tr("Away") + " · " + tr("Via Hue account"), Color(0xFF7FB2FF)) }
                     if (demo) item { GlowChip(Icons.Rounded.AutoAwesome, tr("Demo"), Glow.accent) }
                 }
             }

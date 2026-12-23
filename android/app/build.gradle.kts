@@ -14,6 +14,8 @@ android {
         versionCode = 1
         versionName = "1.0"
         buildConfigField("String", "HUE_CLIENT_ID", "\"148c64ab-bcb5-4147-a3e4-9b84b7323565\"")
+        // Hemmeligheten kommer fra GitHub-secret HUE_CLIENT_SECRET under bygging; uten den er «Styr hjemmefra» skjult.
+        buildConfigField("String", "HUE_CLIENT_SECRET", "\"${(System.getenv("HUE_CLIENT_SECRET") ?: "").trim()}\"")
     }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions {
@@ -42,5 +44,8 @@ dependencies {
     implementation("androidx.navigation:navigation-compose:2.8.5")
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("androidx.browser:browser:1.8.0")
+    implementation("androidx.glance:glance-appwidget:1.1.1")
+    implementation("androidx.glance:glance-material3:1.1.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 }

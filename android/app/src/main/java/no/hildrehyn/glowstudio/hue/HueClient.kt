@@ -16,6 +16,11 @@ import javax.net.ssl.X509TrustManager
 
 data class BridgeInfo(val ip: String, val key: String, val clientKey: String? = null, val pin: String? = null)
 
+/** Innlogging med Hue-kontoen for å styre lysene hjemmefra (Hue Remote API). */
+data class RemoteAuth(val access: String, val refresh: String, val expires: Long, val appKey: String? = null)
+
+const val HUE_CLOUD = "https://api.meethue.com"
+
 class HueException(msg: String) : Exception(msg)
 
 /**
@@ -23,6 +28,10 @@ class HueException(msg: String) : Exception(msg)
  * (samme som PC- og iPhone-appen): kommer et annet sertifikat senere, stopper vi uten å sende nøkkelen.
  */
 class HueClient(var info: BridgeInfo, private val onPinned: (String) -> Unit = {}) {
+    /** Satt når vi er borte fra hjemmet: kommandoene går da via Philips' sky. */
+    @Volatile var remote: RemoteAuth? = null
+    val isRemote get() = remote?.appKey != null
+
     private val trust = object : X509TrustManager {
         override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) {}
         override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) {
@@ -46,15 +55,29 @@ class HueClient(var info: BridgeInfo, private val onPinned: (String) -> Unit = {
 
     private suspend fun request(method: String, path: String, body: Any? = null, auth: Boolean = true): String =
         withContext(Dispatchers.IO) {
-            val b = Request.Builder().url("https://${info.ip}$path")
-            if (auth) b.header("hue-application-key", info.key)
+            val r = remote
+            val cloud = r?.appKey != null && auth
+            val b = Request.Builder().url(if (cloud) "$HUE_CLOUD/route$path" else "https://${info.ip}$path")
+            if (cloud) { b.header("Authorization", "Bearer ${r!!.access}"); b.header("hue-application-key", r.appKey!!) }
+            else if (auth) b.header("hue-application-key", info.key)
             val rb = body?.toString()?.toRequestBody("application/json".toMediaType())
             b.method(method, rb ?: if (method == "GET" || method == "DELETE") null else "".toRequestBody())
-            http.newCall(b.build()).execute().use { r ->
-                if (!r.isSuccessful) throw HueException("HTTP ${r.code}")
-                r.body?.string() ?: "{}"
+            (if (cloud) cloudHttp else http).newCall(b.build()).execute().use { res ->
+                if (!res.isSuccessful) throw HueException("HTTP ${res.code}")
+                res.body?.string() ?: "{}"
             }
         }
+
+    /** En kopi som alltid går lokalt (brukes til å teste om vi er hjemme). */
+    fun copyLocal() = this
+
+    /** Svarer Bridgen på hjemmenettet? (kort ventetid, så vi raskt kan bytte til skyen) */
+    suspend fun reachableLocally(): Boolean = withContext(Dispatchers.IO) {
+        try {
+            http.newBuilder().connectTimeout(2500, TimeUnit.MILLISECONDS).readTimeout(2500, TimeUnit.MILLISECONDS).build()
+                .newCall(Request.Builder().url("https://${info.ip}/api/config").build()).execute().use { it.isSuccessful }
+        } catch (_: Exception) { false }
+    }
 
     suspend fun get(type: String): List<JSONObject> {
         val o = JSONObject(request("GET", "/clip/v2/resource/$type"))
@@ -72,6 +95,9 @@ class HueClient(var info: BridgeInfo, private val onPinned: (String) -> Unit = {
     suspend fun delete(type: String, id: String) { request("DELETE", "/clip/v2/resource/$type/$id") }
 
     companion object {
+        /** Vanlig TLS-sjekk mot Philips' sky (ikke festet sertifikat som mot Bridgen). */
+        val cloudHttp: OkHttpClient = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).build()
+
         /** Trykk på knappen på Bridge først. */
         suspend fun pair(ip: String, device: String): BridgeInfo {
             var pinned: String? = null

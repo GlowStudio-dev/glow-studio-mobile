@@ -60,6 +60,9 @@ class HueStore(app: Application) : AndroidViewModel(app) {
     val state = MutableStateFlow(HueState())
     val connected = MutableStateFlow(false)
     val demo = MutableStateFlow(false)
+    val away = MutableStateFlow(false)            // kommandoene går via Philips' sky nå
+    val remoteLinked = MutableStateFlow(false)
+    val remoteError = MutableStateFlow<String?>(null)
     var client: HueClient? = null; private set
     private var events: Job? = null
     private val touched = mutableMapOf<String, Long>()
@@ -67,7 +70,71 @@ class HueStore(app: Application) : AndroidViewModel(app) {
     init {
         val ip = prefs.getString("ip", null)
         val key = prefs.getString("key", null)
+        remoteLinked.value = savedRemote() != null
         if (ip != null && key != null) connect(BridgeInfo(ip, key, prefs.getString("client", null), prefs.getString("pin", null)))
+    }
+
+    // ------------------------------------------------------------ hjemme eller borte
+    private fun savedRemote(): RemoteAuth? {
+        val a = prefs.getString("r_access", null) ?: return null
+        return RemoteAuth(a, prefs.getString("r_refresh", "")!!, prefs.getLong("r_expires", 0), prefs.getString("r_appkey", null))
+    }
+
+    private fun saveRemote(a: RemoteAuth?) {
+        val e = prefs.edit()
+        if (a == null) e.remove("r_access").remove("r_refresh").remove("r_expires").remove("r_appkey")
+        else e.putString("r_access", a.access).putString("r_refresh", a.refresh).putLong("r_expires", a.expires).putString("r_appkey", a.appKey)
+        e.apply()
+        remoteLinked.value = a != null
+    }
+
+    /** Hjemme: rett til Bridgen (også om den har fått ny IP-adresse). Borte: via Hue-kontoen, hvis den er koblet til. */
+    suspend fun chooseRoute() {
+        val c = client ?: return
+        if (demo.value) return
+        if (c.copyLocal().reachableLocally()) { c.remote = null; away.value = false; return }
+        // Kanskje Bridgen har fått ny adresse på hjemmenettet?
+        val found = runCatching { Discovery(getApplication()).scan() }.getOrDefault(emptyList())
+        for (b in found) {
+            if (b.ip == c.info.ip) continue
+            val test = HueClient(c.info.copy(ip = b.ip))
+            if (runCatching { test.get("bridge") }.isSuccess) {
+                c.info = c.info.copy(ip = b.ip); prefs.edit().putString("ip", b.ip).apply()
+                c.remote = null; away.value = false; return
+            }
+        }
+        val saved = savedRemote()
+        if (saved?.appKey != null) {
+            val a = runCatching { HueRemote.fresh(saved) }.getOrNull()
+            if (a != null) { if (a != saved) saveRemote(a); c.remote = a }
+        }
+        away.value = c.isRemote
+    }
+
+    /** Når appen kommer fram igjen: finn riktig vei og hent alt på nytt. */
+    fun resume() {
+        if (demo.value || client == null) return
+        viewModelScope.launch { chooseRoute(); refresh(); startEvents() }
+    }
+
+    fun signInRemote(ctx: android.content.Context) {
+        remoteError.value = null
+        try { HueRemote.start(ctx, prefs) } catch (e: Exception) { remoteError.value = e.message }
+    }
+
+    fun finishRemote(uri: android.net.Uri) {
+        viewModelScope.launch {
+            try {
+                val a = HueRemote.finish(uri, prefs)
+                saveRemote(a); remoteError.value = null
+                chooseRoute(); refresh()
+            } catch (e: Exception) { remoteError.value = e.message ?: "?" }
+        }
+    }
+
+    fun unlinkRemote() {
+        saveRemote(null); client?.remote = null; away.value = false
+        resume()
     }
 
     fun connect(info: BridgeInfo) {
@@ -76,7 +143,7 @@ class HueStore(app: Application) : AndroidViewModel(app) {
             .putString("pin", info.pin).apply()
         demo.value = false
         connected.value = true
-        viewModelScope.launch { refresh(); startEvents() }
+        viewModelScope.launch { chooseRoute(); refresh(); startEvents() }
     }
 
     fun forget() {
@@ -151,6 +218,9 @@ class HueStore(app: Application) : AndroidViewModel(app) {
         events = viewModelScope.launch(Dispatchers.IO) {
             val http = c.http.newBuilder().readTimeout(0, TimeUnit.SECONDS).build()
             while (isActive) {
+                if (c.isRemote) {          // hendelser finnes bare på hjemmenettet; borte henter vi hvert 15. sekund
+                    delay(15000); refresh(); continue
+                }
                 try {
                     val req = Request.Builder().url("https://${c.info.ip}/eventstream/clip/v2")
                         .header("hue-application-key", c.info.key).header("Accept", "text/event-stream").build()

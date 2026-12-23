@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import no.hildrehyn.glowstudio.BuildConfig
+import no.hildrehyn.glowstudio.hue.HueRemote
 import no.hildrehyn.glowstudio.hue.HueStore
 import no.hildrehyn.glowstudio.tr
 
@@ -27,6 +28,9 @@ fun SettingsScreen(store: HueStore) {
     val ctx = LocalContext.current
     val demo by store.demo.collectAsState()
     val st by store.state.collectAsState()
+    val away by store.away.collectAsState()
+    val remoteLinked by store.remoteLinked.collectAsState()
+    val remoteError by store.remoteError.collectAsState()
     var forget by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     GlowBackground(emptyList()) {
@@ -40,8 +44,19 @@ fun SettingsScreen(store: HueStore) {
                     if (demo) store.forget() else forget = true
                 }
             }
-            Group(tr("Away from home")) {
-                SRow(Icons.Rounded.Public, tr("Control from anywhere"), tr("Coming to Android soon. Works on the home network now."))
+            if (!demo) Group(tr("Away from home")) {
+                if (remoteLinked) {
+                    SRow(if (away) Icons.Rounded.Public else Icons.Rounded.Home, tr("Control from away"),
+                        if (away) tr("Via your Hue account") else tr("At home now"), tint = if (away) Color(0xFF7FB2FF) else Color(0xFF7CF5A8))
+                    SRow(Icons.Rounded.LinkOff, tr("Turn off control from away"), tint = Color(0xFFFF8A80)) { store.unlinkRemote() }
+                } else {
+                    SRow(Icons.Rounded.Public, tr("Control from away"),
+                        tr("Off by default. When you turn it on, you sign in with your own Hue account on Philips’ page, and Glow Studio can control your lights when you’re not home. At home, Glow Studio still talks directly to the Bridge. Music and screen sync only work at home."),
+                        onClick = if (HueRemote.isConfigured) ({ store.signInRemote(ctx) }) else null)
+                }
+                remoteError?.let { e ->
+                    Text(remoteErrorText(e), color = Color(0xFFFFB74D), fontSize = 13.sp, modifier = Modifier.padding(16.dp, 0.dp, 16.dp, 12.dp))
+                }
             }
             Group(tr("Safety")) {
                 SRow(Icons.Rounded.Warning, tr("Flashing light warning"),
@@ -77,4 +92,10 @@ private fun SRow(icon: ImageVector, title: String, sub: String? = null, tint: Co
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
     )
+}
+
+private fun remoteErrorText(e: String) = when {
+    e == "denied" -> tr("Access was not granted in the Hue account.")
+    e == "not_configured" -> tr("Control from away isn’t available in this version.")
+    else -> tr("Couldn’t connect via the Hue account (%@).", e)
 }
