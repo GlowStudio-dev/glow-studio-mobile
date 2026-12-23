@@ -45,7 +45,7 @@ fun GlowSwitch(on: Boolean, tint: Color = Glow.accent, onChange: (Boolean) -> Un
         .semantics { contentDescription = if (on) tr("On") else tr("Off") }
         .clickable { Haptics.toggle(view, !on); onChange(!on) }) {
         Box(Modifier.padding(5.dp).offset(x = x).size(24.dp)
-            .shadow(if (on) 8.dp else 0.dp, CircleShape, ambientColor = tint, spotColor = tint).clip(CircleShape)
+            .clip(CircleShape)
             .background(Brush.radialGradient(listOf(Color.White.copy(alpha = if (on) 0.7f else 0.3f), knob))))
     }
 }
@@ -92,7 +92,7 @@ fun RoomCard(store: HueStore, st: HueState, r: Room, onClick: () -> Unit) {
     val c0 = cols.firstOrNull() ?: blend; val c1 = cols.lastOrNull() ?: blend
     val border = if (on) Brush.linearGradient((if (cols.size > 1) cols else listOf(blend, blend.copy(alpha = 0.3f))).map { it.copy(alpha = 0.85f) })
                  else Brush.linearGradient(listOf(Color.White.copy(alpha = 0.1f), Color.White.copy(alpha = 0.1f)))
-    Column(Modifier.fillMaxWidth().shadow(if (on) 12.dp else 0.dp, RoundedCornerShape(26.dp), ambientColor = blend, spotColor = blend)
+    Column(Modifier.fillMaxWidth()
         .clip(RoundedCornerShape(26.dp)).background(Color(0xFF15161E))
         .then(if (on) Modifier.background(Brush.radialGradient(listOf(c0.copy(alpha = 0.55f), Color.Transparent), center = androidx.compose.ui.geometry.Offset(0f, 0f), radius = 900f))
                            .background(Brush.radialGradient(listOf(c1.copy(alpha = 0.32f), Color.Transparent), center = androidx.compose.ui.geometry.Offset(1400f, 400f), radius = 700f))
