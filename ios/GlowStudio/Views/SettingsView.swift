@@ -36,11 +36,18 @@ struct SettingsView: View {
                 Section(String(localized: "Hue Bridge")) {
                     if hue.demo {
                         row("play.circle.fill", .orange, String(localized: "Demo mode"), String(localized: "Simulated Bridge"))
+                        NavigationLink { DevicesView() } label: { row("lightbulb.2.fill", .yellow, String(localized: "Devices"), "\(hue.lights.count)") }
+                        NavigationLink { EntertainmentAreasView() } label: { row("tv.and.mediabox", .purple, String(localized: "Entertainment areas"), nil) }
                         Button { hue.forget() } label: { row("arrow.right.circle.fill", .blue, String(localized: "End demo mode"), nil) }
                     } else if let b = hue.bridge {
                         row("checkmark.circle.fill", .green, String(localized: "Connected"), b.ip)
-                        row("lightbulb.2.fill", .yellow, String(localized: "Lights"), "\(hue.lights.count)")
+                        NavigationLink { DevicesView() } label: {
+                            row("lightbulb.2.fill", .yellow, String(localized: "Devices"), "\(hue.lights.count)")
+                        }
                         row("square.grid.2x2.fill", .indigo, String(localized: "Rooms"), "\(hue.rooms.filter { !$0.isZone }.count)")
+                        NavigationLink { EntertainmentAreasView() } label: {
+                            row("tv.and.mediabox", .purple, String(localized: "Entertainment areas"), nil)
+                        }
                         Button(role: .destructive) { hue.forget() } label: { row("xmark.circle.fill", .red, String(localized: "Forget the connection"), nil) }
                     }
                 }
@@ -222,5 +229,86 @@ struct InfoPage: View {
             (String(localized: "Take care"),
              String(localized: "Stop the effect at once if you or anyone in the room feels unwell, dizzy or gets a headache. Do not use flashing effects if someone in the room has epilepsy or is sensitive to light, and be careful with children present.")),
         ]
+    }
+}
+
+/// Alle lamper, rom for rom – med av/på og «blink», som Enheter i Hue-appen.
+struct DevicesView: View {
+    @EnvironmentObject var hue: HueStore
+
+    var body: some View {
+        List {
+            ForEach(hue.rooms.filter { !$0.isZone }) { r in
+                Section(r.name) {
+                    ForEach(hue.lightsIn(r)) { l in
+                        HStack(spacing: 12) {
+                            LightGlyph(symbol: Symbols.light(l.archetype), on: l.on, color: l.color, size: 34)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(l.name)
+                                Text(l.on ? "\(Int(l.brightness.rounded())) %" : String(localized: "Off")).font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button { Haptics.tap(); hue.identify(l.id) } label: { Image(systemName: "dot.radiowaves.left.and.right") }
+                                .buttonStyle(.bordered).accessibilityLabel(String(localized: "Blink to find"))
+                            GlowSwitch(on: l.on) { _ in hue.toggleLight(l.id) }
+                        }
+                    }
+                }
+            }
+        }
+        .glowPage()
+        .navigationTitle(String(localized: "Devices"))
+    }
+}
+
+/// Underholdningsområdene på Bridgen (brukes av musikksynk, Hue Sync og spill).
+struct EntertainmentAreasView: View {
+    @EnvironmentObject var hue: HueStore
+    @State private var areas: [(id: String, name: String, lights: Int, active: Bool)] = []
+    @State private var loading = true
+
+    var body: some View {
+        List {
+            if loading { ProgressView() }
+            else if areas.isEmpty {
+                Text(String(localized: "No entertainment areas yet. Glow Studio makes one by itself the first time you start music sync in a room."))
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(areas, id: \.id) { a in
+                HStack(spacing: 12) {
+                    IconBadge(symbol: "tv.and.mediabox", color: a.active ? .green : .purple, size: 34)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(a.name)
+                        Text(String(localized: "\(a.lights) lights") + (a.active ? " · " + String(localized: "In use") : ""))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .swipeActions {
+                    if a.name.hasPrefix("Glow") {
+                        Button(role: .destructive) {
+                            Task { try? await hue.client?.delete("entertainment_configuration", a.id); await load() }
+                        } label: { Label(String(localized: "Delete"), systemImage: "trash") }
+                    }
+                }
+            }
+        }
+        .glowPage()
+        .navigationTitle(String(localized: "Entertainment areas"))
+        .task { await load() }
+        .refreshable { await load() }
+    }
+
+    private func load() async {
+        loading = true; defer { loading = false }
+        guard let c = hue.client, !hue.demo else {
+            areas = hue.demo ? [("e1", "Glow · " + (hue.rooms.first?.name ?? "Living room"), 4, false)] : []
+            return
+        }
+        let list = (try? await c.get("entertainment_configuration")) ?? []
+        areas = list.map { o in
+            let name = (o["metadata"] as? [String: Any])?["name"] as? String ?? "?"
+            let n = (o["light_services"] as? [Any])?.count ?? (o["channels"] as? [Any])?.count ?? 0
+            return (o["id"] as? String ?? "", name, n, (o["status"] as? String) == "active")
+        }
     }
 }

@@ -124,6 +124,7 @@ jobs:
           shot 02b-light -GlowDemo YES -GlowTab 0 -GlowRoom r1 -GlowLight l1
           shot 02c-music -GlowDemo YES -GlowTab 0 -GlowRoom r1 -GlowMusic YES
           shot 03-scenes -GlowDemo YES -GlowTab 1
+          shot 03b-sync -GlowDemo YES -GlowTab 5
           shot 04-studio -GlowDemo YES -GlowTab 1 -GlowSub studio
           shot 05-templates -GlowDemo YES -GlowTab 1 -GlowSub templates
           shot 06-plan -GlowDemo YES -GlowTab 2

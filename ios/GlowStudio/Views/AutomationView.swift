@@ -8,10 +8,42 @@ struct AutomationView: View {
     @State private var loading = false
     @State private var message: String?
     @State private var busyRoom: String?
+    @State private var timerRoom: String?
+    @State private var timerMinutes = 30
+    @State private var showTimer = false
 
     var body: some View {
         NavigationStack {
             List {
+                // Ferdige oppsett som i Hue – trykk, velg rom og tid, ferdig.
+                Section {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 12) {
+                            template(String(localized: "Wake up"), String(localized: "Slowly brighter in the morning"), "sunrise.fill", .orange) {
+                                editing = GlowSchedule(name: String(localized: "Wake-up"), kind: .wake, hour: 7, minute: 0, days: Set(0..<5), minutes: 20, group: hue.rooms.first?.id)
+                            }
+                            template(String(localized: "Go to sleep"), String(localized: "Dims down and turns off"), "moon.stars.fill", .indigo) {
+                                editing = GlowSchedule(name: String(localized: "Go to sleep"), kind: .sleep, hour: 23, minute: 0, minutes: 20, group: hue.rooms.first?.id)
+                            }
+                            template(String(localized: "Timer"), String(localized: "Off in a while"), "timer", .pink) {
+                                timerRoom = hue.rooms.first?.id; showTimer = true
+                            }
+                            template(String(localized: "Scene at a time"), String(localized: "For example cosy in the evening"), "sparkles", Theme.accent) {
+                                editing = GlowSchedule(name: String(localized: "Evening glow"), kind: .scene, hour: 19, minute: 0, minutes: 10, group: hue.rooms.first?.id)
+                            }
+                            template(String(localized: "Lights on"), String(localized: "At a fixed time"), "lightbulb.fill", .yellow) {
+                                editing = GlowSchedule(name: String(localized: "Lights on"), kind: .on, hour: 16, minute: 0, minutes: 0, group: hue.rooms.first?.id)
+                            }
+                            template(String(localized: "Lights off"), String(localized: "At a fixed time"), "power", .gray) {
+                                editing = GlowSchedule(name: String(localized: "Lights off"), kind: .off, hour: 1, minute: 0, minutes: 0, group: hue.rooms.first?.id)
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
+                    .listRowInsets(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
+                    .listRowBackground(Color.clear)
+                } header: { Text(String(localized: "Add")) }
+
                 Section {
                     if schedules.isEmpty && !loading {
                         VStack(spacing: 8) {
@@ -64,6 +96,7 @@ struct AutomationView: View {
             .navigationTitle(String(localized: "Automation"))
             .refreshable { await reload() }
             .task { await reload() }
+            .sheet(isPresented: $showTimer) { timerSheet.presentationDetents([.medium]) }
             .sheet(item: $editing) { s in
                 ScheduleEditor(schedule: s) { saved in
                     Task {
@@ -72,6 +105,49 @@ struct AutomationView: View {
                     }
                 }
             }
+        }
+    }
+
+    private func template(_ title: String, _ sub: String, _ symbol: String, _ color: Color, _ action: @escaping () -> Void) -> some View {
+        Button { Haptics.tap(); action() } label: {
+            VStack(alignment: .leading, spacing: 10) {
+                IconBadge(symbol: symbol, color: color, size: 40)
+                Text(title).font(.headline).foregroundStyle(.white).lineLimit(1)
+                Text(sub).font(.caption).foregroundStyle(.secondary).lineLimit(2).frame(height: 32, alignment: .top)
+            }
+            .padding(14).frame(width: 150, alignment: .leading)
+            .glassCard(tint: color.opacity(0.14), corner: 20)
+        }
+        .buttonStyle(PressableStyle())
+    }
+
+    private var timerSheet: some View {
+        NavigationStack {
+            Form {
+                Picker(String(localized: "Room"), selection: $timerRoom) {
+                    ForEach(hue.rooms) { r in Text(r.name).tag(Optional(r.id)) }
+                }
+                Stepper(String(localized: "\(timerMinutes) min"), value: $timerMinutes, in: 5...240, step: 5)
+                HStack {
+                    ForEach([15, 30, 60, 90], id: \.self) { m in
+                        Button("\(m)") { timerMinutes = m }.buttonStyle(.bordered).tint(timerMinutes == m ? Theme.accent : .gray)
+                    }
+                }
+                Section {
+                    Button {
+                        guard let r = hue.rooms.first(where: { $0.id == timerRoom }) else { return }
+                        Task {
+                            do { try await hue.startTimer(room: r, minutes: timerMinutes); Haptics.success()
+                                message = String(localized: "\(r.name) turns off in \(timerMinutes) min.") }
+                            catch { message = error.localizedDescription }
+                            showTimer = false
+                        }
+                    } label: { Label(String(localized: "Start timer"), systemImage: "timer").frame(maxWidth: .infinity) }
+                    .buttonStyle(.borderedProminent)
+                } footer: { Text(String(localized: "The timer runs on the Hue Bridge, so it works even if the phone is off.")) }
+            }
+            .navigationTitle(String(localized: "Timer"))
+            .navigationBarTitleDisplayMode(.inline)
         }
     }
 

@@ -53,10 +53,11 @@ struct RootView: View {
         } else {
             TabView(selection: $tab) {
                 RoomsView().tag(0).tabItem { Label(String(localized: "Home"), systemImage: "house.fill") }
-                ScenesView().tag(1).tabItem { Label(String(localized: "Scenes"), systemImage: "sparkles") }
+                AutomationView().tag(3).tabItem { Label(String(localized: "Automation"), systemImage: "bolt.fill") }
+                SyncView().tag(5).tabItem { Label(String(localized: "Sync"), systemImage: "dot.radiowaves.left.and.right") }
                 PlanView().tag(2).tabItem { Label(String(localized: "My home"), systemImage: "cube.transparent") }
-                AutomationView().tag(3).tabItem { Label(String(localized: "Automation"), systemImage: "clock.fill") }
                 SettingsView().tag(4).tabItem { Label(String(localized: "Settings"), systemImage: "gearshape.fill") }
+                if tab == 1 { ScenesView().tag(1).tabItem { Label(String(localized: "Scenes"), systemImage: "sparkles") } }
             }
         }
     }

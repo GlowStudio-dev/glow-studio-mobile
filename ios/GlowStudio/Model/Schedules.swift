@@ -167,6 +167,22 @@ extension HueStore {
         }
     }
 
+    /// Tidtaker: slår rommet av om `minutes` minutter. Kjører på Bridgen (virker selv om telefonen er av) og sletter seg selv etterpå.
+    func startTimer(room: HueRoom, minutes: Int) async throws {
+        if demo { return }
+        guard let c = client, let b = bridge else { throw HueError.notConnected }
+        guard let g = ScheduleCodec.v1Number(room.idV1) else { throw HueError.bad(String(localized: "Choose a room.")) }
+        let m = max(1, min(23 * 60, minutes))
+        let body: [String: Any] = [
+            "name": String(String(localized: "Timer") + " · " + room.name).prefix(32).description,
+            "description": ScheduleCodec.tag + " timer",
+            "command": ["address": "/api/\(b.key)/groups/\(g)/action", "method": "PUT", "body": ["on": false, "transitiontime": 50]],
+            "localtime": String(format: "PT%02d:%02d:00", m / 60, m % 60),
+            "autodelete": true,
+        ]
+        _ = try await c.v1("POST", "/schedules", body: body)
+    }
+
     func deleteSchedule(_ s: GlowSchedule) async {
         guard !demo, let c = client, !s.id.isEmpty else { return }
         _ = try? await c.v1("DELETE", "/schedules/\(s.id)")

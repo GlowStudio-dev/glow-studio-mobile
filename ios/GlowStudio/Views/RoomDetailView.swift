@@ -18,46 +18,39 @@ struct RoomDetailView: View {
             let color = Color.blend(lit.map(\.color))
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
-                    // lysstyrke + av/på
-                    HStack(alignment: .center, spacing: 22) {
-                        BrightnessPill(value: $bri, on: on, color: color) { v in hue.setRoom(room, brightness: v) }
-                            .frame(width: 118, height: 250)
-                        VStack(alignment: .leading, spacing: 14) {
+                    // Toppkort som i Hue: bryter, bred glider – pluss prosent, musikk og hvor mange som er på
+                    VStack(alignment: .leading, spacing: 14) {
+                        HStack(alignment: .firstTextBaseline) {
                             Text(on ? "\(Int(bri.rounded())) %" : String(localized: "Off"))
-                                .font(.system(size: 44, weight: .bold, design: .rounded))
+                                .font(.system(size: 40, weight: .bold, design: .rounded))
                                 .contentTransition(.numericText())
-                            Text(on ? String(localized: "\(lit.count) of \(lights.count) on") : String(localized: "\(lights.count) lights"))
-                                .foregroundStyle(.secondary)
-                            Button {
-                                Haptics.toggle(!on)
-                                withAnimation(.spring(response: 0.3)) { hue.setRoom(room, on: !on) }
-                            } label: {
-                                Label(on ? String(localized: "Turn off") : String(localized: "Turn on"), systemImage: "power")
-                                    .font(.headline)
-                                    .padding(.horizontal, 18).padding(.vertical, 12)
-                                    .glassCard(tint: on ? nil : Theme.accent.opacity(0.35), corner: 18)
-                            }
-                            .buttonStyle(PressableStyle())
-                            Button { showMusic = true } label: {
-                                Label(music.running && music.roomId == room.id ? String(localized: "Music is on") : String(localized: "Music sync"),
-                                      systemImage: "music.note")
-                                    .font(.subheadline.weight(.semibold))
-                                    .padding(.horizontal, 16).padding(.vertical, 10)
-                                    .glassCard(tint: music.running && music.roomId == room.id ? Color.pink.opacity(0.35) : nil, corner: 18)
-                            }
-                            .buttonStyle(PressableStyle())
+                            Spacer()
+                            GlowSwitch(on: on, tint: color) { hue.setRoom(room, on: $0) }
                         }
-                        Spacer(minLength: 0)
+                        Text(on ? String(localized: "\(lit.count) of \(lights.count) on") : String(localized: "\(lights.count) lights"))
+                            .font(.subheadline).foregroundStyle(.secondary)
+                        CardSlider(value: bri, on: on) { v in bri = v; hue.setRoom(room, brightness: v) }
+                        Button { showMusic = true } label: {
+                            Label(music.running && music.roomId == room.id ? String(localized: "Music is on") : String(localized: "Music sync"),
+                                  systemImage: "music.note")
+                                .font(.subheadline.weight(.semibold))
+                                .padding(.horizontal, 16).padding(.vertical, 10)
+                                .glassCard(tint: music.running && music.roomId == room.id ? Color.pink.opacity(0.35) : nil, corner: 18)
+                        }
+                        .buttonStyle(PressableStyle())
                     }
+                    .padding(18)
+                    .glassCard(tint: on ? color.opacity(0.22) : nil, corner: 24)
                     .padding(.top, 8)
 
                     let scenes = hue.scenes.filter { $0.groupId == room.id }
                     if !scenes.isEmpty {
+                        let last = scenes.filter { $0.lastUsed > 0 }.max { $0.lastUsed < $1.lastUsed }?.id
                         VStack(alignment: .leading, spacing: 10) {
-                            SectionTitle(text: String(localized: "Scenes"))
-                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 160, maximum: 320), spacing: 10)], spacing: 10) {
+                            SectionTitle(text: String(localized: "My scenes"))
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 84, maximum: 130), spacing: 10)], spacing: 10) {
                                 ForEach(scenes) { s in
-                                    Button { Haptics.success(); withAnimation { hue.recall(s) } } label: { SceneCard(scene: s) }
+                                    Button { Haptics.success(); withAnimation { hue.recall(s) } } label: { SceneBubble(scene: s, active: on && s.id == last) }
                                         .buttonStyle(PressableStyle())
                                         .contextMenu {
                                             if !hue.otherScenes(sameNameAs: s).isEmpty {

@@ -24,6 +24,10 @@ final class MusicSync: ObservableObject {
     @Published private(set) var fast = false            // true = Entertainment-strømming
     @Published var paletteId = "party"
     @Published var intensity = 0.8
+    /// Stil som i Hue: «pulse» følger slagene, «wave» lar fargene vandre mellom lampene, «calm» er rolig og myk.
+    @Published var style = "pulse"
+    /// Høyeste lysstyrke (0,1–1).
+    @Published var maxBrightness = 1.0
     @Published var error: String?
 
     private let engine = AVAudioEngine()
@@ -133,7 +137,8 @@ final class MusicSync: ObservableObject {
         pendingBeat = false
         level = Double(pendingLevel)
         if beat { beatCount += 1 }
-        let out = mapper.update(lights: lights, palette: palette, level: Double(pendingLevel), beat: beat, intensity: intensity)
+        let out = mapper.update(lights: lights, palette: palette, level: Double(pendingLevel), beat: beat, intensity: intensity,
+                                    style: style, maxBrightness: maxBrightness)
         if let stream {
             stream.send(mapper.current)
         } else if !out.isEmpty {
@@ -183,17 +188,21 @@ struct BeatAnalyzer {
 struct LightMapper {
     static let maxStep = 22.0
     private var offset = 0
+    private var beats = 0
     private var bri: [String: Double] = [:]
     private var sent: [String: (String, Double)] = [:]
     private(set) var current: [(hex: String, bri: Double)] = []
 
-    mutating func update(lights: [String], palette: [String], level: Double, beat: Bool, intensity: Double) -> [String: (String, Double)] {
-        if beat { offset += 1 }
+    mutating func update(lights: [String], palette: [String], level: Double, beat: Bool, intensity: Double,
+                         style: String = "pulse", maxBrightness: Double = 1) -> [String: (String, Double)] {
+        if beat { beats += 1; if style != "calm" || beats % 2 == 0 { offset += 1 } }
         var out: [String: (String, Double)] = [:]
         current = []
+        let swing = style == "calm" ? 0.35 : 0.75
         for (i, id) in lights.enumerated() {
-            let col = palette[(i + offset) % palette.count]
-            let target = max(1, min(100, (10 + 90 * (0.25 + 0.75 * level)) * max(0.3, intensity)))
+            // «wave»: hver lampe ligger ett steg etter den forrige, så fargene vandrer bortover rommet
+            let col = palette[((style == "wave" ? i * 2 : i) + offset) % palette.count]
+            let target = max(1, min(100, (10 + 90 * ((1 - swing) + swing * level)) * max(0.3, intensity) * max(0.1, maxBrightness)))
             let prev = bri[id]
             let b = prev.map { max($0 - Self.maxStep, min($0 + Self.maxStep, target)) } ?? target
             bri[id] = b

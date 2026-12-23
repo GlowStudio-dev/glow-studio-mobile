@@ -5,6 +5,7 @@ struct RoomsView: View {
     @EnvironmentObject var hue: HueStore
     @EnvironmentObject var music: MusicSync
     @EnvironmentObject var apple: AppleHomeStore
+    @State private var showScenes = false
 
     private var realRooms: [HueRoom] { hue.rooms.filter { !$0.isZone } }
     private var zones: [HueRoom] { hue.rooms.filter(\.isZone) }
@@ -47,6 +48,22 @@ struct RoomsView: View {
                 if id.hasPrefix("hk:") { HKRoomDetail(roomId: String(id.dropFirst(3))) } else { RoomDetailView(roomId: id) }
             }
             .refreshable { await hue.refresh() }
+            .toolbar {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button { showScenes = true } label: { Image(systemName: "sparkles") }
+                        .accessibilityLabel(String(localized: "Scenes"))
+                    Button {
+                        let anyOn = lightsOn > 0
+                        if anyOn { Haptics.heavy() } else { Haptics.toggle(true) }
+                        withAnimation {
+                            hue.rooms.filter { !$0.isZone }.forEach { hue.setRoom($0, on: !anyOn) }
+                            if apple.enabled { apple.setRoom(Array(apple.lights.values), on: !anyOn) }
+                        }
+                    } label: { Image(systemName: "power") }
+                        .accessibilityLabel(lightsOn > 0 ? String(localized: "Turn off") : String(localized: "Turn on"))
+                }
+            }
+            .sheet(isPresented: $showScenes) { ScenesView().presentationDragIndicator(.visible) }
         }
     }
 
@@ -100,8 +117,9 @@ struct RoomsView: View {
     }
 
     private func grid(_ rooms: [HueRoom]) -> some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 160, maximum: 320), spacing: 12)], spacing: 12) {
-            ForEach(rooms) { room in RoomTile(room: room) }
+        // Brede kort som i Hue: ett rom per rad på telefon, flere ved siden av hverandre på iPad/iPhone Duo.
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 330, maximum: 600), spacing: 12)], spacing: 12) {
+            ForEach(rooms) { room in RoomCard(room: room) }
         }
     }
 }
