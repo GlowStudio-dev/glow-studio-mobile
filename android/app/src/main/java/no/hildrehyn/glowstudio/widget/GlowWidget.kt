@@ -40,7 +40,7 @@ class GlowWidget : GlanceAppWidget() {
     private fun Content(rooms: List<HueDirect.RoomState>?) {
         val bg = ColorProvider(Color(0xFF111219))
         Column(GlanceModifier.fillMaxSize().background(bg).cornerRadius(22.dp).padding(12.dp)) {
-            Row(GlanceModifier.fillMaxWidth().clickable(actionStartActivity<MainActivity>()), verticalAlignment = Alignment.CenterVertically) {
+            Row(GlanceModifier.fillMaxWidth().clickable(actionStartActivity(MainActivity::class.java)), verticalAlignment = Alignment.CenterVertically) {
                 Image(ImageProvider(R.drawable.ic_bulb), null, GlanceModifier.size(16.dp))
                 Spacer(GlanceModifier.width(6.dp))
                 Text("Glow Studio", style = TextStyle(color = ColorProvider(Color.White), fontWeight = FontWeight.Bold, fontSize = 14.sp))
