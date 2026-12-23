@@ -23,6 +23,10 @@ shot a-room --ez demo true --es room r1
 shot a-light --ez demo true --es room r1 --es light l1
 shot a-scenes --ez demo true --es tab scenes
 shot a-templates --ez demo true --es tab scenes --es sub templates
+shot a-music --ez demo true --es room r1 --ez music true
+shot a-plan --ez demo true --es tab plan
+shot a-plan3d --ez demo true --es tab plan --ez plan3d true
+shot a-walk --ez demo true --es tab plan --ez plan3d true --ez walk true
 shot a-automation --ez demo true --es tab automation
 shot a-settings --ez demo true --es tab settings
 ls -la shots

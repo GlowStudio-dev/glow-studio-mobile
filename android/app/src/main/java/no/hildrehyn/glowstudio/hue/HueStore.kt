@@ -27,7 +27,7 @@ data class Room(
 data class Light(
     val id: String, val name: String, val on: Boolean, val brightness: Double, val color: Color,
     val hasColor: Boolean = true, val hasCT: Boolean = true, val mirekMin: Double = 153.0, val mirekMax: Double = 500.0,
-    val archetype: String = "", val effects: List<String> = emptyList()
+    val archetype: String = "", val effects: List<String> = emptyList(), val device: String = ""
 )
 
 data class Scene(val id: String, val name: String, val group: String, val colors: List<Color>, val lastUsed: Long = 0, val idV1: String? = null)
@@ -216,7 +216,8 @@ class HueStore(app: Application) : AndroidViewModel(app) {
             o.optJSONObject("on")?.optBoolean("on") == true, o.optJSONObject("dimming")?.optDouble("brightness") ?: 100.0, col,
             o.has("color"), ct != null, sch?.optDouble("mirek_minimum") ?: 153.0, sch?.optDouble("mirek_maximum") ?: 500.0,
             o.optJSONObject("metadata")?.optString("archetype") ?: "",
-            (o.optJSONObject("effects")?.optJSONArray("effect_values") ?: JSONArray()).let { a -> (0 until a.length()).map { a.getString(it) } })
+            (o.optJSONObject("effects")?.optJSONArray("effect_values") ?: JSONArray()).let { a -> (0 until a.length()).map { a.getString(it) } },
+            o.optJSONObject("owner")?.optString("rid") ?: "")
     }
 
     // ------------------------------------------------------------ hendelser (endringer med en gang)
@@ -441,7 +442,7 @@ class HueStore(app: Application) : AndroidViewModel(app) {
         val pal = listOf(0xFFFF4FA3, 0xFF8B5CF6, 0xFF3DDBD9, 0xFFFFA040, 0xFFFFE29A, 0xFF7CF5A8).map { Color(it) }
         val types = listOf("ceiling_round", "floor_shade", "up_and_down_up", "up_and_down_down", "pendant_round", "hue_lightstrip", "hue_play", "hue_go", "table_shade")
         val lights = (1..9).associate { i ->
-            "l$i" to Light("l$i", if (i == 3) "Ensis ↑" else if (i == 4) "Ensis ↓" else "${tr0("Light")} $i", i <= 7, 70.0, pal[(i - 1) % pal.size], archetype = types[i - 1])
+            "l$i" to Light("l$i", if (i == 3) "Ensis ↑" else if (i == 4) "Ensis ↓" else "${tr0("Light")} $i", i <= 7, 70.0, pal[(i - 1) % pal.size], archetype = types[i - 1], device = if (i == 3 || i == 4) "demo-ensis" else "d$i")
         }
         state.value = HueState(
             rooms = listOf(Room("r1", tr0("Living room"), "living_room", "g1", listOf("l1", "l2", "l3", "l4")),

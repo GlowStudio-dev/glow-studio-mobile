@@ -60,20 +60,25 @@ class MainActivity : ComponentActivity() {
             GlowTheme {
                 val connected by store.connected.collectAsState()
                 if (!connected) ConnectScreen(store)
-                else App(store, intent.getStringExtra("tab"), intent.getStringExtra("room"), intent.getStringExtra("light"), intent.getStringExtra("sub"), intent.getBooleanExtra("music", false))
+                else App(store, intent.getStringExtra("tab"), intent.getStringExtra("room"), intent.getStringExtra("light"), intent.getStringExtra("sub"), intent.getBooleanExtra("music", false),
+                    intent.getBooleanExtra("plan3d", false), intent.getBooleanExtra("walk", false))
             }
         }
     }
 }
 
 @Composable
-fun App(store: HueStore, startTab: String?, startRoom: String?, startLight: String?, startSub: String?, startMusic: Boolean = false) {
+fun App(store: HueStore, startTab: String?, startRoom: String?, startLight: String?, startSub: String?, startMusic: Boolean = false,
+        startPlan3D: Boolean = false, startWalk: Boolean = false) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val demo by store.demo.collectAsState()
+    val home = remember(demo) { no.hildrehyn.glowstudio.plan.HomeStore(ctx).also { if (demo) it.loadDemo() } }
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route ?: "home"
-    val tabs = listOf(Triple("home", Icons.Rounded.Home, "Home"), Triple("scenes", Icons.Rounded.AutoAwesome, "Scenes"), Triple("automation", Icons.Rounded.Schedule, "Automation"), Triple("settings", Icons.Rounded.Settings, "Settings"))
+    val tabs = listOf(Triple("home", Icons.Rounded.Home, "Home"), Triple("scenes", Icons.Rounded.AutoAwesome, "Scenes"), Triple("plan", Icons.Rounded.ViewInAr, "My home"), Triple("automation", Icons.Rounded.Schedule, "Automation"), Triple("settings", Icons.Rounded.Settings, "Settings"))
     LaunchedEffect(Unit) {
-        when (startTab) { "scenes", "automation", "settings" -> nav.navigate(startTab) }
+        when (startTab) { "scenes", "plan", "automation", "settings" -> nav.navigate(startTab) }
         startRoom?.let { nav.navigate("room/$it") }
         startSub?.let { nav.navigate(it) }
     }
@@ -97,6 +102,7 @@ fun App(store: HueStore, startTab: String?, startRoom: String?, startLight: Stri
             composable("scenes") { ScenesScreen(store, { nav.navigate("studio") }, { nav.navigate("templates") }) }
             composable("studio") { StudioScreen(store) { nav.popBackStack() } }
             composable("templates") { TemplatesScreen(store) { nav.popBackStack() } }
+            composable("plan") { no.hildrehyn.glowstudio.plan.PlanScreen(store, home, startPlan3D, startWalk) }
             composable("automation") { AutomationScreen(store) }
             composable("settings") { SettingsScreen(store) }
         }
