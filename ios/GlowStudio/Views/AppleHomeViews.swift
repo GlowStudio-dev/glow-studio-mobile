@@ -17,12 +17,14 @@ struct HKLightTile: View {
                 }
                 .buttonStyle(.plain)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(light.name).font(.subheadline.weight(.semibold)).lineLimit(1)
-                    Text(!light.reachable ? String(localized: "Not responding") : light.on ? "\(Int(light.brightness.rounded())) %" : String(localized: "Off"))
-                        .font(.caption).foregroundStyle(.secondary)
+                    Text(light.name).font(.subheadline.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.85)
+                    HStack(spacing: 4) {
+                        Image(systemName: "house.fill").font(.system(size: 9))
+                        Text(!light.reachable ? String(localized: "Not responding") : light.on ? "\(Int(light.brightness.rounded())) %" : String(localized: "Off"))
+                    }
+                    .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
-                Image(systemName: "house.fill").font(.caption2).foregroundStyle(.secondary)
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
