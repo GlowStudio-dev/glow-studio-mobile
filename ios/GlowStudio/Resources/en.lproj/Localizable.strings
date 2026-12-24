@@ -207,3 +207,5 @@
 "Tap a room to change its shape or which Hue rooms it is." = "Tap a room to change its shape or which Hue rooms it is.";
 "Which Hue rooms is this? Choose several if e.g. the living room and kitchen share a room." = "Which Hue rooms is this? Choose several if e.g. the living room and kitchen share a room.";
 "Choose several if e.g. the living room and kitchen share a room. The lights in these Hue rooms stay inside this room on the plan." = "Choose several if e.g. the living room and kitchen share a room. The lights in these Hue rooms stay inside this room on the plan.";
+
+"Shows lights from the Home app next to your Hue lights – for example Plejd (with Plejd Gateway), IKEA, Nanoleaf, LIFX and Eve. Rooms with the same name are joined, and the lights can be placed in My home. Hue lamps are still controlled directly through the Bridge." = "Shows lights from the Home app next to your Hue lights – for example Plejd (with Plejd Gateway), IKEA, Nanoleaf, LIFX and Eve. Rooms with the same name are joined, and the lights can be placed in My home. Hue lamps are still controlled directly through the Bridge.";

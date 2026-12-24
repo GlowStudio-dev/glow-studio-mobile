@@ -333,7 +333,7 @@ struct Plan3DView: UIViewRepresentable {
             for n in lampNodes.values { n.removeFromParentNode() }
             lampNodes = [:]
             for l in floor?.lamps ?? [] {
-                let a = hue.lights[l.lid]?.archetype ?? ""
+                let a = hue.planLight(l.lid)?.archetype ?? ""
                 let n = lampNode(archetype: a)
                 n.name = l.lid
                 var h = Float(l.z ?? LampStyle.height(a, ceiling: ceiling))
@@ -400,7 +400,7 @@ struct Plan3DView: UIViewRepresentable {
 
         func updateLights() {
             for (lid, n) in lampNodes {
-                let info = hue.lights[lid]
+                let info = hue.planLight(lid)
                 let on = info?.on ?? false
                 let col = UIColor(info?.color ?? .gray)
                 let head = n.childNode(withName: "glow", recursively: false)
@@ -430,7 +430,7 @@ struct Plan3DView: UIViewRepresentable {
         // MARK: berøring
         @objc func tap(_ g: UITapGestureRecognizer) {
             guard let v = view, let lid = lamp(at: g.location(in: v)) else { selected.wrappedValue = nil; updateLights(); return }
-            hue.toggleLight(lid)
+            hue.togglePlanLight(lid)
             updateLights()
         }
 

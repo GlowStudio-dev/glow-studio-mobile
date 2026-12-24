@@ -407,3 +407,5 @@
 "Tap a room to change its shape or which Hue rooms it is." = "Toque numa divisão para alterar a forma ou as divisões Hue.";
 "Which Hue rooms is this? Choose several if e.g. the living room and kitchen share a room." = "Que divisões Hue são estas? Escolha várias se, por exemplo, a sala e a cozinha forem a mesma divisão.";
 "Choose several if e.g. the living room and kitchen share a room. The lights in these Hue rooms stay inside this room on the plan." = "Escolha várias se, por exemplo, a sala e a cozinha forem a mesma divisão. As luzes destas divisões Hue ficam dentro desta divisão na planta.";
+
+"Shows lights from the Home app next to your Hue lights – for example Plejd (with Plejd Gateway), IKEA, Nanoleaf, LIFX and Eve. Rooms with the same name are joined, and the lights can be placed in My home. Hue lamps are still controlled directly through the Bridge." = "Mostra as luzes da app Casa ao lado das luzes Hue – por exemplo Plejd (com Plejd Gateway), IKEA, Nanoleaf, LIFX e Eve. As divisões com o mesmo nome são juntas e as luzes podem ser colocadas em A minha casa. As luzes Hue continuam a ser controladas diretamente pelo Bridge.";

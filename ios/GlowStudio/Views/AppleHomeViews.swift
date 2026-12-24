@@ -183,7 +183,7 @@ struct AppleHomeSettings: View {
             Toggle(isOn: Binding(get: { apple.enabled }, set: { apple.setEnabled($0) })) {
                 Label(String(localized: "Lights from Apple Home"), systemImage: "house.fill")
             }
-            Text(String(localized: "Shows Matter and HomeKit lights from the Home app (IKEA, Nanoleaf, LIFX, Eve and more) next to your Hue lights. Rooms with the same name are joined. Hue lamps are still controlled directly through the Bridge."))
+            Text(String(localized: "Shows lights from the Home app next to your Hue lights – for example Plejd (with Plejd Gateway), IKEA, Nanoleaf, LIFX and Eve. Rooms with the same name are joined, and the lights can be placed in My home. Hue lamps are still controlled directly through the Bridge."))
                 .font(.caption).foregroundStyle(.secondary)
             if apple.enabled && !apple.demo {
                 Text(String(localized: "\(apple.lights.count) lights found")).font(.caption).foregroundStyle(.secondary)

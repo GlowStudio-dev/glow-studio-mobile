@@ -240,3 +240,37 @@ final class AppleHomeStore: NSObject, ObservableObject, HMHomeManagerDelegate, H
         enabled = true
     }
 }
+
+
+/// Lar «Min bolig» og andre deler av appen finne Apple Hjem-lysene (f.eks. Plejd via Gateway) uten å eie AppleHomeStore.
+@MainActor
+enum AppleHomeRef { static weak var store: AppleHomeStore? }
+
+extension HKLight {
+    /// Apple Hjem-lys i samme form som Hue-lys, med id «hk:…» så de kan stå i planløsningen.
+    var asPlanLight: HueLight {
+        HueLight(id: "hk:" + id, name: name, on: on && reachable, brightness: brightness, color: color, hasColor: hasColor, hasCT: hasCT,
+                 archetype: "classic_bulb")
+    }
+}
+
+extension HueStore {
+    /// Lys i planløsningen: Hue-lys, eller Apple Hjem-lys med id «hk:…».
+    func planLight(_ lid: String) -> HueLight? {
+        if lid.hasPrefix("hk:") { return AppleHomeRef.store?.lights[String(lid.dropFirst(3))]?.asPlanLight }
+        return lights[lid]
+    }
+
+    func togglePlanLight(_ lid: String) {
+        if lid.hasPrefix("hk:") {
+            let id = String(lid.dropFirst(3))
+            if let a = AppleHomeRef.store, let l = a.lights[id] { a.setOn(id, !l.on) }
+        } else { toggleLight(lid) }
+    }
+
+    /// Alle lys som kan plasseres i planen.
+    var planLights: [HueLight] {
+        let hk = (AppleHomeRef.store?.enabled == true) ? (AppleHomeRef.store?.lights.values.map(\.asPlanLight) ?? []) : []
+        return Array(lights.values) + hk
+    }
+}

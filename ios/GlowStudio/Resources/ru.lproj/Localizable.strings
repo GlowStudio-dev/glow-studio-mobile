@@ -407,3 +407,5 @@
 "Tap a room to change its shape or which Hue rooms it is." = "Нажмите на комнату, чтобы изменить форму или комнаты Hue.";
 "Which Hue rooms is this? Choose several if e.g. the living room and kitchen share a room." = "Какие это комнаты Hue? Выберите несколько, если, например, гостиная и кухня – одно помещение.";
 "Choose several if e.g. the living room and kitchen share a room. The lights in these Hue rooms stay inside this room on the plan." = "Выберите несколько, если, например, гостиная и кухня – одно помещение. Лампы этих комнат Hue остаются внутри этой комнаты на плане.";
+
+"Shows lights from the Home app next to your Hue lights – for example Plejd (with Plejd Gateway), IKEA, Nanoleaf, LIFX and Eve. Rooms with the same name are joined, and the lights can be placed in My home. Hue lamps are still controlled directly through the Bridge." = "Показывает свет из приложения «Дом» рядом с лампами Hue – например Plejd (с Plejd Gateway), IKEA, Nanoleaf, LIFX и Eve. Комнаты с одинаковым названием объединяются, а лампы можно разместить в «Мой дом». Лампы Hue по-прежнему управляются напрямую через Bridge.";

@@ -407,3 +407,5 @@
 "Tap a room to change its shape or which Hue rooms it is." = "Trykk på et rom for å endre formen eller hvilke Hue-rom det er.";
 "Which Hue rooms is this? Choose several if e.g. the living room and kitchen share a room." = "Hvilke Hue-rom er dette? Velg flere hvis f.eks. stue og kjøkken er i samme rom.";
 "Choose several if e.g. the living room and kitchen share a room. The lights in these Hue rooms stay inside this room on the plan." = "Velg flere hvis f.eks. stue og kjøkken er i samme rom. Lampene i disse Hue-rommene holder seg inne i dette rommet på planen.";
+
+"Shows lights from the Home app next to your Hue lights – for example Plejd (with Plejd Gateway), IKEA, Nanoleaf, LIFX and Eve. Rooms with the same name are joined, and the lights can be placed in My home. Hue lamps are still controlled directly through the Bridge." = "Viser lys fra Hjem-appen ved siden av Hue-lysene – for eksempel Plejd (med Plejd Gateway), IKEA, Nanoleaf, LIFX og Eve. Rom med samme navn slås sammen, og lysene kan plasseres i Min bolig. Hue-lamper styres fortsatt direkte via Bridge.";

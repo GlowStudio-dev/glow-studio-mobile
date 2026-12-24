@@ -6,6 +6,7 @@ struct PlanView: View {
     @EnvironmentObject var hue: HueStore
     @EnvironmentObject var home: HomeStore
     @EnvironmentObject var sync: SyncStore
+    @EnvironmentObject var apple: AppleHomeStore          // Apple Hjem-lys (f.eks. Plejd) kan også stå i planen
     @State private var editing = false
     @State private var scanning = false
     @State private var measuring = false
@@ -158,7 +159,7 @@ struct PlanView: View {
     /// Hold på en lampe i 3D for å velge den; her justerer du høyden. Dra lampen for å flytte den.
     @ViewBuilder private func heightPanel(_ f: Floor) -> some View {
         if let lid = selected3D, let l = f.lamps.first(where: { $0.lid == lid }) {
-            let a = hue.lights[lid]?.archetype ?? ""
+            let a = hue.planLight(lid)?.archetype ?? ""
             let ceiling = f.rooms.compactMap(\.height).max() ?? 2.5
             let z = l.z ?? LampStyle.height(a, ceiling: ceiling)
             let group = home.siblings(of: lid, hue: hue)
@@ -169,9 +170,9 @@ struct PlanView: View {
             }
             VStack(spacing: 10) {
                 HStack(spacing: 10) {
-                    LightGlyph(symbol: Symbols.light(a), on: hue.lights[lid]?.on ?? false, color: hue.lights[lid]?.color ?? .gray, size: 32)
+                    LightGlyph(symbol: Symbols.light(a), on: hue.planLight(lid)?.on ?? false, color: hue.planLight(lid)?.color ?? .gray, size: 32)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(group.count > 1 ? group.compactMap { hue.lights[$0]?.name }.joined(separator: " + ") : (hue.lights[lid]?.name ?? ""))
+                        Text(group.count > 1 ? group.compactMap { hue.lights[$0]?.name }.joined(separator: " + ") : (hue.planLight(lid)?.name ?? ""))
                             .font(.subheadline.bold()).lineLimit(1)
                         Text(String(localized: "Drag the light to move it. Lights in the same fixture move together."))
                             .font(.caption2).foregroundStyle(.secondary).lineLimit(2)
@@ -252,7 +253,7 @@ struct PlanView: View {
         }
         // lys på gulvet
         for l in f.lamps {
-            guard let light = hue.lights[l.lid], light.on else { continue }
+            guard let light = hue.planLight(l.lid), light.on else { continue }
             let c = m.pt(l.x, l.y)
             let rad = m.scale * CGFloat(2.6 + 1.6 * light.brightness / 100)
             var g = ctx
@@ -312,7 +313,7 @@ struct PlanView: View {
         }
         for l in f.lamps {
             let c = m.pt(l.x, l.y)
-            let light = hue.lights[l.lid]
+            let light = hue.planLight(l.lid)
             let on = light?.on ?? false
             let dot = Path(ellipseIn: CGRect(x: c.x - 9, y: c.y - 9, width: 18, height: 18))
             ctx.fill(dot, with: .color(on ? (light?.color ?? .gray) : Color(white: 0.17)))
@@ -358,7 +359,7 @@ struct PlanView: View {
                 defer { drag = nil }
                 if hypot(v.translation.width, v.translation.height) <= 4, let d = drag {
                     switch d {
-                    case .lamp(let lid, _): hue.toggleLight(lid)
+                    case .lamp(let lid, _): hue.togglePlanLight(lid)
                     case .room(let rid, _):
                         if editing {                                   // velg rommet for å vise hjørnene
                             selectedRoom = selectedRoom == rid ? nil : rid
@@ -461,7 +462,7 @@ struct PlanView: View {
 
     @ViewBuilder private func unplaced(_ f: Floor) -> some View {
         let placed = Set(home.plan.floors.flatMap { $0.lamps.map(\.lid) })
-        let rest = hue.lights.values.filter { !placed.contains($0.id) }.sorted { $0.name < $1.name }
+        let rest = hue.planLights.filter { !placed.contains($0.id) }.sorted { $0.name < $1.name }
         if editing && !rest.isEmpty {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack {

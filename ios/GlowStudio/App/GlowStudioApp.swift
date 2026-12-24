@@ -24,6 +24,7 @@ struct GlowStudioApp: App {
                 .task {
                     // Til skjermbilder i skyen: -GlowDemo YES -GlowTab 2 starter demo på en bestemt fane.
                     let ah = apple
+                    AppleHomeRef.store = ah
                     hue.roomHook = { [weak ah] room, on, bri in
                         guard let ah, ah.enabled else { return }
                         ah.setRoom(ah.lights(matching: room), on: on, brightness: bri)

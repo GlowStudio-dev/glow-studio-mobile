@@ -305,6 +305,12 @@ extension HomeStore {
     static func lampGids(_ hue: HueStore) -> [String: [String]] {
         var out: [String: [String]] = [:]
         for r in hue.rooms where !r.isZone { for l in r.lightIds { out[l, default: []].append(r.id) } }
+        if let a = AppleHomeRef.store, a.enabled {               // Apple Hjem-lys (f.eks. Plejd) hører til Hue-rommet med samme navn
+            func norm(_ s: String) -> String { s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) }
+            for l in a.lights.values {
+                if let r = hue.rooms.first(where: { !$0.isZone && norm($0.name) == norm(l.room) }) { out["hk:" + l.id] = [r.id] }
+            }
+        }
         return out
     }
 
