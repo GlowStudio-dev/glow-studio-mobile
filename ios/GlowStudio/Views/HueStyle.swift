@@ -107,7 +107,7 @@ struct RoomCard: View {
         let cols = Array(lit.map(\.color).prefix(4))
         let blend = Color.blend(cols)
         let bri = hue.roomBrightness(room)
-        let lastScene = hue.scenes.filter { $0.groupId == room.id && $0.lastUsed > 0 }.max { $0.lastUsed < $1.lastUsed }
+        let lastScene = hue.currentScene(for: room)
 
         NavigationLink(value: room.id) {
             VStack(alignment: .leading, spacing: 14) {

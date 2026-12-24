@@ -64,7 +64,7 @@ fun RoomScreen(store: HueStore, roomId: String, openLight: String? = null, openM
                     }
                 }
                 if (scenes.isNotEmpty()) {
-                    val last = scenes.filter { it.lastUsed > 0 }.maxByOrNull { it.lastUsed }?.id
+                    val last = st.activeSceneId(r)
                     item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle(tr("My scenes")) }
                     items(scenes, key = { it.id }) { s -> SceneBubble(s, on && s.id == last, { Haptics.success(view); store.recall(s) }) }
                 }

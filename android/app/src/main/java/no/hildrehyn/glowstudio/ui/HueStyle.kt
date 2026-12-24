@@ -87,7 +87,7 @@ fun RoomCard(store: HueStore, st: HueState, r: Room, onClick: () -> Unit) {
     val cols = lit.map { it.color }.take(4)
     val blend = ColorMath.blend(cols)
     val bri = st.roomBri(r)
-    val last = st.scenes.filter { it.group == r.id && it.lastUsed > 0 }.maxByOrNull { it.lastUsed }
+    val last = st.currentScene(r)
     // Glow-kort: mørkt glass der lyset gløder inn fra hjørnene, og kanten får lysets farger
     val c0 = cols.firstOrNull() ?: blend; val c1 = cols.lastOrNull() ?: blend
     val border = if (on) Brush.linearGradient((if (cols.size > 1) cols else listOf(blend, blend.copy(alpha = 0.3f))).map { it.copy(alpha = 0.85f) })

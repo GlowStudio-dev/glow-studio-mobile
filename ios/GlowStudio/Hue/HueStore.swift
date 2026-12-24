@@ -487,6 +487,23 @@ final class HueStore: ObservableObject {
         Task { try? await c.put("light", id, ["on": ["on": l.on]]) }
     }
 
+    /// Scenen som sist ble satt på dette rommet – også når den ble satt fra en sone/et rom som rommet ligger helt inni
+    /// (velger du «Slapp av» i «Første etasje», står det «Slapp av» på Stue og Gang også).
+    func currentScene(for room: HueRoom) -> HueScene? {
+        let mine = Set(room.lightIds)
+        let parents = Set(rooms.filter { $0.id != room.id && !mine.isEmpty && mine.isSubset(of: Set($0.lightIds)) }.map(\.id))
+        return scenes.filter { ($0.groupId == room.id || parents.contains($0.groupId)) && $0.lastUsed > 0 }
+            .max { $0.lastUsed < $1.lastUsed }
+    }
+
+    /// Hvilken av rommets egne scener som skal få ring: den sist brukte, eller rommets scene med samme navn
+    /// som scenen som ble satt fra sonen.
+    func activeSceneId(in room: HueRoom) -> String? {
+        guard let cur = currentScene(for: room) else { return nil }
+        if cur.groupId == room.id { return cur.id }
+        return scenes.first { $0.groupId == room.id && $0.name.compare(cur.name, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame }?.id
+    }
+
     func recall(_ scene: HueScene) {
         SceneUsage.mark(scene.id)
         if let i = scenes.firstIndex(where: { $0.id == scene.id }) {

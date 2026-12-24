@@ -46,6 +46,18 @@ data class HueState(
     fun lightsIn(r: Room) = r.lightIds.mapNotNull { lights[it] }
     fun roomOn(r: Room) = r.grouped?.let { groupOn[it] } == true || lightsIn(r).any { it.on }
     fun roomBri(r: Room) = r.grouped?.let { groupBri[it] } ?: 0.0
+    /** Sist satte scene på rommet – også fra en sone/et rom som rommet ligger helt inni («Slapp av» i Første etasje vises på Stue). */
+    fun currentScene(r: Room): Scene? {
+        val mine = r.lightIds.toSet()
+        val parents = rooms.filter { it.id != r.id && mine.isNotEmpty() && it.lightIds.toSet().containsAll(mine) }.map { it.id }.toSet()
+        return scenes.filter { (it.group == r.id || it.group in parents) && it.lastUsed > 0 }.maxByOrNull { it.lastUsed }
+    }
+    /** Rommets egen scene som skal ha ring: sist brukte, eller den med samme navn som scenen satt fra sonen. */
+    fun activeSceneId(r: Room): String? {
+        val cur = currentScene(r) ?: return null
+        if (cur.group == r.id) return cur.id
+        return scenes.firstOrNull { it.group == r.id && it.name.equals(cur.name, ignoreCase = true) }?.id
+    }
 }
 
 /** Alt appen vet om Bridgen og lysene. Endringer vises med en gang (hendelser fra Bridge). */

@@ -45,7 +45,7 @@ struct RoomDetailView: View {
 
                     let scenes = hue.scenes.filter { $0.groupId == room.id }
                     if !scenes.isEmpty {
-                        let last = scenes.filter { $0.lastUsed > 0 }.max { $0.lastUsed < $1.lastUsed }?.id
+                        let last = hue.activeSceneId(in: room)
                         VStack(alignment: .leading, spacing: 10) {
                             SectionTitle(text: String(localized: "My scenes"))
                             LazyVGrid(columns: [GridItem(.adaptive(minimum: 84, maximum: 130), spacing: 10)], spacing: 10) {
