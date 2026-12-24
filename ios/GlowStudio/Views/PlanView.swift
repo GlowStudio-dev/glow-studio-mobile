@@ -357,11 +357,15 @@ struct PlanView: View {
                     }
                 }
                 guard let d = drag, hypot(v.translation.width, v.translation.height) > 4 else { return }
-                if !editing, case .lamp = d {} else if !editing { return }      // lamper kan alltid dras; rom og hjørner i redigering
+                var isLamp = false
+                if case .lamp = d { isLamp = true }
+                guard editing || isLamp else { return }                          // lamper kan alltid dras; rom og hjørner i redigering
                 let p = m.meters(v.location)
                 move(d, to: p)
             }
             .onEnded { v in
+                var draggedLamp = false
+                if case .lamp? = drag { draggedLamp = true }
                 defer { drag = nil }
                 if hypot(v.translation.width, v.translation.height) <= 4, let d = drag {
                     switch d {
@@ -379,7 +383,7 @@ struct PlanView: View {
                     }
                 } else if drag == nil {
                     if editing { selectedRoom = nil; lastCorner = nil }     // trykk utenfor rommene
-                } else if editing || { if case .lamp = drag { return true }; return false }() {
+                } else if editing || draggedLamp {
                     home.save()
                     home.keepLampsInRooms(hue: hue)
                 }
