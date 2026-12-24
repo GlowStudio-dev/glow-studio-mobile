@@ -95,6 +95,7 @@ targets:
     platform: watchOS
     sources:
       - path: GlowWatch
+      - path: GlowStudio/Pro
       - path: GlowStudio/Resources
         excludes: ["Assets.xcassets"]
     info:
@@ -119,6 +120,7 @@ targets:
     platform: tvOS
     sources:
       - path: GlowTV
+      - path: GlowStudio/Pro
       - path: GlowStudio/Shared/HueClient.swift
       - path: GlowStudio/Shared/Keychain.swift
       - path: GlowStudio/Hue/BridgeDiscovery.swift
@@ -141,7 +143,8 @@ targets:
         CFBundleLocalizations: [en, nb, de, fr, es, pt, pt-BR, ru]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: no.hildrehyn.glowstudio.tv
+        # Samme bundle-ID som iPhone/iPad-appen = Universal Purchase: ett kjøp gjelder også Apple TV
+        PRODUCT_BUNDLE_IDENTIFIER: no.hildrehyn.glowstudio
         ASSETCATALOG_COMPILER_APPICON_NAME: "App Icon & Top Shelf Image"
         GENERATE_INFOPLIST_FILE: NO
         CODE_SIGN_STYLE: Automatic

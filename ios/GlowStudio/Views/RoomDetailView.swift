@@ -7,6 +7,8 @@ struct RoomDetailView: View {
     @State private var bri: Double = 50
     @State private var showMusic = UserDefaults.standard.bool(forKey: "GlowMusic")
     @EnvironmentObject var music: MusicSync
+    @ObservedObject private var pro = ProStore.shared
+    @State private var showPro = false
     @EnvironmentObject var apple: AppleHomeStore
     private var room: HueRoom? { hue.rooms.first { $0.id == roomId } }
 
@@ -30,7 +32,7 @@ struct RoomDetailView: View {
                         Text(on ? String(localized: "\(lit.count) of \(lights.count) on") : String(localized: "\(lights.count) lights"))
                             .font(.subheadline).foregroundStyle(.secondary)
                         CardSlider(value: bri, on: on, colors: lit.map(\.color)) { v in bri = v; hue.setRoom(room, brightness: v) }
-                        Button { showMusic = true } label: {
+                        Button { if pro.isPro { showMusic = true } else { showPro = true } } label: {
                             Label(music.running && music.roomId == room.id ? String(localized: "Music is on") : String(localized: "Music sync"),
                                   systemImage: "music.note")
                                 .font(.subheadline.weight(.semibold))
@@ -101,6 +103,7 @@ struct RoomDetailView: View {
             .navigationTitle(room.name)
             .navigationBarTitleDisplayMode(.large)
             .sheet(isPresented: $showMusic) { MusicView(room: room) }
+            .sheet(isPresented: $showPro) { ProView() }
             .onAppear { bri = max(1, hue.roomBrightness(room)) }
             .onChange(of: hue.roomBrightness(room)) { _, v in bri = max(1, v) }   // endret et annet sted
         }

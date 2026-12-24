@@ -9,7 +9,7 @@ struct GlowStudioApp: App {
     @StateObject private var apple = AppleHomeStore()
     @Environment(\.scenePhase) private var phase
 
-    init() { WatchBridge.shared.activate() }
+    init() { WatchBridge.shared.activate(); _ = ProStore.shared }
 
     var body: some Scene {
         WindowGroup {
@@ -53,9 +53,12 @@ struct RootView: View {
         } else {
             TabView(selection: $tab) {
                 RoomsView().tag(0).tabItem { Label(String(localized: "Home"), systemImage: "house.fill") }
-                AutomationView().tag(3).tabItem { Label(String(localized: "Automation"), systemImage: "bolt.fill") }
-                SyncView().tag(5).tabItem { Label(String(localized: "Music"), systemImage: "music.note") }
-                PlanView().tag(2).tabItem { Label(String(localized: "My home"), systemImage: "cube.transparent") }
+                ProGate(symbol: "bolt.fill", color: .orange, title: String(localized: "Automation"),
+                        text: String(localized: "Wake-up, bedtime, timers and scenes at set times – runs on the Bridge.")) { AutomationView() }.tag(3).tabItem { Label(String(localized: "Automation"), systemImage: "bolt.fill") }
+                ProGate(symbol: "music.note", color: .pink, title: String(localized: "Music sync"),
+                        text: String(localized: "The lights follow the music in the room.")) { SyncView() }.tag(5).tabItem { Label(String(localized: "Music"), systemImage: "music.note") }
+                ProGate(symbol: "cube.transparent", color: .cyan, title: String(localized: "My home in 3D"),
+                        text: String(localized: "Scan your rooms and see the light in 3D and AR.")) { PlanView() }.tag(2).tabItem { Label(String(localized: "My home"), systemImage: "cube.transparent") }
                 SettingsView().tag(4).tabItem { Label(String(localized: "Settings"), systemImage: "gearshape.fill") }
                 if tab == 1 { ScenesView().tag(1).tabItem { Label(String(localized: "Scenes"), systemImage: "sparkles") } }
             }

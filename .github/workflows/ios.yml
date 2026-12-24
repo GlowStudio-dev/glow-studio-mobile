@@ -1,8 +1,7 @@
 name: iOS – bygg og sjekk
 
+# iOS bygges nå i Codemagic (codemagic.yaml). Denne kjøres bare for hånd (GitHubs Mac-kø står ofte fast).
 on:
-  push:
-    paths: ['ios/**', '.github/workflows/ios.yml']
   workflow_dispatch:
 
 jobs:

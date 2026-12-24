@@ -33,6 +33,8 @@ fun RoomScreen(store: HueStore, roomId: String, openLight: String? = null, openM
     val col = ColorMath.blend(lights.filter { it.on }.map { it.color })
     var sheet by remember { mutableStateOf(openLight) }
     var music by remember { mutableStateOf(openMusic) }
+    var showPro by remember { mutableStateOf(false) }
+    val proOk by no.hildrehyn.glowstudio.pro.ProStore.isPro.collectAsState()
     val musicRoom by no.hildrehyn.glowstudio.music.MusicEngine.roomId.collectAsState()
     val musicHere = musicRoom == roomId
     val scenes = st.scenes.filter { it.group == r.id }
@@ -43,7 +45,7 @@ fun RoomScreen(store: HueStore, roomId: String, openLight: String? = null, openM
                 title = { Text(r.name, fontWeight = FontWeight.Bold) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, tr("Back")) } },
                 actions = {
-                    IconButton({ music = true }) { Icon(androidx.compose.material.icons.Icons.Rounded.MusicNote, tr("Music sync"),
+                    IconButton({ if (proOk) music = true else showPro = true }) { Icon(androidx.compose.material.icons.Icons.Rounded.MusicNote, tr("Music sync"),
                         tint = if (musicHere) Color(0xFFFF2FB3) else Color.White) }
                     Box(Modifier.padding(end = 12.dp)) { GlowSwitch(on, col) { store.setRoom(r, it) } } },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
@@ -89,6 +91,7 @@ fun RoomScreen(store: HueStore, roomId: String, openLight: String? = null, openM
     }
     sheet?.let { id -> LightSheet(store, id) { sheet = null } }
     if (music) MusicSheet(store, r) { music = false }
+    if (showPro) ProDialog { showPro = false }
 }
 
 @Composable

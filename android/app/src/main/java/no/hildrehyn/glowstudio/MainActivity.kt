@@ -53,6 +53,7 @@ class MainActivity : ComponentActivity() {
         // Demo og skjermbilder i CI: adb shell am start ... --ez demo true --es tab scenes --es room r1 --es light l1 --es sub studio
         val demo = intent.getBooleanExtra("demo", false)
         if (demo) store.startDemo()
+        no.hildrehyn.glowstudio.pro.ProStore.init(this, demo)
         handleLink(intent)
         lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { store.resume() } }
 
@@ -95,7 +96,7 @@ fun App(store: HueStore, startTab: String?, startRoom: String?, startLight: Stri
     ) { pad ->
         NavHost(nav, "home", Modifier.padding(bottom = pad.calculateBottomPadding())) {
             composable("home") { HomeScreen(store, { nav.navigate("scenes") }) { nav.navigate("room/${it.id}") } }
-            composable("sync") { SyncScreen(store) }
+            composable("sync") { ProGate(Icons.Rounded.MusicNote, Color(0xFFFF6FB0), tr("Music sync"), tr("The lights follow the music in the room.")) { SyncScreen(store) } }
             composable("room/{id}") { e ->
                 val id = e.arguments?.getString("id") ?: return@composable
                 RoomScreen(store, id, if (id == startRoom) startLight else null, id == startRoom && startMusic) { nav.popBackStack() }
@@ -103,8 +104,8 @@ fun App(store: HueStore, startTab: String?, startRoom: String?, startLight: Stri
             composable("scenes") { ScenesScreen(store, { nav.navigate("studio") }, { nav.navigate("templates") }) }
             composable("studio") { StudioScreen(store) { nav.popBackStack() } }
             composable("templates") { TemplatesScreen(store) { nav.popBackStack() } }
-            composable("plan") { no.hildrehyn.glowstudio.plan.PlanScreen(store, home, startPlan3D, startWalk) }
-            composable("automation") { AutomationScreen(store) }
+            composable("plan") { ProGate(Icons.Rounded.ViewInAr, Color(0xFF5CE1E6), tr("My home in 3D"), tr("Scan your rooms and see the light in 3D and AR.")) { no.hildrehyn.glowstudio.plan.PlanScreen(store, home, startPlan3D, startWalk) } }
+            composable("automation") { ProGate(Icons.Rounded.Bolt, Color(0xFFFFA94D), tr("Automation"), tr("Wake-up, bedtime, timers and scenes at set times – runs on the Bridge.")) { AutomationScreen(store) } }
             composable("settings") { SettingsScreen(store, { nav.navigate("devices") }, { nav.navigate("areas") }) }
             composable("devices") { DevicesScreen(store) { nav.popBackStack() } }
             composable("areas") { EntertainmentScreen(store) { nav.popBackStack() } }

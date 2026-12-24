@@ -3,10 +3,13 @@ import SwiftUI
 @main
 struct GlowTVApp: App {
     @StateObject private var store = TVStore()
+    @ObservedObject private var pro = ProStore.shared
     var body: some Scene {
         WindowGroup {
             Group {
-                if store.client == nil && !store.demo { TVConnectView() } else { TVHome() }
+                // Apple TV-appen er en del av Glow Studio Pro (samme kjøp som på iPhone – Universal Purchase)
+                if !pro.isPro { ProLockedScreen().frame(maxWidth: 900) }
+                else if store.client == nil && !store.demo { TVConnectView() } else { TVHome() }
             }
             .environmentObject(store)
             .preferredColorScheme(.dark)

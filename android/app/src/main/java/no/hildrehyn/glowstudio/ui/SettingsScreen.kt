@@ -32,10 +32,17 @@ fun SettingsScreen(store: HueStore, onDevices: () -> Unit = {}, onAreas: () -> U
     val remoteLinked by store.remoteLinked.collectAsState()
     val remoteError by store.remoteError.collectAsState()
     var forget by remember { mutableStateOf(false) }
+    var showPro by remember { mutableStateOf(false) }
+    val isPro by no.hildrehyn.glowstudio.pro.ProStore.isPro.collectAsState()
     val scope = rememberCoroutineScope()
+    if (showPro) ProDialog { showPro = false }
     GlowBackground(emptyList()) {
         Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp).padding(bottom = 90.dp)) {
             Text(tr("Settings"), fontSize = 34.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp, bottom = 16.dp))
+            Group("Glow Studio Pro") {
+                SRow(Icons.Rounded.AutoAwesome, "Glow Studio Pro", if (isPro) tr("Active") else tr("Unlock everything"),
+                    tint = Color(0xFFFFC773)) { showPro = true }
+            }
             Group(tr("Hue Bridge")) {
                 SRow(Icons.Rounded.Router, if (demo) tr("Demo mode") else (store.client?.info?.ip ?: "–"),
                     tr("%lld lights", st.lights.size))
@@ -54,7 +61,7 @@ fun SettingsScreen(store: HueStore, onDevices: () -> Unit = {}, onAreas: () -> U
                 } else {
                     SRow(Icons.Rounded.Public, tr("Control from away"),
                         tr("Off by default. When you turn it on, you sign in with your own Hue account on Philips’ page, and Glow Studio can control your lights when you’re not home. At home, Glow Studio still talks directly to the Bridge. Music and screen sync only work at home."),
-                        onClick = if (HueRemote.isConfigured) ({ store.signInRemote(ctx) }) else null)
+                        onClick = if (HueRemote.isConfigured) ({ if (isPro) store.signInRemote(ctx) else showPro = true }) else null)
                 }
                 remoteError?.let { e ->
                     Text(remoteErrorText(e), color = Color(0xFFFFB74D), fontSize = 13.sp, modifier = Modifier.padding(16.dp, 0.dp, 16.dp, 12.dp))

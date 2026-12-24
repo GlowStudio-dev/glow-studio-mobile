@@ -4,9 +4,11 @@ import WatchConnectivity
 @main
 struct GlowWatchApp: App {
     @StateObject private var store = WatchStore()
+    @ObservedObject private var pro = ProStore.shared
     var body: some Scene {
         WindowGroup {
-            RoomsList().environmentObject(store)
+            // Klokke-appen er en del av Glow Studio Pro (samme kjøp som på iPhone)
+            if pro.isPro { RoomsList().environmentObject(store) } else { ProLockedScreen() }
         }
     }
 }

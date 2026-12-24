@@ -7,6 +7,8 @@ struct SettingsView: View {
     @State private var scanningQR = false
     @State private var remoteBusy = false
     @State private var remoteMessage: String?
+    @State private var showPro = false
+    @ObservedObject private var pro = ProStore.shared
 
     private var version: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
@@ -31,6 +33,13 @@ struct SettingsView: View {
                         }
                     }
                     .padding(.vertical, 6)
+                }
+
+                Section {
+                    Button { showPro = true } label: {
+                        row("sparkles", .yellow, "Glow Studio Pro",
+                            pro.isPro ? (pro.planName ?? String(localized: "Active")) : String(localized: "Unlock everything"), chevron: true)
+                    }
                 }
 
                 Section(String(localized: "Hue Bridge")) {
@@ -63,6 +72,7 @@ struct SettingsView: View {
                             }
                         } else {
                             Button {
+                                guard pro.isPro else { showPro = true; return }
                                 Task {
                                     remoteBusy = true
                                     defer { remoteBusy = false }
@@ -123,6 +133,7 @@ struct SettingsView: View {
             }
             .glowPage()
             .navigationTitle(String(localized: "Settings"))
+            .sheet(isPresented: $showPro) { ProView() }
             .sheet(isPresented: $scanningQR) {
                 QRScanner { text in
                     scanningQR = false

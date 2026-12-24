@@ -51,4 +51,5 @@ dependencies {
     implementation("org.bouncycastle:bctls-jdk18on:1.79")       // DTLS for Hue Entertainment
     implementation("org.bouncycastle:bcprov-jdk18on:1.79")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    implementation("com.android.billingclient:billing:9.2.1")         // Glow Studio Pro (Google Play Billing)
 }
