@@ -8,9 +8,9 @@ import java.util.Locale
 object I18n {
     private var map: Map<String, String> = emptyMap()
 
-    fun load(ctx: Context) {
+    fun load(ctx: Context, force: String? = null) {
         val loc = Locale.getDefault()
-        val lang = when {
+        val lang = force ?: when {
             loc.language == "pt" && loc.country == "BR" -> "pt-BR"
             loc.language in listOf("nb", "no", "nn") -> "nb"
             else -> loc.language
