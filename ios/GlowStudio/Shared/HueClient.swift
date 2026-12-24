@@ -162,12 +162,7 @@ final class HueClient: NSObject, URLSessionDelegate {
                     r.setValue("text/event-stream", forHTTPHeaderField: "Accept")
                     let (bytes, resp) = try await session.bytes(for: r)
                     let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-                    guard (200..<300).contains(code) else {
-                // Bridgen forklarer ofte hva som er galt – vis det i stedet for bare en kode.
-                if let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                   let e = (o["errors"] as? [[String: Any]])?.first?["description"] as? String, !e.isEmpty { throw HueError.bad(e) }
-                throw HueError.http(code)
-            }
+                    guard (200..<300).contains(code) else { throw HueError.http(code) }
                     for try await line in bytes.lines {
                         guard line.hasPrefix("data:") else { continue }
                         let json = line.dropFirst(5).trimmingCharacters(in: .whitespaces)
