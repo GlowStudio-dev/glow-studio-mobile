@@ -1,7 +1,9 @@
 package no.hildrehyn.glowstudio.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.shape.CircleShape
@@ -23,7 +25,7 @@ import androidx.compose.ui.unit.sp
 import no.hildrehyn.glowstudio.hue.*
 import no.hildrehyn.glowstudio.tr
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun RoomScreen(store: HueStore, roomId: String, openLight: String? = null, openMusic: Boolean = false, onBack: () -> Unit) {
     val view = androidx.compose.ui.platform.LocalView.current
@@ -39,6 +41,17 @@ fun RoomScreen(store: HueStore, roomId: String, openLight: String? = null, openM
     val musicRoom by no.hildrehyn.glowstudio.music.MusicEngine.roomId.collectAsState()
     val musicHere = musicRoom == roomId
     val scenes = st.scenes.filter { it.group == r.id }
+    // Lampestabler og «velg flere»
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    remember { LampStacks.init(ctx); 0 }
+    val stackData by LampStacks.data.collectAsState()
+    val groups = remember(stackData, lights) { LampStacks.stacks(r.id, lights.map { it.id }.toSet()) }
+    val inStack = groups.flatten().toSet()
+    var selecting by remember { mutableStateOf(false) }
+    var selected by remember { mutableStateOf(setOf<String>()) }
+    var multiSheet by remember { mutableStateOf<List<String>?>(null) }
+    var stackMenu by remember { mutableStateOf<List<String>?>(null) }
+    androidx.activity.compose.BackHandler(enabled = selecting) { selecting = false; selected = emptySet() }
 
     GlowBackground(lights.filter { it.on }.map { it.color }) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
@@ -104,11 +117,54 @@ fun RoomScreen(store: HueStore, roomId: String, openLight: String? = null, openM
                         fontSize = 11.sp, color = Color(0xFFFFB74D), modifier = Modifier.padding(horizontal = 4.dp))
                     }
                 }
-                item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle(tr("Lights")) }
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) { SectionTitle(tr("Lights")) }
+                        if (lights.size > 1) TextButton({ selecting = !selecting; selected = emptySet() }) { Text(if (selecting) tr("Cancel") else tr("Select")) }
+                    }
+                }
+                if (selecting) item(span = { GridItemSpan(maxLineSpan) }) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button({ multiSheet = lights.map { it.id }.filter { it in selected } }, Modifier.weight(1f), enabled = selected.isNotEmpty()) {
+                            Text(tr("Set %lld at once", selected.size), maxLines = 1) }
+                        OutlinedButton({ Haptics.tap(view); LampStacks.merge(lights.map { it.id }.filter { it in selected }, r.id); selecting = false; selected = emptySet() },
+                            Modifier.weight(1f), enabled = selected.size >= 2) { Text(tr("Stack together"), maxLines = 1) }
+                    }
+                }
+                if (!selecting && groups.isEmpty() && lights.size > 1) item(span = { GridItemSpan(maxLineSpan) }) {
+                    Text(tr("Tip: long-press a lamp to select several, then set them all at once or stack them together."),
+                        fontSize = 11.sp, color = Color.White.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 4.dp))
+                }
+                // Stabler: flere lamper som styres som én
+                if (!selecting) items(groups, key = { "stack-" + it.joinToString() }, span = { GridItemSpan(if (maxLineSpan >= 4) 2 else maxLineSpan) }) { g ->
+                    val ls = g.mapNotNull { st.lights[it] }
+                    val lit = ls.filter { it.on }
+                    val c = ColorMath.blend(lit.map { it.color })
+                    Box(Modifier.fillMaxWidth()) {
+                        Box(Modifier.matchParentSize().padding(start = 6.dp, top = 6.dp).offset(4.dp, 4.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp)).background(Color(0x12FFFFFF)))
+                        Row(Modifier.fillMaxWidth().glassCard(tint = if (lit.isNotEmpty()) c.copy(alpha = 0.2f) else null, corner = 20.dp)
+                            .combinedClickable(onClick = { multiSheet = g }, onLongClick = { Haptics.tap(view); stackMenu = g }).padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Icon(androidx.compose.material.icons.Icons.Rounded.Layers, null, tint = if (lit.isNotEmpty()) c else Color.White, modifier = Modifier.size(30.dp))
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(tr("%lld lights together", ls.size), fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                Text(ls.joinToString { it.name }, fontSize = 12.sp, color = Color.White.copy(alpha = 0.6f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            GlowSwitch(lit.isNotEmpty(), c) { on -> ls.filter { it.on != on }.forEach { store.toggleLight(it.id) } }
+                        }
+                    }
+                }
                 // Lampefliser som i Hue: ikon og navn øverst, bryter nederst – trykk på flisen for farge og lysstyrke
-                items(lights, key = { it.id }, span = { GridItemSpan(if (maxLineSpan >= 4) 1 else maxOf(1, maxLineSpan / 2)) }) { l ->
-                    Column(Modifier.fillMaxWidth().glassCard(tint = if (l.on) l.color.copy(alpha = 0.18f) else null, corner = 20.dp)
-                        .clickable { sheet = l.id }, horizontalAlignment = Alignment.CenterHorizontally) {
+                items(lights.filter { selecting || it.id !in inStack }, key = { it.id }, span = { GridItemSpan(if (maxLineSpan >= 4) 1 else maxOf(1, maxLineSpan / 2)) }) { l ->
+                    val chosen = l.id in selected
+                    Column(Modifier.fillMaxWidth().glassCard(tint = if (selecting && chosen) Glow.accent.copy(alpha = 0.3f) else if (l.on) l.color.copy(alpha = 0.18f) else null, corner = 20.dp)
+                        .combinedClickable(onClick = {
+                            if (selecting) { Haptics.tap(view); selected = if (chosen) selected - l.id else selected + l.id } else sheet = l.id
+                        }, onLongClick = {
+                            // langt trykk: begynn å velge flere, med denne lampen valgt
+                            Haptics.tap(view); selecting = true; selected = selected + l.id
+                        }), horizontalAlignment = Alignment.CenterHorizontally) {
                         Column(Modifier.padding(top = 16.dp, start = 10.dp, end = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             Icon(Symbols.light(l.archetype), null, tint = if (l.on) l.color else Color.White, modifier = Modifier.size(30.dp))
                             Spacer(Modifier.height(8.dp))
@@ -124,6 +180,11 @@ fun RoomScreen(store: HueStore, roomId: String, openLight: String? = null, openM
         }
     }
     sheet?.let { id -> LightSheet(store, id) { sheet = null } }
+    multiSheet?.let { ids -> LightSheet(store, ids) { multiSheet = null; selecting = false; selected = emptySet() } }
+    stackMenu?.let { g -> AlertDialog(onDismissRequest = { stackMenu = null }, title = { Text(tr("%lld lights together", g.size)) },
+        text = { Text(g.mapNotNull { st.lights[it]?.name }.joinToString()) },
+        confirmButton = { TextButton({ stackMenu = null; multiSheet = g }) { Text(tr("Set all at once")) } },
+        dismissButton = { TextButton({ LampStacks.split(g, r.id); stackMenu = null }) { Text(tr("Split the stack"), color = Color(0xFFFF8A80)) } }) }
     if (music) MusicSheet(store, r) { music = false }
     if (showPro) ProDialog { showPro = false }
 }

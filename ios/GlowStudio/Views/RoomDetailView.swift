@@ -10,6 +10,10 @@ struct RoomDetailView: View {
     @ObservedObject private var pro = ProStore.shared
     @State private var showPro = false
     @EnvironmentObject var apple: AppleHomeStore
+    @ObservedObject private var stacks = LampStacks.shared
+    @State private var selecting = false
+    @State private var selected: Set<String> = []
+    @State private var setSelected = false
     private var room: HueRoom? { hue.rooms.first { $0.id == roomId } }
 
     var body: some View {
@@ -98,12 +102,60 @@ struct RoomDetailView: View {
                     }
 
                     VStack(alignment: .leading, spacing: 10) {
-                        SectionTitle(text: String(localized: "Lights"))
+                        HStack {
+                            SectionTitle(text: String(localized: "Lights"))
+                            Spacer()
+                            if lights.count > 1 {
+                                Button(selecting ? String(localized: "Cancel") : String(localized: "Select")) {
+                                    withAnimation { selecting.toggle(); selected = [] }
+                                }
+                                .font(.subheadline.weight(.semibold))
+                            }
+                        }
+                        let groups = stacks.stacks(in: room.id, existing: Set(lights.map(\.id)))
+                        let inStack = Set(groups.flatMap { $0 })
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 160, maximum: 320), spacing: 10)], spacing: 10) {
-                            ForEach(lights) { l in LightTile(light: l) }
-                            if apple.enabled { ForEach(apple.lights(matching: room)) { HKLightTile(light: $0) } }
+                            if !selecting {
+                                ForEach(groups, id: \.self) { g in LampStackTile(ids: g, roomId: room.id) }
+                            }
+                            ForEach(lights.filter { selecting || !inStack.contains($0.id) }) { l in
+                                if selecting {
+                                    SelectableLightTile(light: l, selected: selected.contains(l.id)) {
+                                        Haptics.tap()
+                                        if selected.contains(l.id) { selected.remove(l.id) } else { selected.insert(l.id) }
+                                    }
+                                } else {
+                                    LightTile(light: l, roomId: room.id)
+                                }
+                            }
+                            if apple.enabled && !selecting { ForEach(apple.lights(matching: room)) { HKLightTile(light: $0) } }
+                        }
+                        if selecting {
+                            HStack(spacing: 10) {
+                                Button { setSelected = true } label: {
+                                    Label(String(localized: "Set \(selected.count) at once"), systemImage: "slider.horizontal.3")
+                                        .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).padding(.vertical, 11)
+                                        .glassCard(tint: Theme.accent.opacity(0.3), corner: 16)
+                                }
+                                .disabled(selected.isEmpty)
+                                Button {
+                                    Haptics.success()
+                                    stacks.merge(lights.map(\.id).filter(selected.contains), in: room.id)
+                                    withAnimation { selecting = false; selected = [] }
+                                } label: {
+                                    Label(String(localized: "Stack together"), systemImage: "square.stack.3d.up.fill")
+                                        .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).padding(.vertical, 11)
+                                        .glassCard(corner: 16)
+                                }
+                                .disabled(selected.count < 2)
+                            }
+                            .buttonStyle(PressableStyle())
+                        } else if lights.count > 1 && groups.isEmpty {
+                            Text(String(localized: "Tip: drag a lamp onto another to stack them, so you can set them all at once."))
+                                .font(.caption2).foregroundStyle(.secondary)
                         }
                     }
+                    .sheet(isPresented: $setSelected) { LightControlSheet(lightIds: lights.map(\.id).filter(selected.contains)) }
                 }
                 .padding(.horizontal, 16)
                 .padding(.bottom, 30)
@@ -140,10 +192,34 @@ struct SceneCard: View {
     }
 }
 
+/// Lampe i «velg»-modus: trykk for å velge den.
+struct SelectableLightTile: View {
+    let light: HueLight
+    let selected: Bool
+    let tap: () -> Void
+    var body: some View {
+        Button(action: tap) {
+            HStack(spacing: 12) {
+                LightGlyph(symbol: Symbols.light(light.archetype), on: light.on, color: light.color, size: 38)
+                Text(light.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                Spacer(minLength: 0)
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                    .font(.title3).foregroundStyle(selected ? Theme.accent : .secondary)
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .glassCard(tint: selected ? Theme.accent.opacity(0.22) : nil, corner: 18)
+        }
+        .buttonStyle(PressableStyle())
+    }
+}
+
 /// Lampe som flis: trykk på ikonet slår av/på, trykk på flisen åpner farge og lysstyrke.
+/// Dra den oppå en annen lampe for å stable dem.
 struct LightTile: View {
     @EnvironmentObject var hue: HueStore
     let light: HueLight
+    var roomId: String? = nil
     @State private var open = false
     private var autoOpen: Bool { UserDefaults.standard.string(forKey: "GlowLight") == light.id }
 
@@ -170,6 +246,15 @@ struct LightTile: View {
         }
         .buttonStyle(PressableStyle())
         .sheet(isPresented: $open) { LightControlSheet(lightId: light.id) }
+        .draggable(light.id) {
+            LightGlyph(symbol: Symbols.light(light.archetype), on: light.on, color: light.color, size: 44)
+        }
+        .dropDestination(for: String.self) { ids, _ in
+            guard let roomId, !ids.contains(light.id) else { return false }
+            Haptics.success()
+            withAnimation { LampStacks.shared.merge([light.id] + ids, in: roomId) }
+            return true
+        }
         .task { if autoOpen { try? await Task.sleep(nanoseconds: 600_000_000); open = true } }
         .contextMenu {
             Button { hue.identify(light.id) } label: { Label(String(localized: "Blink"), systemImage: "light.beacon.max") }

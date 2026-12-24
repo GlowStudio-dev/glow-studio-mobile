@@ -335,3 +335,14 @@
 
 /* Sensorer, brytere, levende effekter og sesongscener */
 "Speed" = "Speed";
+
+/* Sensorer, brytere, levende effekter og sesongscener */
+"%lld lights together" = "%lld lights together";
+"Take out of the stack" = "Take out of the stack";
+"Set all at once" = "Set all at once";
+"Split the stack" = "Split the stack";
+"Select" = "Select";
+"Set %lld at once" = "Set %lld at once";
+"Stack together" = "Stack together";
+"Tip: drag a lamp onto another to stack them, so you can set them all at once." = "Tip: drag a lamp onto another to stack them, so you can set them all at once.";
+"Tip: long-press a lamp to select several, then set them all at once or stack them together." = "Tip: long-press a lamp to select several, then set them all at once or stack them together.";

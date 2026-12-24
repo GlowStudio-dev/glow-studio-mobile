@@ -1,14 +1,28 @@
 import SwiftUI
 
-/// Kontroller for én lampe: lysstyrke, farge og hvitt lys fra varmt til kaldt.
+/// Kontroller for én lampe – eller flere samtidig (en stabel eller lamper du har valgt): lysstyrke, farge og hvitt lys.
 struct LightControlSheet: View {
     @EnvironmentObject var hue: HueStore
     @Environment(\.dismiss) private var dismiss
-    let lightId: String
+    let lightIds: [String]
+    init(lightId: String) { lightIds = [lightId] }
+    init(lightIds: [String]) { self.lightIds = lightIds }
+    private var lightId: String { lightIds.first ?? "" }
+    private var all: [HueLight] { lightIds.compactMap { hue.lights[$0] } }
     @State private var bri: Double = 50
     @State private var mode = 0                      // 0 = farge, 1 = hvitt
 
-    private var light: HueLight? { hue.lights[lightId] }
+    private var light: HueLight? {
+        // Flere lamper: oppfør deg som én – på hvis noen er på, felles farge, og kan farge/hvitt hvis alle kan det
+        guard var l = hue.lights[lightId] else { return nil }
+        if lightIds.count > 1 {
+            l.on = all.contains(where: \.on)
+            l.hasColor = all.allSatisfy(\.hasColor) || (all.contains(where: \.hasColor) && !all.contains(where: \.hasCT))
+            l.hasCT = all.contains(where: \.hasCT)
+            l.name = String(localized: "\(all.count) lights together")
+        }
+        return l
+    }
 
     private let presets = ["FF6A3D", "FFB347", "FFE29A", "9BE564", "3DDBD9", "4C8DFF", "8B5CF6", "FF4FA3"]
     private let whites: [(String, Double)] = [("2200 K", 454), ("2700 K", 370), ("4000 K", 250), ("6500 K", 153)]
@@ -19,7 +33,7 @@ struct LightControlSheet: View {
                 ScrollView {
                     VStack(spacing: 26) {
                         HStack(alignment: .center, spacing: 22) {
-                            BrightnessPill(value: $bri, on: light.on, color: light.color) { hue.setLight(lightId, brightness: $0) }
+                            BrightnessPill(value: $bri, on: light.on, color: light.color) { v in for id in lightIds { hue.setLight(id, brightness: v) } }
                                 .frame(width: 104, height: 230)
                             VStack(alignment: .leading, spacing: 12) {
                                 Text(light.on ? "\(Int(bri.rounded())) %" : String(localized: "Off"))
@@ -27,14 +41,14 @@ struct LightControlSheet: View {
                                     .contentTransition(.numericText())
                                 Button {
                                     Haptics.toggle(!light.on)
-                                    withAnimation { hue.toggleLight(lightId) }
+                                    withAnimation { if lightIds.count > 1 { hue.setLights(lightIds, on: !light.on) } else { hue.toggleLight(lightId) } }
                                 } label: {
                                     Label(light.on ? String(localized: "Turn off") : String(localized: "Turn on"), systemImage: "power")
                                         .font(.headline).padding(.horizontal, 16).padding(.vertical, 11)
                                         .glassCard(corner: 18)
                                 }
                                 .buttonStyle(PressableStyle())
-                                Button { hue.identify(lightId) } label: {
+                                Button { for id in lightIds { hue.identify(id) } } label: {
                                     Label(String(localized: "Blink"), systemImage: "light.beacon.max").font(.subheadline)
                                 }
                             }
@@ -50,22 +64,22 @@ struct LightControlSheet: View {
                         }
 
                         if light.hasColor && (mode == 0 || !light.hasCT) {
-                            ColorWheel(current: light.color) { hex in hue.setLight(lightId, hex: hex) }
+                            ColorWheel(current: light.color) { hex in for id in lightIds where hue.lights[id]?.hasColor == true { hue.setLight(id, hex: hex) } }
                                 .frame(width: 270, height: 270)
                             HStack(spacing: 10) {
                                 ForEach(presets, id: \.self) { h in
-                                    Button { Haptics.tap(); hue.setLight(lightId, hex: h) } label: {
+                                    Button { Haptics.tap(); for id in lightIds where hue.lights[id]?.hasColor == true { hue.setLight(id, hex: h) } } label: {
                                         Circle().fill(Color(hex: h)).frame(width: 32, height: 32)
                                             .overlay(Circle().stroke(.white.opacity(0.5), lineWidth: 1.5))
                                     }
                                 }
                             }
                         } else if light.hasCT {
-                            WhiteSlider(range: light.mirek) { hue.setLight(lightId, mirek: $0) }
+                            WhiteSlider(range: light.mirek) { m in for id in lightIds { hue.setLight(id, mirek: m) } }
                                 .frame(height: 64)
                             HStack(spacing: 10) {
                                 ForEach(whites, id: \.0) { w in
-                                    Button { hue.setLight(lightId, mirek: w.1) } label: {
+                                    Button { for id in lightIds { hue.setLight(id, mirek: w.1) } } label: {
                                         VStack(spacing: 6) {
                                             Circle().fill(ColorMath.mirekToColor(w.1)).frame(width: 34, height: 34)
                                             Text(w.0).font(.caption2).foregroundStyle(.secondary)

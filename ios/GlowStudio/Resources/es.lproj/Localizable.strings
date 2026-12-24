@@ -535,3 +535,14 @@
 
 /* Sensorer, brytere, levende effekter og sesongscener */
 "Speed" = "Velocidad";
+
+/* Sensorer, brytere, levende effekter og sesongscener */
+"%lld lights together" = "%lld luces juntas";
+"Take out of the stack" = "Sacar de la pila";
+"Set all at once" = "Ajustar todas a la vez";
+"Split the stack" = "Deshacer la pila";
+"Select" = "Seleccionar";
+"Set %lld at once" = "Ajustar %lld a la vez";
+"Stack together" = "Apilar";
+"Tip: drag a lamp onto another to stack them, so you can set them all at once." = "Consejo: arrastra una luz sobre otra para apilarlas y ajustarlas todas a la vez.";
+"Tip: long-press a lamp to select several, then set them all at once or stack them together." = "Consejo: mantén pulsada una luz para elegir varias y ajustarlas a la vez o apilarlas.";

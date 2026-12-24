@@ -535,3 +535,14 @@
 
 /* Sensorer, brytere, levende effekter og sesongscener */
 "Speed" = "Скорость";
+
+/* Sensorer, brytere, levende effekter og sesongscener */
+"%lld lights together" = "Ламп вместе: %lld";
+"Take out of the stack" = "Убрать из стопки";
+"Set all at once" = "Настроить все сразу";
+"Split the stack" = "Разобрать стопку";
+"Select" = "Выбрать";
+"Set %lld at once" = "Настроить %lld сразу";
+"Stack together" = "Сложить в стопку";
+"Tip: drag a lamp onto another to stack them, so you can set them all at once." = "Совет: перетащите лампу на другую, чтобы сложить их в стопку и настраивать вместе.";
+"Tip: long-press a lamp to select several, then set them all at once or stack them together." = "Совет: удерживайте лампу, чтобы выбрать несколько, и настройте их сразу или сложите в стопку.";
