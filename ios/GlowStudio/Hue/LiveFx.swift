@@ -13,6 +13,8 @@ final class LiveFx: ObservableObject {
     private var task: Task<Void, Never>?
     /// Farten kan endres mens effekten går (0–100).
     var speed: Double = 75
+    private var gen = 0               // hvilken kjøring dette er
+    private var noRestoreGen = -1     // kjøringen som ble avbrutt av deg (skal ikke sette lysene tilbake)
 
     static let effects: [LiveEffect] = [
         LiveEffect(id: "Wave", desc: "Colour wave gliding through the lights in the room.", a: "27CFFF", b: "A900FF"),
@@ -74,6 +76,8 @@ final class LiveFx: ObservableObject {
         guard !lights.isEmpty else { return }
         running = Running(room: room.id, effect: effect)
         self.speed = speed
+        gen += 1
+        let myGen = gen
         task = Task { [weak self] in
             let until = Date().addingTimeInterval(minutes * 60)
             var step = 0
@@ -93,19 +97,29 @@ final class LiveFx: ObservableObject {
                 let wait = period - Date().timeIntervalSince(t0)
                 if wait > 0 { try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000)) }
             }
-            // Sett lysene tilbake slik de var
-            for l in lights {
+            // Sett lysene tilbake slik de var – men ikke når du selv har valgt en scene eller slått av imens
+            for l in lights where self?.noRestoreGen != myGen {
                 var body: [String: Any] = ["on": ["on": l.on]]
                 if l.on { body["dimming"] = ["brightness": max(1, l.brightness)] }
                 if l.hasColor { let (x, y) = Generator.xy(l.color.hexString); body["color"] = ["xy": ["x": x, "y": y]] }
                 await hue.writeLight(l.id, body, color: l.color, brightness: l.brightness, on: l.on)
                 try? await Task.sleep(nanoseconds: 200_000_000)
             }
-            if self?.running?.room == room.id { self?.running = nil }
+            if self?.gen == myGen { self?.running = nil }
         }
     }
 
     func stop() { task?.cancel(); task = nil }
+
+    /// Du valgte en scene eller slo av lyset mens effekten gikk: stopp uten å sette lysene tilbake. True hvis en gikk.
+    @discardableResult
+    func interrupt() -> Bool {
+        guard running != nil, task != nil else { return false }
+        noRestoreGen = gen
+        stop()
+        running = nil
+        return true
+    }
 }
 
 private extension UIColor {

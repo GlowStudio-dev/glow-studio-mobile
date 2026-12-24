@@ -499,8 +499,12 @@ final class HueStore: ObservableObject {
             groupOn[og] = other.lightIds.contains { lights[$0]?.on == true }
             touch([og])
         }
+        let fxWasRunning = LiveFx.shared.interrupt()
         guard !demo, let c = client else { return }
-        Task { try? await c.put("grouped_light", g, ["on": ["on": on]]) }
+        Task {
+            if fxWasRunning { try? await Task.sleep(nanoseconds: 600_000_000) }
+            try? await c.put("grouped_light", g, ["on": ["on": on]])
+        }
     }
 
     func setRoom(_ room: HueRoom, brightness: Double) {
@@ -600,7 +604,10 @@ final class HueStore: ObservableObject {
                 groupBri[g] = bris.reduce(0, +) / Double(bris.count)
             }
         }
+        let fxWasRunning = LiveFx.shared.interrupt()
         Task {
+            // en levende effekt kan ha en siste kommando på vei – vent litt, så scenen ikke blir overskrevet
+            if fxWasRunning { try? await Task.sleep(nanoseconds: 600_000_000) }
             try? await c.put("scene", scene.id, ["recall": ["action": "active"]])
             if c.isRemote { try? await Task.sleep(nanoseconds: 400_000_000); await refresh() }
         }

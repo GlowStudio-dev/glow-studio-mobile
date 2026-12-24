@@ -31,6 +31,8 @@ object LiveFx {
     private var job: Job? = null
     /** Farten kan endres mens effekten går (0–100). */
     val speed = MutableStateFlow(75.0)
+    private var gen = 0
+    private var noRestoreGen = -1
 
     private fun mix(a: String, b: String, t0: Double): String {
         val t = t0.coerceIn(0.0, 1.0)
@@ -80,6 +82,7 @@ object LiveFx {
         running.value = r.id to effect
         val prior = lights.associate { it.id to it }
         this.speed.value = speed
+        val myGen = ++gen
         job = scope.launch {
             val until = System.currentTimeMillis() + minutes * 60_000L
             var step = 0
@@ -102,20 +105,29 @@ object LiveFx {
                 }
             } finally {
                 withContext(NonCancellable) {
-                    for (l in prior.values) {
+                    // Ikke sett tilbake når du selv har valgt en scene eller slått av imens
+                    if (noRestoreGen != myGen) for (l in prior.values) {
                         val body = JSONObject().put("on", JSONObject().put("on", l.on))
                         if (l.on) body.put("dimming", JSONObject().put("brightness", maxOf(1.0, l.brightness)))
                         if (l.hasColor) { val (x, y) = ColorMath.hexToXy(ColorMath.toHex(l.color)); body.put("color", JSONObject().put("xy", JSONObject().put("x", x).put("y", y))) }
                         runCatching { store.writeLight(l.id, body, l.color, l.brightness, l.on) }
                         delay(200)
                     }
-                    if (running.value?.first == r.id) running.value = null
+                    if (gen == myGen) running.value = null
                 }
             }
         }
     }
 
     fun stop() { job?.cancel(); job = null }
+
+    /** Du valgte en scene eller slo av lyset mens effekten gikk: stopp uten å sette lysene tilbake. True hvis en gikk. */
+    fun interrupt(): Boolean {
+        if (running.value == null || job == null) return false
+        noRestoreGen = gen
+        stop(); running.value = null
+        return true
+    }
 }
 
 /** Effektene skal fortsette selv om du går ut av rommet, så de kjører i appens scope. */

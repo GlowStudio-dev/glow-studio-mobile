@@ -83,7 +83,7 @@ fun App(store: HueStore, startTab: String?, startRoom: String?, startLight: Stri
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route ?: "home"
-    val tabs = listOf(Triple("home", Icons.Rounded.Home, "Home"), Triple("automation", Icons.Rounded.Bolt, "Automation tab"), Triple("sync", Icons.Rounded.MusicNote, "Music"), Triple("plan", Icons.Rounded.ViewInAr, "My home"), Triple("settings", Icons.Rounded.Settings, "Settings"))
+    val tabs = listOf(Triple("home", Icons.Rounded.Home, "Home"), Triple("scenes", Icons.Rounded.AutoAwesome, "Scenes"), Triple("automation", Icons.Rounded.Bolt, "Automation tab"), Triple("plan", Icons.Rounded.ViewInAr, "My home"), Triple("settings", Icons.Rounded.Settings, "Settings"))
     LaunchedEffect(Unit) {
         when (startTab) { "scenes", "plan", "automation", "settings", "sync" -> nav.navigate(startTab) }
         startRoom?.let { nav.navigate("room/$it") }
@@ -92,7 +92,7 @@ fun App(store: HueStore, startTab: String?, startRoom: String?, startLight: Stri
     Scaffold(
         containerColor = Glow.bg,
         bottomBar = {
-            if (route in tabs.map { it.first } + "scenes") NavigationBar(containerColor = Color(0xF0101118)) {
+            if (route in tabs.map { it.first } + "sync") NavigationBar(containerColor = Color(0xF0101118)) {
                 tabs.forEach { (r, icon, label) ->
                     NavigationBarItem(selected = route == r, icon = { Icon(icon, null) }, label = { Text(tr(label), maxLines = 1, softWrap = false, fontSize = 10.5.sp, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
                         onClick = { nav.navigate(r) { popUpTo("home") { saveState = true }; launchSingleTop = true; restoreState = true } })

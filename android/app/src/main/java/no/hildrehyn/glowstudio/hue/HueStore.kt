@@ -418,8 +418,12 @@ class HueStore(app: Application) : AndroidViewModel(app) {
         touch(listOf(g) + r.lightIds)
         val st = state.value
         state.value = st.copy(groupOn = st.groupOn + (g to on), lights = st.lights.mapValues { (k, v) -> if (k in r.lightIds) v.copy(on = on) else v })
+        val fxWasRunning = LiveFx.interrupt()
         val c = client ?: return
-        viewModelScope.launch { runCatching { c.put("grouped_light", g, json("on" to json("on" to on))) } }
+        viewModelScope.launch {
+            if (fxWasRunning) delay(600)
+            runCatching { c.put("grouped_light", g, json("on" to json("on" to on))) }
+        }
     }
 
     private val groupPending = mutableMapOf<String, Double>()
@@ -539,7 +543,11 @@ class HueStore(app: Application) : AndroidViewModel(app) {
                 groupOn = r?.grouped?.let { st.groupOn + (it to lit.isNotEmpty()) } ?: st.groupOn,
                 groupBri = r?.grouped?.takeIf { lit.isNotEmpty() }?.let { st.groupBri + (it to lit.map { l -> l.brightness }.average()) } ?: st.groupBri)
         }
-        viewModelScope.launch { runCatching { c.put("scene", s.id, json("recall" to json("action" to "active"))) }; delay(600); refresh() }
+        val fxWasRunning = LiveFx.interrupt()
+        viewModelScope.launch {
+            if (fxWasRunning) delay(600)   // en levende effekt kan ha en siste kommando på vei
+            runCatching { c.put("scene", s.id, json("recall" to json("action" to "active"))) }; delay(600); refresh()
+        }
     }
 
     fun allOff() {
