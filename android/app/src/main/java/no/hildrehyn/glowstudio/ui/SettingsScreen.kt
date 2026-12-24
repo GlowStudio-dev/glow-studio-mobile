@@ -71,6 +71,12 @@ fun SettingsScreen(store: HueStore, onDevices: () -> Unit = {}, onAreas: () -> U
                 SRow(Icons.Rounded.Warning, tr("Flashing light warning"),
                     tr("Effects and music sync can flash. Do not use if you or others are sensitive to flashing light (photosensitive epilepsy)."))
             }
+            Group(tr("Feedback")) {
+                SRow(Icons.Rounded.Lightbulb, tr("Suggest a feature"), tint = Color(0xFF7FD8FF)) { sendFeedback(ctx, false, isPro, demo) }
+                SRow(Icons.Rounded.BugReport, tr("Report a bug"), tr("Opens an email to the developer with the app version and phone filled in. Nothing is sent until you press Send.")) {
+                    sendFeedback(ctx, true, isPro, demo)
+                }
+            }
             Group(tr("About")) {
                 SRow(Icons.Rounded.Info, "Glow Studio™ ${BuildConfig.VERSION_NAME}", "© 2026 Hildrehyn · " + tr("All rights reserved"))
                 SRow(Icons.Rounded.Policy, tr("Privacy"), tr("Glow Studio talks only to your Hue Bridge on your own network. No data is collected."))
@@ -107,4 +113,28 @@ private fun remoteErrorText(e: String) = when {
     e == "denied" -> tr("Access was not granted in the Hue account.")
     e == "not_configured" -> tr("Control from away isn’t available in this version.")
     else -> tr("Couldn’t connect via the Hue account (%@).", e)
+}
+
+
+const val FEEDBACK_EMAIL = "hildrehyn@gmail.com"
+
+/** Ferdig utfylt e-post til utvikleren – ingenting sendes før brukeren selv trykker Send. */
+fun sendFeedback(ctx: android.content.Context, bug: Boolean, pro: Boolean, demo: Boolean) {
+    val subject = (if (bug) tr("Bug in Glow Studio") else tr("Idea for Glow Studio")) + " ${BuildConfig.VERSION_NAME} (Android)"
+    val intro = if (bug) tr("What happened, and what did you expect? Steps to reproduce help a lot.") else tr("What would you like to see in Glow Studio?")
+    val plan = (if (pro) "Pro" else tr("Free")) + if (demo) " (demo)" else ""
+    val body = intro + "\n\n\n\n---\n" + listOf(
+        "Glow Studio ${BuildConfig.VERSION_NAME} · $plan",
+        "Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT}) · ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}",
+        tr("Language") + ": " + java.util.Locale.getDefault().toLanguageTag()).joinToString("\n")
+    val uri = android.net.Uri.parse("mailto:$FEEDBACK_EMAIL?subject=" + android.net.Uri.encode(subject) + "&body=" + android.net.Uri.encode(body))
+    val i = android.content.Intent(android.content.Intent.ACTION_SENDTO, uri)
+        .putExtra(android.content.Intent.EXTRA_EMAIL, arrayOf(FEEDBACK_EMAIL))
+        .putExtra(android.content.Intent.EXTRA_SUBJECT, subject)
+        .putExtra(android.content.Intent.EXTRA_TEXT, body)
+    try { ctx.startActivity(i) } catch (_: android.content.ActivityNotFoundException) {
+        val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        cm.setPrimaryClip(android.content.ClipData.newPlainText("e-mail", FEEDBACK_EMAIL))
+        android.widget.Toast.makeText(ctx, tr("No mail app found. The address %@ is copied – paste it into your email.", FEEDBACK_EMAIL), android.widget.Toast.LENGTH_LONG).show()
+    }
 }

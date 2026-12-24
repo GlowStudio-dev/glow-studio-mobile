@@ -381,3 +381,16 @@
 "Once" = "Uma vez";
 "in the Hue app" = "na app Hue";
 "The Bridge doesn't have this automation. Update the Bridge in the Hue app." = "O Bridge não tem esta automatização. Atualize o Bridge na app Hue.";
+
+/* Tilbakemelding */
+"Feedback" = "Comentários";
+"Suggest a feature" = "Sugerir uma funcionalidade";
+"Report a bug" = "Comunicar um erro";
+"Bug in Glow Studio" = "Erro no Glow Studio";
+"Idea for Glow Studio" = "Ideia para o Glow Studio";
+"What happened, and what did you expect? Steps to reproduce help a lot." = "O que aconteceu e o que esperava? Os passos para reproduzir ajudam muito.";
+"What would you like to see in Glow Studio?" = "O que gostaria de ver no Glow Studio?";
+"Free" = "Gratuito";
+"No mail app found. The address %@ is copied – paste it into your email." = "Nenhuma app de e-mail encontrada. O endereço %@ foi copiado – cole-o no seu e-mail.";
+"Opens an email to the developer with the app version and phone filled in. Nothing is sent until you press Send." = "Abre um e-mail para o programador com a versão da app e o telemóvel preenchidos. Nada é enviado até tocar em Enviar.";
+"Language" = "Idioma";

@@ -381,3 +381,16 @@
 "Once" = "Én gang";
 "in the Hue app" = "i Hue-appen";
 "The Bridge doesn't have this automation. Update the Bridge in the Hue app." = "Bridge har ikke denne automasjonen. Oppdater Bridge i Hue-appen.";
+
+/* Tilbakemelding */
+"Feedback" = "Tilbakemelding";
+"Suggest a feature" = "Foreslå en funksjon";
+"Report a bug" = "Rapporter en feil";
+"Bug in Glow Studio" = "Feil i Glow Studio";
+"Idea for Glow Studio" = "Ønske til Glow Studio";
+"What happened, and what did you expect? Steps to reproduce help a lot." = "Hva skjedde, og hva forventet du? Fortell gjerne hvilke trinn som gir feilen.";
+"What would you like to see in Glow Studio?" = "Hva ønsker du deg i Glow Studio?";
+"Free" = "Gratis";
+"No mail app found. The address %@ is copied – paste it into your email." = "Fant ikke noe e-postprogram. Adressen %@ er kopiert – lim den inn i e-posten din.";
+"Opens an email to the developer with the app version and phone filled in. Nothing is sent until you press Send." = "Åpner en e-post til utvikleren med appversjon og telefon fylt inn. Ingenting sendes før du trykker Send.";
+"Language" = "Språk";

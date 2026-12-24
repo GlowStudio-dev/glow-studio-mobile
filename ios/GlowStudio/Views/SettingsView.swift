@@ -116,6 +116,15 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Button { Feedback.send(bug: false, demo: hue.demo) } label: { row("lightbulb.fill", .cyan, String(localized: "Suggest a feature"), nil, chevron: true) }
+                    Button { Feedback.send(bug: true, demo: hue.demo) } label: { row("ladybug.fill", .pink, String(localized: "Report a bug"), nil, chevron: true) }
+                } header: {
+                    Text(String(localized: "Feedback"))
+                } footer: {
+                    Text(String(localized: "Opens an email to the developer with the app version and phone filled in. Nothing is sent until you press Send."))
+                }
+
+                Section {
                     NavigationLink {
                         InfoPage(title: String(localized: "Privacy"), symbol: "lock.shield.fill", color: .gray, paragraphs: InfoPage.privacy(remote: hue.remoteLinked))
                     } label: {
@@ -321,6 +330,37 @@ struct EntertainmentAreasView: View {
             let name = (o["metadata"] as? [String: Any])?["name"] as? String ?? "?"
             let n = (o["light_services"] as? [Any])?.count ?? (o["channels"] as? [Any])?.count ?? 0
             return (o["id"] as? String ?? "", name, n, (o["status"] as? String) == "active")
+        }
+    }
+}
+
+
+/// Ferdig utfylt e-post til utvikleren – ingenting sendes før brukeren selv trykker Send.
+@MainActor
+enum Feedback {
+    static let email = "hildrehyn@gmail.com"
+
+    static func send(bug: Bool, demo: Bool) {
+        let ver = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
+        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"
+        let subject = (bug ? String(localized: "Bug in Glow Studio") : String(localized: "Idea for Glow Studio")) + " \(ver) (iOS)"
+        let intro = bug ? String(localized: "What happened, and what did you expect? Steps to reproduce help a lot.")
+                        : String(localized: "What would you like to see in Glow Studio?")
+        var sys = utsname(); uname(&sys)
+        let model = withUnsafePointer(to: &sys.machine) { $0.withMemoryRebound(to: CChar.self, capacity: 1) { String(cString: $0) } }
+        let plan = (ProStore.shared.isPro ? "Pro" : String(localized: "Free")) + (demo ? " (demo)" : "")
+        let body = intro + "\n\n\n\n---\n" + [
+            "Glow Studio \(ver) (\(build)) · \(plan)",
+            "\(UIDevice.current.systemName) \(UIDevice.current.systemVersion) · \(model)",
+            String(localized: "Language") + ": " + (Locale.preferredLanguages.first ?? "?"),
+        ].joined(separator: "\n")
+        var c = URLComponents()
+        c.scheme = "mailto"
+        c.path = email
+        c.queryItems = [URLQueryItem(name: "subject", value: subject), URLQueryItem(name: "body", value: body)]
+        guard let url = c.url else { return }
+        UIApplication.shared.open(url) { ok in
+            if !ok { UIPasteboard.general.string = email }
         }
     }
 }
