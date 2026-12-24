@@ -38,6 +38,9 @@ targets:
         NSCameraUsageDescription: Glow Studio uses the camera to scan your rooms in 3D and to read the QR code from Glow Studio on your PC.
         NSHomeKitUsageDescription: Glow Studio shows the lights from the Home app (Matter and HomeKit) next to your Hue lights, so you can control them together. Nothing leaves your phone.
         NSLocalNetworkUsageDescription: Glow Studio talks to your Philips Hue Bridge and to Glow Studio on your PC over your home network.
+        NSLocationWhenInUseUsageDescription: Glow Studio uses your location to know where home is, so the lights can turn off when you leave and on when you come home. Your location never leaves the phone.
+        NSLocationAlwaysAndWhenInUseUsageDescription: Glow Studio notices when you leave and come home, also when the app is closed, so it can turn the lights off and on for you. Your location never leaves the phone.
+        NSPhotoLibraryUsageDescription: Glow Studio reads the colours of a picture you choose to make a scene. The picture never leaves the phone.
         NSBonjourServices: [_hue._tcp]
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
@@ -107,10 +110,34 @@ targets:
         WKApplication: true
         WKCompanionAppBundleIdentifier: no.hildrehyn.glowstudio
         CFBundleLocalizations: [en, nb, de, fr, es, pt, pt-BR, ru]
+    dependencies:
+      - target: GlowWatchWidgets
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: no.hildrehyn.glowstudio.watchkitapp
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_STYLE: Automatic
+        TARGETED_DEVICE_FAMILY: "4"
+
+  GlowWatchWidgets:
+    type: app-extension
+    platform: watchOS
+    sources:
+      - path: GlowWatchWidgets
+      - path: GlowStudio/Resources
+        excludes: ["Assets.xcassets"]
+    info:
+      path: GlowWatchWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: Glow Studio
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: no.hildrehyn.glowstudio.watchkitapp.widgets
         GENERATE_INFOPLIST_FILE: NO
         CODE_SIGN_STYLE: Automatic
         TARGETED_DEVICE_FAMILY: "4"

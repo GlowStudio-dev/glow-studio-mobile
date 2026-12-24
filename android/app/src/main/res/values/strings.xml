@@ -2,4 +2,6 @@
 <resources>
     <string name="widget_desc">Rooms with on/off</string>
     <string name="tile_label">Lights</string>
+    <string name="scene_widget_label">Glow Studio · Scenes</string>
+    <string name="scene_widget_desc">Tap to switch between up to four scenes in a room</string>
 </resources>

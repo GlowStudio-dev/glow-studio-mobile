@@ -11,6 +11,12 @@ struct LightControlSheet: View {
     private var all: [HueLight] { lightIds.compactMap { hue.lights[$0] } }
     @State private var bri: Double = 50
     @State private var mode = 0                      // 0 = farge, 1 = hvitt
+    @State private var gradient: [Color] = []
+    @State private var askName = false
+    @State private var newName = ""
+    @State private var note: String?
+    @State private var renaming = false
+    @State private var newLightName = ""
 
     private var light: HueLight? {
         // Flere lamper: oppfør deg som én – på hvis noen er på, felles farge, og kan farge/hvitt hvis alle kan det
@@ -90,6 +96,72 @@ struct LightControlSheet: View {
                                 }
                             }
                         }
+
+                        // Gradient-lamper (Play-lysstripe, Festavia …): flere farger i samme lampe
+                        if lightIds.count == 1, light.gradientPoints >= 2 {
+                            VStack(alignment: .leading, spacing: 10) {
+                                SectionTitle(text: String(localized: "Gradient"))
+                                HStack(spacing: 12) {
+                                    ForEach(gradient.indices, id: \.self) { i in
+                                        ColorPicker("", selection: Binding(get: { gradient[i] }, set: { gradient[i] = $0 }), supportsOpacity: false)
+                                            .labelsHidden()
+                                    }
+                                    if gradient.count < light.gradientPoints {
+                                        Button { gradient.append(gradient.last ?? .orange) } label: { Image(systemName: "plus.circle.fill").font(.title2) }
+                                    }
+                                    Spacer()
+                                }
+                                Button {
+                                    Haptics.success()
+                                    Task { await hue.setGradient(lightId, colors: gradient) }
+                                } label: {
+                                    Label(String(localized: "Apply the colours"), systemImage: "paintbrush.pointed.fill")
+                                        .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).padding(.vertical, 11)
+                                        .glassCard(tint: Theme.accent.opacity(0.3), corner: 16)
+                                }
+                                .buttonStyle(PressableStyle())
+                                Text(String(localized: "Give the gradient light several colours at once – they blend into each other."))
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+
+                        // Lagre det du har stilt inn i en scene (på Bridge), så du får det tilbake senere
+                        if let room = hue.roomOf(lightId) {
+                            VStack(alignment: .leading, spacing: 8) {
+                                HStack(spacing: 10) {
+                                    if let sid = hue.activeSceneId(in: room), let sc = hue.scenes.first(where: { $0.id == sid }) {
+                                        Button {
+                                            Task {
+                                                do { try await hue.updateScene(sc, room: room); Haptics.success(); note = String(localized: "Saved «\(sc.name)».") }
+                                                catch { note = error.localizedDescription }
+                                            }
+                                        } label: {
+                                            Label(String(localized: "Save to «\(sc.name)»"), systemImage: "square.and.arrow.down")
+                                                .font(.subheadline.weight(.semibold)).lineLimit(1).frame(maxWidth: .infinity).padding(.vertical, 11)
+                                                .glassCard(tint: Theme.accent.opacity(0.3), corner: 16)
+                                        }
+                                    }
+                                    Button { newName = ""; askName = true } label: {
+                                        Label(String(localized: "New scene"), systemImage: "plus")
+                                            .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).padding(.vertical, 11)
+                                            .glassCard(corner: 16)
+                                    }
+                                }
+                                .buttonStyle(PressableStyle())
+                                Text(note ?? String(localized: "The lights are saved as they are now.")).font(.caption).foregroundStyle(.secondary)
+                            }
+                            .alert(String(localized: "New scene"), isPresented: $askName) {
+                                TextField(String(localized: "Name"), text: $newName)
+                                Button(String(localized: "Save")) {
+                                    let name = newName
+                                    Task {
+                                        do { _ = try await hue.saveCurrentAsScene(name: name, room: room); Haptics.success(); note = String(localized: "Saved «\(name)».") }
+                                        catch { note = error.localizedDescription }
+                                    }
+                                }
+                                Button(String(localized: "Cancel"), role: .cancel) {}
+                            }
+                        }
                     }
                     .padding(20)
                 }
@@ -97,11 +169,29 @@ struct LightControlSheet: View {
                 .navigationTitle(light.name)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
+                    if lightIds.count == 1 {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Button { newLightName = light.name; renaming = true } label: { Image(systemName: "pencil") }
+                                .accessibilityLabel(String(localized: "Rename"))
+                        }
+                    }
                     ToolbarItem(placement: .confirmationAction) { Button(String(localized: "Done")) { dismiss() } }
+                }
+                .alert(String(localized: "Rename"), isPresented: $renaming) {
+                    TextField(String(localized: "Name"), text: $newLightName)
+                    Button(String(localized: "Save")) {
+                        let n = newLightName
+                        Task {
+                            do { try await hue.renameLight(lightId, to: n); Haptics.success() }
+                            catch { note = error.localizedDescription }
+                        }
+                    }
+                    Button(String(localized: "Cancel"), role: .cancel) {}
                 }
                 .onAppear {
                     bri = max(1, light.brightness)
                     mode = light.hasColor ? 0 : 1
+                    gradient = light.gradient.isEmpty ? [light.color, .purple] : light.gradient
                 }
             }
             .presentationDetents([.large])

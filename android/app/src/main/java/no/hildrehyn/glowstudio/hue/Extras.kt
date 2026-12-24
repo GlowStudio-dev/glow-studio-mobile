@@ -1,0 +1,389 @@
+package no.hildrehyn.glowstudio.hue
+
+import android.content.Context
+import android.graphics.Bitmap
+import androidx.compose.ui.graphics.Color
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.launch
+import no.hildrehyn.glowstudio.plan.PlanJson
+import no.hildrehyn.glowstudio.tr
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import kotlin.math.*
+
+/**
+ * Ekstrafunksjoner – samme som PC- og iPhone-appen: ferie-modus, scene fra bilde, smart fargefordeling,
+ * lampeveiviser (oppstart, bytt ut lampe, hvitt lys, finn lamper), gradient-lamper, Hue-appens automasjoner,
+ * kopiering av scener mellom rom og nytt navn på lamper.
+ */
+object Extras {
+    const val VACATION_TAG = "Glow Studio ferie"
+
+    fun randomLocaltime(h: Int, m: Int, spread: Int): String {
+        val s = spread.coerceIn(0, 90)
+        var out = "W127/T%02d:%02d:00".format(h, m)
+        if (s > 0) out += "A%02d:%02d:00".format(s / 60, s % 60)
+        return out
+    }
+
+    fun vacationBodies(groups: List<String>, key: String, on: Pair<Int, Int>, off: Pair<Int, Int>, spread: Int): List<JSONObject> =
+        groups.flatMapIndexed { i, g ->
+            val start = (on.first * 60 + on.second + (i * 7) % 40) % 1440        // hvert rom litt forskjellig
+            val stop = (off.first * 60 + off.second + (i * 11) % 45) % 1440
+            listOf(
+                json("name" to "Ferie på ${i + 1}", "description" to VACATION_TAG, "status" to "enabled", "autodelete" to false,
+                    "command" to json("address" to "/api/$key/groups/$g/action", "method" to "PUT",
+                        "body" to json("on" to true, "bri" to 178, "ct" to 370, "transitiontime" to 20)),
+                    "localtime" to randomLocaltime(start / 60, start % 60, spread)),
+                json("name" to "Ferie av ${i + 1}", "description" to VACATION_TAG, "status" to "enabled", "autodelete" to false,
+                    "command" to json("address" to "/api/$key/groups/$g/action", "method" to "PUT",
+                        "body" to json("on" to false, "transitiontime" to 30)),
+                    "localtime" to randomLocaltime(stop / 60, stop % 60, spread)))
+        }
+
+    fun vacationIds(s: JSONObject): List<String> = s.keys().asSequence().filter { s.optJSONObject(it)?.optString("description") == VACATION_TAG }.toList()
+
+    fun vacationGroups(s: JSONObject): List<String> = vacationIds(s).mapNotNull { id ->
+        val addr = s.optJSONObject(id)?.optJSONObject("command")?.optString("address") ?: return@mapNotNull null
+        Regex("/groups/(\\w+)/action").find(addr)?.groupValues?.get(1)
+    }.distinct()
+
+    // ---- scene fra bilde
+    fun imagePalette(src: Bitmap, n: Int = 5): List<String> {
+        val bmp = Bitmap.createScaledBitmap(src, 64, 64, true)
+        val px = ArrayList<DoubleArray>()
+        for (y in 0 until bmp.height) for (x in 0 until bmp.width) {
+            val c = bmp.getPixel(x, y)
+            val r = (c shr 16 and 255).toDouble(); val g = (c shr 8 and 255).toDouble(); val b = (c and 255).toDouble()
+            if (maxOf(r, g, b) / 255 < 0.12) continue
+            px += doubleArrayOf(r, g, b)
+        }
+        return palette(px, n)
+    }
+
+    private fun d(a: DoubleArray, b: DoubleArray) = (a[0] - b[0]).pow(2) + (a[1] - b[1]).pow(2) + (a[2] - b[2]).pow(2)
+
+    fun palette(px: List<DoubleArray>, n: Int): List<String> {
+        if (px.isEmpty()) return listOf("FFC46B")
+        val rnd = java.util.Random(1)
+        val centers = mutableListOf(px[0])
+        while (centers.size < minOf(n, px.size)) {
+            val dist = px.map { p -> centers.minOf { d(p, it) } }
+            var x = rnd.nextDouble() * maxOf(1.0, dist.sum())
+            var pick = px.last()
+            for ((p, dd) in px.zip(dist)) { x -= dd; if (x <= 0) { pick = p; break } }
+            centers += pick
+        }
+        var groups = List(centers.size) { mutableListOf<DoubleArray>() }
+        repeat(12) {
+            groups = List(centers.size) { mutableListOf() }
+            for (p in px) groups[centers.indices.minBy { d(p, centers[it]) }].add(p)
+            for (i in centers.indices) if (groups[i].isNotEmpty())
+                centers[i] = DoubleArray(3) { j -> groups[i].sumOf { it[j] } / groups[i].size }
+        }
+        val scored = centers.indices.map { i ->
+            val c = centers[i]
+            val hsv = FloatArray(3)
+            android.graphics.Color.RGBToHSV(c[0].toInt(), c[1].toInt(), c[2].toInt(), hsv)
+            val s = hsv[1].toDouble()
+            val col = android.graphics.Color.HSVToColor(floatArrayOf(hsv[0], minOf(1f, (s * 1.25 + 0.1).toFloat()), 1f))
+            (groups[i].size * (0.35 + s)) to "%06X".format(col and 0xFFFFFF)
+        }.sortedByDescending { it.first }
+        val out = mutableListOf<String>()
+        for ((_, hx) in scored) { val v = rgb(hx); if (out.all { d(rgb(it), v) > 1600 }) out += hx }
+        return out.take(n)
+    }
+
+    fun rgb(h: String): DoubleArray { val v = h.take(6).toLong(16); return doubleArrayOf((v shr 16 and 255).toDouble(), (v shr 8 and 255).toDouble(), (v and 255).toDouble()) }
+
+    fun lerp(a: String, b: String, t: Double): String {
+        val x = rgb(a); val y = rgb(b); val k = t.coerceIn(0.0, 1.0)
+        return "%02X%02X%02X".format((x[0] + (y[0] - x[0]) * k).roundToInt(), (x[1] + (y[1] - x[1]) * k).roundToInt(), (x[2] + (y[2] - x[2]) * k).roundToInt())
+    }
+
+    private fun hue(h: String): Float { val c = rgb(h); val hsv = FloatArray(3); android.graphics.Color.RGBToHSV(c[0].toInt(), c[1].toInt(), c[2].toInt(), hsv); return hsv[0] }
+
+    /** {lampe: (farge, lysstyrke)} fra en fargeliste. */
+    fun paletteDrafts(lights: List<Light>, colors: List<String>, brightness: Double = 70.0): Map<String, Pair<String, Double>> {
+        val cols = colors.ifEmpty { listOf("FFC46B") }
+        return lights.sortedBy { it.name }.mapIndexed { i, l -> l.id to (cols[i % cols.size] to brightness) }.toMap()
+    }
+
+    // ---- smart fargefordeling (etter Min bolig)
+    fun lampPositions(ctx: Context): Map<String, Pair<Double, Double>> = runCatching {
+        val p = PlanJson.parse(File(ctx.filesDir, "home_plan.json").readText())
+        p.floors.flatMap { f -> f.lamps.map { it.lid to (it.x to it.y) } }.toMap()
+    }.getOrDefault(emptyMap())
+
+    fun spatial(drafts: Map<String, Pair<String, Double>>, pos: Map<String, Pair<Double, Double>>): Map<String, Pair<String, Double>> {
+        val placed = drafts.keys.filter { it in pos }
+        if (placed.size < 2) return drafts
+        val xs = placed.map { pos[it]!!.first }; val ys = placed.map { pos[it]!!.second }
+        val cx = xs.average(); val cy = ys.average()
+        var sxx = 0.0; var syy = 0.0; var sxy = 0.0
+        for ((x, y) in xs.zip(ys)) { sxx += (x - cx).pow(2); syy += (y - cy).pow(2); sxy += (x - cx) * (y - cy) }
+        val ang = 0.5 * atan2(2 * sxy, sxx - syy)
+        val proj = placed.associateWith { (pos[it]!!.first - cx) * cos(ang) + (pos[it]!!.second - cy) * sin(ang) }
+        val lo = proj.values.min(); val hi = proj.values.max()
+        val cols = placed.map { drafts[it]!!.first }.distinct().sortedBy { hue(it) }
+        val out = drafts.toMutableMap()
+        for (l in placed) {
+            val t = if (hi == lo) 0.0 else (proj[l]!! - lo) / (hi - lo)
+            val hx = if (cols.size == 1) cols[0] else {
+                val p = t * (cols.size - 1); val i = minOf(cols.size - 2, p.toInt()); lerp(cols[i], cols[i + 1], p - i)
+            }
+            out[l] = hx to drafts[l]!!.second
+        }
+        return out
+    }
+
+    // ---- Hue-appens automasjoner
+    data class HueAutomation(val id: String, val name: String, val kind: String, val enabled: Boolean, val group: String?, val time: String)
+
+    fun scriptName(raw: String) = when (raw.lowercase()) {
+        "basic goto scene" -> tr("Scene at a set time")
+        "natural light" -> tr("Natural light")
+        "coming home" -> tr("Coming home")
+        "leaving home" -> tr("Leaving home")
+        "timers", "countdown timer" -> tr("Timer")
+        "lights out" -> tr("Lights off")
+        else -> raw.ifEmpty { tr("Hue automation") }
+    }
+
+    fun hueAutomations(inst: List<JSONObject>, scripts: List<JSONObject>): List<HueAutomation> = inst.mapNotNull { i ->
+        val cfg = i.optJSONObject("configuration") ?: JSONObject()
+        if (cfg.has("device") || cfg.has("source") || cfg.has("motion_sensor")) return@mapNotNull null
+        val sname = scripts.firstOrNull { it.optString("id") == i.optString("script_id") }?.optJSONObject("metadata")?.optString("name") ?: ""
+        val ln = sname.lowercase()
+        if ("wake" in ln || "sleep" in ln || ln.startsWith("timer")) return@mapNotNull null
+        val group = cfg.optJSONArray("where")?.optJSONObject(0)?.optJSONObject("group")?.optString("rid")
+        val wh = cfg.optJSONObject("when") ?: cfg.optJSONObject("when_extended") ?: JSONObject()
+        val tp = wh.optJSONObject("time_point") ?: wh.optJSONObject("start_at")?.optJSONObject("time_point") ?: JSONObject()
+        val time = when (tp.optString("type")) {
+            "time" -> tp.optJSONObject("time")?.let { "%02d:%02d".format(it.optInt("hour"), it.optInt("minute")) } ?: ""
+            "sunset", "sunrise" -> {
+                val off = tp.optJSONObject("offset")?.optInt("minutes") ?: 0
+                (if (tp.optString("type") == "sunset") tr("Sunset") else tr("Sunrise")) + if (off != 0) " ${if (off > 0) "+" else "−"}${abs(off)} min" else ""
+            }
+            else -> ""
+        }
+        HueAutomation(i.optString("id"), i.optJSONObject("metadata")?.optString("name")?.ifEmpty { null } ?: scriptName(sname),
+            scriptName(sname), i.optBoolean("enabled", true), group, time)
+    }
+
+    val powerupPresets = listOf("safety" to "Normal light (recommended)", "powerfail" to "As before the power cut", "last_on_state" to "Last colour and brightness")
+
+    fun replacePlan(scenes: List<JSONObject>, old: String, new: String): List<Pair<String, JSONArray>> = scenes.mapNotNull { s ->
+        val acts = (s.optJSONArray("actions") ?: JSONArray()).objs()
+        val o = acts.firstOrNull { it.optJSONObject("target")?.optString("rid") == old } ?: return@mapNotNull null
+        val out = JSONArray()
+        acts.filter { val r = it.optJSONObject("target")?.optString("rid"); r != old && r != new }.forEach { out.put(it) }
+        out.put(json("target" to json("rid" to new, "rtype" to "light"), "action" to (o.optJSONObject("action") ?: JSONObject())))
+        s.optString("id") to out
+    }
+
+    fun serials(text: String) = Regex("[0-9A-Fa-f]{6}").findAll(text).map { it.value.uppercase() }.distinct().take(10).toList()
+}
+
+// ------------------------------------------------------------ HueStore: handlingene
+fun HueStore.vacationStatus(done: (List<String>) -> Unit) {
+    if (demo.value) { done(demoVacation); return }
+    val c = client ?: return done(emptyList())
+    viewModelScope.launch { done(runCatching { Extras.vacationGroups(c.v1("GET", "/schedules") as JSONObject) }.getOrDefault(emptyList())) }
+}
+
+fun HueStore.startVacation(rooms: List<Room>, on: Pair<Int, Int>, off: Pair<Int, Int>, spread: Int, done: (Boolean) -> Unit) {
+    val nums = rooms.mapNotNull { it.idV1?.substringAfterLast('/') }
+    if (demo.value) { demoVacation = nums; done(true); return }
+    val c = client ?: return done(false)
+    val key = c.info.key
+    viewModelScope.launch {
+        val ok = runCatching {
+            (c.v1("GET", "/schedules") as? JSONObject)?.let { s -> Extras.vacationIds(s).forEach { c.v1("DELETE", "/schedules/$it") } }
+            Extras.vacationBodies(nums, key, on, off, spread).forEach { c.v1("POST", "/schedules", it) }
+        }.isSuccess
+        done(ok)
+    }
+}
+
+fun HueStore.stopVacation(done: () -> Unit) {
+    if (demo.value) { demoVacation = emptyList(); done(); return }
+    val c = client ?: return done()
+    viewModelScope.launch {
+        runCatching { (c.v1("GET", "/schedules") as? JSONObject)?.let { s -> Extras.vacationIds(s).forEach { c.v1("DELETE", "/schedules/$it") } } }
+        done()
+    }
+}
+
+fun HueStore.loadHueAutomations(done: (List<Extras.HueAutomation>) -> Unit) {
+    if (demo.value) {
+        done(listOf(Extras.HueAutomation("demo-ute", tr("Outdoor lights"), tr("Scene at a set time"), true, state.value.rooms.firstOrNull()?.id, tr("Sunset") + " −15 min")))
+        return
+    }
+    val c = client ?: return done(emptyList())
+    viewModelScope.launch {
+        done(runCatching { Extras.hueAutomations(c.get("behavior_instance"), runCatching { c.get("behavior_script") }.getOrDefault(emptyList())) }.getOrDefault(emptyList()))
+    }
+}
+
+fun HueStore.setHueAutomation(id: String, enabled: Boolean) {
+    val c = client ?: return
+    if (!demo.value) viewModelScope.launch { runCatching { c.put("behavior_instance", id, json("enabled" to enabled)) } }
+}
+
+/** Kopierer en scene inn i et annet rom/en annen sone: fargene fordeles på lampene der. */
+fun HueStore.copyScene(s: Scene, to: Room, done: (Boolean) -> Unit) {
+    val targets = state.value.lightsIn(to).sortedBy { it.name }
+    if (targets.isEmpty()) return done(false)
+    if (demo.value) {
+        state.value = state.value.copy(scenes = state.value.scenes + Scene("s" + System.nanoTime(), s.name, to.id, s.colors)); done(true); return
+    }
+    val c = client ?: return done(false)
+    viewModelScope.launch {
+        val ok = runCatching {
+            val raw = c.get("scene").first { it.optString("id") == s.id }
+            var src = (raw.optJSONArray("actions") ?: JSONArray()).objs().mapNotNull { it.optJSONObject("action") }
+            if (src.isEmpty()) src = (raw.optJSONObject("palette")?.optJSONArray("color") ?: JSONArray()).objs().mapNotNull { p ->
+                p.optJSONObject("color")?.let { json("on" to json("on" to true), "color" to it, "dimming" to (p.optJSONObject("dimming") ?: json("brightness" to 70))) }
+            }
+            require(src.isNotEmpty())
+            val actions = JSONArray()
+            targets.forEachIndexed { i, l ->
+                val a = JSONObject(src[i % src.size].toString())
+                if (a.has("color") && !l.hasColor) { a.remove("color"); if (l.hasCT) a.put("color_temperature", json("mirek" to 370)) }
+                if (a.has("color_temperature") && !l.hasCT) a.remove("color_temperature")
+                a.remove("gradient"); a.remove("effects")
+                actions.put(json("target" to json("rid" to l.id, "rtype" to "light"), "action" to a))
+            }
+            val body = json("type" to "scene", "metadata" to json("name" to s.name.take(32)),
+                "group" to json("rid" to to.id, "rtype" to if (to.isZone) "zone" else "room"), "actions" to actions)
+            raw.optJSONObject("palette")?.let { pal ->
+                val p = JSONObject()
+                for (k in listOf("color", "color_temperature", "dimming")) pal.optJSONArray(k)?.takeIf { it.length() > 0 }?.let { p.put(k, it) }
+                if (p.length() > 0) { body.put("palette", p); body.put("speed", raw.optDouble("speed", 0.4)) }
+            }
+            c.post("scene", body)
+        }.isSuccess
+        refresh(); done(ok)
+    }
+}
+
+/** Lagrer en scene fra fargeutkast (scene fra bilde). */
+fun HueStore.saveDrafts(r: Room, name: String, drafts: Map<String, Pair<String, Double>>, done: (Boolean) -> Unit) {
+    val st = state.value
+    // vis fargene på lampene først, så lagres scenen ut fra dem
+    drafts.forEach { (id, d) -> setLightHex(id, d.first); setLight(id, d.second) }
+    if (demo.value) {
+        state.value = state.value.copy(scenes = st.scenes + Scene("s" + System.nanoTime(), name, r.id, drafts.values.map { ColorMath.hex(it.first) }))
+        done(true); return
+    }
+    val c = client ?: return done(false)
+    val actions = JSONArray()
+    for (l in st.lightsIn(r)) {
+        val d = drafts[l.id] ?: continue
+        val act = json("on" to json("on" to true), "dimming" to json("brightness" to d.second.coerceIn(1.0, 100.0)))
+        if (l.hasColor) { val (x, y) = ColorMath.hexToXy(d.first); act.put("color", json("xy" to json("x" to x, "y" to y))) }
+        else if (l.hasCT) act.put("color_temperature", json("mirek" to 370))
+        actions.put(json("target" to json("rid" to l.id, "rtype" to "light"), "action" to act))
+    }
+    viewModelScope.launch {
+        val ok = runCatching {
+            val id = c.post("scene", json("type" to "scene", "metadata" to json("name" to name.take(32)),
+                "group" to json("rid" to r.id, "rtype" to if (r.isZone) "zone" else "room"), "actions" to actions))
+            c.put("scene", id, json("recall" to json("action" to "active")))
+        }.isSuccess
+        refresh(); done(ok)
+    }
+}
+
+fun HueStore.setPowerup(ids: List<String>, preset: String, done: (Boolean) -> Unit) {
+    if (demo.value) return done(true)
+    val c = client ?: return done(false)
+    viewModelScope.launch {
+        done(runCatching { ids.filter { state.value.lights[it]?.powerup == true }.forEach { c.put("light", it, json("powerup" to json("preset" to preset))) } }.isSuccess)
+    }
+}
+
+fun HueStore.setWhite(ids: List<String>, daylight: Boolean) {
+    for (id in ids) {
+        val l = state.value.lights[id] ?: continue
+        val m = (if (daylight) 182.0 else 454.0).coerceIn(l.mirekMin, l.mirekMax)
+        val bri = if (daylight) 100.0 else 60.0
+        val body = json("on" to json("on" to true), "dimming" to json("brightness" to bri))
+        if (l.hasCT) body.put("color_temperature", json("mirek" to m.roundToInt()))
+        viewModelScope.launch { runCatching { writeLight(id, body, ColorMath.mirek(m), bri) } }
+    }
+}
+
+fun HueStore.replaceLight(old: String, new: String, done: (Boolean) -> Unit) {
+    val st = state.value
+    val o = st.lights[old] ?: return done(false); val n = st.lights[new] ?: return done(false)
+    if (old == new) return done(false)
+    if (demo.value) { state.value = st.copy(lights = st.lights + (new to n.copy(name = o.name))); done(true); return }
+    val c = client ?: return done(false)
+    viewModelScope.launch {
+        val ok = runCatching {
+            Extras.replacePlan(c.get("scene"), old, new).forEach { (sid, acts) -> c.put("scene", sid, json("actions" to acts)) }
+            val room = st.rooms.firstOrNull { !it.isZone && old in it.lightIds }
+            if (room != null && new !in room.lightIds && n.device.isNotEmpty()) {
+                val raw = c.get("room").first { it.optString("id") == room.id }
+                val ch = raw.optJSONArray("children") ?: JSONArray()
+                if (ch.objs().none { it.optString("rid") == n.device }) { ch.put(json("rid" to n.device, "rtype" to "device")); c.put("room", room.id, json("children" to ch)) }
+            }
+            if (o.device.isNotEmpty()) runCatching { c.put("device", o.device, json("metadata" to json("name" to "${o.name} (${tr("old")})".take(32)))) }
+            if (n.device.isNotEmpty()) c.put("device", n.device, json("metadata" to json("name" to o.name.take(32))))
+        }.isSuccess
+        refresh(); done(ok)
+    }
+}
+
+fun HueStore.searchLights(serials: List<String>, done: (Boolean) -> Unit) {
+    if (demo.value) return done(true)
+    val c = client ?: return done(false)
+    viewModelScope.launch {
+        done(runCatching {
+            val d = c.get("zigbee_device_discovery").first()
+            val action = json("action_type" to "search")
+            if (serials.isNotEmpty()) action.put("search_codes", JSONArray(serials))
+            c.put("zigbee_device_discovery", d.optString("id"), json("action" to action))
+        }.isSuccess)
+    }
+}
+
+fun HueStore.touchlink(done: (Boolean) -> Unit) {
+    if (demo.value) return done(true)
+    val c = client ?: return done(false)
+    viewModelScope.launch { done(runCatching { c.v1("PUT", "/config", json("touchlink" to true)) }.isSuccess) }
+}
+
+fun HueStore.setGradient(id: String, colors: List<Color>) {
+    val l = state.value.lights[id] ?: return
+    if (l.gradientPoints < 2 || colors.size < 2) return
+    val cols = colors.take(l.gradientPoints)
+    state.value = state.value.copy(lights = state.value.lights + (id to l.copy(gradient = cols, color = cols.first(), on = true)))
+    val c = client ?: return
+    if (demo.value) return
+    val pts = JSONArray()
+    cols.forEach { col -> val (x, y) = ColorMath.hexToXy(ColorMath.toHex(col)); pts.put(json("color" to json("xy" to json("x" to x, "y" to y)))) }
+    viewModelScope.launch { runCatching { c.put("light", id, json("on" to json("on" to true), "gradient" to json("points" to pts))) } }
+}
+
+/** Nytt navn på en lampe – lagres på lampen, og på enheten når den bare har denne ene lampen. */
+fun HueStore.renameLight(id: String, name: String, done: (Boolean) -> Unit) {
+    val clean = name.trim().take(32)
+    val st = state.value
+    val l = st.lights[id] ?: return done(false)
+    if (clean.isEmpty()) return done(false)
+    state.value = st.copy(lights = st.lights + (id to l.copy(name = clean)))
+    if (demo.value) return done(true)
+    val c = client ?: return done(false)
+    viewModelScope.launch {
+        done(runCatching {
+            c.put("light", id, json("metadata" to json("name" to clean)))
+            if (l.device.isNotEmpty() && st.lights.values.count { it.device == l.device } <= 1) c.put("device", l.device, json("metadata" to json("name" to clean)))
+        }.isSuccess)
+    }
+}
+
+fun HueState.roomOf(lightId: String) = rooms.firstOrNull { !it.isZone && lightId in it.lightIds }

@@ -71,7 +71,13 @@ struct AutomationView: View {
                 } header: { Text(String(localized: "Schedules")) }
                 footer: { Text(String(localized: "Wake-ups, bedtimes and timers are regular Hue automations, so they also show in the Hue app – and the ones you made there show here. Scenes and lights on/off at a fixed time are stored on the Bridge and show only in Glow Studio.")) }
 
+                HueAutomationsSection()
+
                 SensorsSection()
+
+                HomeAwaySection()
+
+                VacationSection()
 
                 Section {
                     ForEach(hue.rooms.filter { !$0.isZone }) { r in

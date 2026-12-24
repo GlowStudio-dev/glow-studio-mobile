@@ -27,7 +27,8 @@ data class Room(
 data class Light(
     val id: String, val name: String, val on: Boolean, val brightness: Double, val color: Color,
     val hasColor: Boolean = true, val hasCT: Boolean = true, val mirekMin: Double = 153.0, val mirekMax: Double = 500.0,
-    val archetype: String = "", val effects: List<String> = emptyList(), val device: String = ""
+    val archetype: String = "", val effects: List<String> = emptyList(), val device: String = "",
+    val gradientPoints: Int = 0, val gradient: List<Color> = emptyList(), val powerup: Boolean = false
 )
 
 data class Scene(val id: String, val name: String, val group: String, val colors: List<Color>, val lastUsed: Long = 0, val idV1: String? = null)
@@ -75,6 +76,7 @@ class HueStore(app: Application) : AndroidViewModel(app) {
     val state = MutableStateFlow(HueState())
     val connected = MutableStateFlow(false)
     val demo = MutableStateFlow(false)
+    var demoVacation: List<String> = emptyList()      // ferie-modus i demomodus (lagres ikke)
     val away = MutableStateFlow(false)            // kommandoene går via Philips' sky nå
     /** Liten statuslinje nederst: «Kobler til Hue Bridge …», «Tilkoblet …» (forsvinner av seg selv) eller «Får ikke kontakt …». */
     data class Link(val text: String, val problem: Boolean = false, val busy: Boolean = false)
@@ -346,7 +348,12 @@ class HueStore(app: Application) : AndroidViewModel(app) {
             o.has("color"), ct != null, sch?.optDouble("mirek_minimum") ?: 153.0, sch?.optDouble("mirek_maximum") ?: 500.0,
             o.optJSONObject("metadata")?.optString("archetype") ?: "",
             (o.optJSONObject("effects")?.optJSONArray("effect_values") ?: JSONArray()).let { a -> (0 until a.length()).map { a.getString(it) } },
-            o.optJSONObject("owner")?.optString("rid") ?: "")
+            o.optJSONObject("owner")?.optString("rid") ?: "",
+            o.optJSONObject("gradient")?.optInt("points_capable") ?: 0,
+            (o.optJSONObject("gradient")?.optJSONArray("points") ?: JSONArray()).objs().mapNotNull { p ->
+                p.optJSONObject("color")?.optJSONObject("xy")?.let { ColorMath.xy(it.optDouble("x"), it.optDouble("y")) }
+            },
+            o.has("powerup"))
     }
 
     // ------------------------------------------------------------ hendelser (endringer med en gang)

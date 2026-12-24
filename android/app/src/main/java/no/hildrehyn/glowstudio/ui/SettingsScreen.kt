@@ -25,7 +25,7 @@ import no.hildrehyn.glowstudio.hue.MAX_BRIDGES
 import no.hildrehyn.glowstudio.tr
 
 @Composable
-fun SettingsScreen(store: HueStore, onDevices: () -> Unit = {}, onAreas: () -> Unit = {}) {
+fun SettingsScreen(store: HueStore, onDevices: () -> Unit = {}, onAreas: () -> Unit = {}, onWizard: () -> Unit = {}) {
     val ctx = LocalContext.current
     val demo by store.demo.collectAsState()
     val st by store.state.collectAsState()
@@ -52,6 +52,7 @@ fun SettingsScreen(store: HueStore, onDevices: () -> Unit = {}, onAreas: () -> U
                     (if (!demo) (store.client?.info?.ip ?: "") + " · " else "") + tr("%lld lights", st.lights.size))
                 SRow(Icons.Rounded.Lightbulb, tr("Devices"), tr("%lld lights", st.lights.size), onClick = onDevices)
                 SRow(Icons.Rounded.Tv, tr("Entertainment areas"), onClick = onAreas)
+                SRow(Icons.Rounded.AutoFixHigh, tr("Light wizard"), onClick = onWizard)
                 SRow(Icons.Rounded.Refresh, tr("Refresh")) { scope.launch { store.refresh() } }
                 SRow(Icons.Rounded.LinkOff, if (demo) tr("Leave demo mode") else tr("Forget this Bridge"), tint = Color(0xFFFF8A80)) {
                     if (demo) store.forget() else forget = true

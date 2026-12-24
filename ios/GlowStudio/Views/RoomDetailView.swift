@@ -93,6 +93,9 @@ struct RoomDetailView: View {
                         }
                     }
 
+                    // Legg til en scene du har i et annet rom, eller lag en fra et bilde
+                    RoomSceneExtras(room: room)
+
                     let fx = hue.effectsIn(room)
                     if !fx.isEmpty {
                         VStack(alignment: .leading, spacing: 10) {

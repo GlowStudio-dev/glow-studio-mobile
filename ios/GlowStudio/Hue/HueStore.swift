@@ -31,6 +31,9 @@ struct HueLight: Identifiable, Hashable {
     var effect = "no_effect"
     var archetype = ""
     var device = ""              // lamper med samme enhet (f.eks. Ensis opp/ned) hører sammen
+    var gradientPoints = 0       // gradient-lamper (Play-lysstripe, Festavia …): hvor mange farger lampen kan vise samtidig
+    var gradient: [Color] = []
+    var powerup = false          // støtter innstilling for hva lampen gjør etter strømbrudd
 }
 
 struct HueScene: Identifiable, Hashable {
@@ -97,6 +100,7 @@ final class HueStore: ObservableObject {
     /// Lagrede Bridger (opptil fem) og om brukeren er i ferd med å legge til en ny.
     @Published var savedBridges: [SavedBridge] = HueStore.loadSavedBridges()
     @Published var adding = false
+    @Published var demoVacation: [String] = []      // ferie-modus i demomodus (lagres ikke)
 
     init() { HueStoreRef.store = self }
 
@@ -360,6 +364,15 @@ final class HueStore: ObservableObject {
                                   effects: fx?["effect_values"] as? [String] ?? [], effect: fx?["status"] as? String ?? "no_effect",
                                   archetype: (l["metadata"] as? [String: Any])?["archetype"] as? String ?? "",
                                   device: (l["owner"] as? [String: Any])?["rid"] as? String ?? "")
+                if let gr = l["gradient"] as? [String: Any] {
+                    ls[id]?.gradientPoints = gr["points_capable"] as? Int ?? 0
+                    ls[id]?.gradient = (gr["points"] as? [[String: Any]] ?? []).compactMap { p in
+                        guard let xy = (p["color"] as? [String: Any])?["xy"] as? [String: Any],
+                              let x = xy["x"] as? Double, let y = xy["y"] as? Double else { return nil }
+                        return ColorMath.xyToColor(x: x, y: y)
+                    }
+                }
+                ls[id]?.powerup = l["powerup"] != nil
             }
             self.lights = ls
             for g in groups {

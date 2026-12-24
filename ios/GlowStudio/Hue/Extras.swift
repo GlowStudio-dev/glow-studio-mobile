@@ -1,0 +1,411 @@
+import SwiftUI
+import UIKit
+
+/// Ekstrafunksjoner (samme som PC-appen, extras.py): ferie-modus, scene fra bilde, smart fargefordeling,
+/// lampeveiviser (oppstart, bytt ut lampe, hvitt lys, finn lamper), gradient-lamper, Hue-appens automasjoner
+/// og kopiering av scener mellom rom.
+enum Extras {
+    // MARK: ferie-modus – lagres som Bridge-tidsplaner med tilfeldig tid (virker uten telefon)
+    static let vacationTag = "Glow Studio ferie"
+
+    static func randomLocaltime(hour: Int, minute: Int, spread: Int) -> String {
+        let s = max(0, min(90, spread))
+        var out = String(format: "W127/T%02d:%02d:00", hour, minute)
+        if s > 0 { out += String(format: "A%02d:%02d:00", s / 60, s % 60) }
+        return out
+    }
+
+    static func vacationBodies(groups: [String], key: String, on: (Int, Int), off: (Int, Int), spread: Int) -> [[String: Any]] {
+        var out: [[String: Any]] = []
+        for (i, g) in groups.enumerated() {
+            let start = (on.0 * 60 + on.1 + (i * 7) % 40) % 1440          // hvert rom litt forskjellig
+            let stop = (off.0 * 60 + off.1 + (i * 11) % 45) % 1440
+            out.append(["name": "Ferie på \(i + 1)", "description": vacationTag,
+                        "command": ["address": "/api/\(key)/groups/\(g)/action", "method": "PUT",
+                                    "body": ["on": true, "bri": 178, "ct": 370, "transitiontime": 20]],
+                        "localtime": randomLocaltime(hour: start / 60, minute: start % 60, spread: spread),
+                        "status": "enabled", "autodelete": false])
+            out.append(["name": "Ferie av \(i + 1)", "description": vacationTag,
+                        "command": ["address": "/api/\(key)/groups/\(g)/action", "method": "PUT",
+                                    "body": ["on": false, "transitiontime": 30]],
+                        "localtime": randomLocaltime(hour: stop / 60, minute: stop % 60, spread: spread),
+                        "status": "enabled", "autodelete": false])
+        }
+        return out
+    }
+
+    static func vacationIds(_ schedules: [String: Any]) -> [String] {
+        schedules.compactMap { id, raw in ((raw as? [String: Any])?["description"] as? String) == vacationTag ? id : nil }
+    }
+
+    /// Gruppene (v1-nummer) som har ferie-modus på.
+    static func vacationGroups(_ schedules: [String: Any]) -> [String] {
+        var out: [String] = []
+        for id in vacationIds(schedules) {
+            guard let raw = schedules[id] as? [String: Any], let addr = (raw["command"] as? [String: Any])?["address"] as? String else { continue }
+            let parts = addr.split(separator: "/")
+            if let i = parts.firstIndex(of: "groups"), parts.indices.contains(i + 1) {
+                let g = String(parts[i + 1])
+                if !out.contains(g) { out.append(g) }
+            }
+        }
+        return out
+    }
+
+    // MARK: scene fra bilde
+    /// De viktigste fargene i et bilde (hex), mest fargerike og vanligste først.
+    static func imagePalette(_ image: UIImage, count n: Int = 5) -> [String] {
+        let size = 64
+        guard let cg = image.cgImage else { return ["FFC46B"] }
+        var data = [UInt8](repeating: 0, count: size * size * 4)
+        guard let ctx = CGContext(data: &data, width: size, height: size, bitsPerComponent: 8, bytesPerRow: size * 4,
+                                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return ["FFC46B"] }
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: size, height: size))
+        var px: [SIMD3<Double>] = []
+        for i in stride(from: 0, to: data.count, by: 4) {
+            let p = SIMD3(Double(data[i]), Double(data[i + 1]), Double(data[i + 2]))
+            if max(p.x, p.y, p.z) / 255 < 0.12 { continue }          // nesten svart teller ikke
+            px.append(p)
+        }
+        return palette(px, count: n)
+    }
+
+    static func palette(_ px: [SIMD3<Double>], count n: Int) -> [String] {
+        guard !px.isEmpty else { return ["FFC46B"] }
+        func d(_ a: SIMD3<Double>, _ b: SIMD3<Double>) -> Double { let x = a - b; return (x * x).sum() }
+        var rng = SeededRandom(1)
+        var centers = [px[0]]
+        while centers.count < min(n, px.count) {                        // k-means++
+            let dist = px.map { p in centers.map { d(p, $0) }.min() ?? 0 }
+            let tot = max(1, dist.reduce(0, +))
+            var x = Double.random(in: 0..<tot, using: &rng)
+            var pick = px.last!
+            for (p, dd) in zip(px, dist) { x -= dd; if x <= 0 { pick = p; break } }
+            centers.append(pick)
+        }
+        var groups: [[SIMD3<Double>]] = []
+        for _ in 0..<12 {
+            groups = Array(repeating: [], count: centers.count)
+            for p in px {
+                let i = centers.indices.min { d(p, centers[$0]) < d(p, centers[$1]) } ?? 0
+                groups[i].append(p)
+            }
+            centers = centers.indices.map { i in groups[i].isEmpty ? centers[i] : groups[i].reduce(SIMD3<Double>(), +) / Double(groups[i].count) }
+        }
+        var scored: [(Double, String)] = []
+        for (c, g) in zip(centers, groups) {
+            let hexRaw = String(format: "%02X%02X%02X", Int(c.x), Int(c.y), Int(c.z))
+            let (h, s, _) = Generator.hsv(hexRaw)
+            scored.append((Double(g.count) * (0.35 + s), Generator.hex(h, min(1, s * 1.25 + 0.1), 1)))
+        }
+        var out: [String] = []
+        for (_, hx) in scored.sorted(by: { $0.0 > $1.0 }) {
+            let v = rgb(hx)
+            if out.allSatisfy({ d(rgb($0), v) > 1600 }) { out.append(hx) }
+        }
+        return Array(out.prefix(n))
+    }
+
+    static func rgb(_ hex: String) -> SIMD3<Double> {
+        let v = UInt32(hex.prefix(6), radix: 16) ?? 0
+        return SIMD3(Double((v >> 16) & 255), Double((v >> 8) & 255), Double(v & 255))
+    }
+
+    static func paletteDrafts(_ lights: [HueLight], colors: [String], brightness: Double = 70) -> [String: Draft] {
+        let cols = colors.isEmpty ? ["FFC46B"] : colors
+        var out: [String: Draft] = [:]
+        for (i, l) in lights.sorted(by: { $0.name < $1.name }).enumerated() {
+            let hx = cols[i % cols.count]
+            let (_, s, v) = Generator.hsv(hx)
+            out[l.id] = Draft(hex: hx, brightness: max(5, min(100, brightness * (0.85 + 0.3 * v) - 10 * (1 - s))))
+        }
+        return out
+    }
+
+    // MARK: smart fargefordeling – fargene glir fra den ene siden av rommet til den andre (etter Min bolig)
+    static func lampPositions() -> [String: (Double, Double)] {
+        let f = HomeStore.docs.appendingPathComponent("home_plan.json")
+        guard let plan = try? JSONDecoder().decode(HomePlan.self, from: Data(contentsOf: f)) else { return [:] }
+        var out: [String: (Double, Double)] = [:]
+        for fl in plan.floors { for l in fl.lamps { out[l.lid] = (l.x, l.y) } }
+        return out
+    }
+
+    static func spatial(_ drafts: [String: Draft], positions: [String: (Double, Double)]) -> [String: Draft] {
+        let placed = drafts.keys.filter { positions[$0] != nil }
+        guard placed.count >= 2 else { return drafts }
+        let xs = placed.map { positions[$0]!.0 }, ys = placed.map { positions[$0]!.1 }
+        let cx = xs.reduce(0, +) / Double(xs.count), cy = ys.reduce(0, +) / Double(ys.count)
+        var sxx = 0.0, syy = 0.0, sxy = 0.0
+        for (x, y) in zip(xs, ys) { sxx += (x - cx) * (x - cx); syy += (y - cy) * (y - cy); sxy += (x - cx) * (y - cy) }
+        let ang = 0.5 * atan2(2 * sxy, sxx - syy)
+        let ax = cos(ang), ay = sin(ang)
+        var proj: [String: Double] = [:]
+        for l in placed { proj[l] = (positions[l]!.0 - cx) * ax + (positions[l]!.1 - cy) * ay }
+        let lo = proj.values.min() ?? 0, hi = proj.values.max() ?? 0
+        let cols = Array(Set(placed.map { drafts[$0]!.hex })).sorted { Generator.hsv($0).0 < Generator.hsv($1).0 }
+        var out = drafts
+        for l in placed {
+            let t = hi == lo ? 0 : (proj[l]! - lo) / (hi - lo)
+            var hx = cols[0]
+            if cols.count > 1 {
+                let pos = t * Double(cols.count - 1)
+                let i = min(cols.count - 2, Int(pos))
+                hx = LiveFx.mix(cols[i], cols[i + 1], pos - Double(i))
+            }
+            out[l]?.hex = hx
+        }
+        return out
+    }
+
+    // MARK: Hue-appens automasjoner
+    struct HueAutomation: Identifiable {
+        let id: String
+        var name: String
+        var kind: String
+        var enabled: Bool
+        var group: String?
+        var when: String
+    }
+
+    static func scriptName(_ raw: String) -> String {
+        switch raw.lowercased() {
+        case "basic goto scene": return String(localized: "Scene at a set time")
+        case "natural light": return String(localized: "Natural light")
+        case "coming home": return String(localized: "Coming home")
+        case "leaving home": return String(localized: "Leaving home")
+        case "timers", "countdown timer": return String(localized: "Timer")
+        case "lights out": return String(localized: "Lights off")
+        default: return raw.isEmpty ? String(localized: "Hue automation") : raw
+        }
+    }
+
+    /// Alle automasjoner fra Hue-appen som ikke er vekking/leggetid/tidtaker (de vises allerede) eller hører til en bryter/sensor.
+    static func hueAutomations(instances: [[String: Any]], scripts: [[String: Any]], known: Set<String>) -> [HueAutomation] {
+        instances.compactMap { inst in
+            guard let id = inst["id"] as? String, !known.contains(id) else { return nil }
+            let cfg = inst["configuration"] as? [String: Any] ?? [:]
+            if cfg["device"] != nil || cfg["source"] != nil || cfg["motion_sensor"] != nil { return nil }
+            let sid = inst["script_id"] as? String
+            let script = scripts.first { $0["id"] as? String == sid }
+            let sname = ((script?["metadata"] as? [String: Any])?["name"] as? String) ?? ""
+            let lname = sname.lowercased()
+            if lname.contains("wake") || lname.contains("sleep") || lname.hasPrefix("timer") { return nil }
+            let whereList = cfg["where"] as? [[String: Any]] ?? []
+            let group = (whereList.first?["group"] as? [String: Any])?["rid"] as? String
+            let when = cfg["when"] as? [String: Any] ?? cfg["when_extended"] as? [String: Any] ?? [:]
+            let tp = when["time_point"] as? [String: Any] ?? ((when["start_at"] as? [String: Any])?["time_point"] as? [String: Any]) ?? [:]
+            var text = ""
+            switch tp["type"] as? String {
+            case "time":
+                let t = tp["time"] as? [String: Any] ?? [:]
+                text = String(format: "%02d:%02d", t["hour"] as? Int ?? 0, t["minute"] as? Int ?? 0)
+            case "sunset", "sunrise":
+                let off = (tp["offset"] as? [String: Any])?["minutes"] as? Int ?? 0
+                text = (tp["type"] as? String == "sunset") ? String(localized: "Sunset") : String(localized: "Sunrise")
+                if off != 0 { text += " \(off > 0 ? "+" : "−")\(abs(off)) min" }
+            default: break
+            }
+            return HueAutomation(id: id, name: ((inst["metadata"] as? [String: Any])?["name"] as? String) ?? scriptName(sname),
+                                 kind: scriptName(sname), enabled: inst["enabled"] as? Bool ?? true, group: group, when: text)
+        }
+    }
+
+    // MARK: lampeveiviser
+    static let powerupPresets: [(String, String)] = [
+        ("safety", String(localized: "Normal light (recommended)")),
+        ("powerfail", String(localized: "As before the power cut")),
+        ("last_on_state", String(localized: "Last colour and brightness")),
+    ]
+
+    /// Scener der den gamle lampen er med: den nye får samme innstilling.
+    static func replacePlan(scenes: [[String: Any]], old: String, new: String) -> [(String, [[String: Any]])] {
+        scenes.compactMap { s in
+            guard let id = s["id"] as? String, let acts = s["actions"] as? [[String: Any]],
+                  let o = acts.first(where: { ($0["target"] as? [String: Any])?["rid"] as? String == old }) else { return nil }
+            var out = acts.filter { let r = ($0["target"] as? [String: Any])?["rid"] as? String; return r != old && r != new }
+            out.append(["target": ["rid": new, "rtype": "light"], "action": o["action"] ?? [:]])
+            return (id, out)
+        }
+    }
+
+    static func serials(_ text: String) -> [String] {
+        var out: [String] = []
+        let ns = text as NSString
+        let re = try? NSRegularExpression(pattern: "[0-9A-Fa-f]{6}")
+        for m in re?.matches(in: text, range: NSRange(location: 0, length: ns.length)) ?? [] {
+            let s = ns.substring(with: m.range).uppercased()
+            if !out.contains(s) { out.append(s) }
+        }
+        return Array(out.prefix(10))
+    }
+}
+
+extension HueStore {
+    // MARK: ferie-modus
+    func vacationStatus() async -> [String] {
+        guard !demo, let c = client, let obj = try? await c.v1("GET", "/schedules") as? [String: Any] else { return demoVacation }
+        return Extras.vacationGroups(obj)
+    }
+
+    func startVacation(rooms: [HueRoom], on: (Int, Int), off: (Int, Int), spread: Int) async throws {
+        let nums = rooms.compactMap { ScheduleCodec.v1Number($0.idV1) }
+        if demo { demoVacation = nums; return }
+        guard let c = client, let b = bridge else { throw HueError.notConnected }
+        await stopVacation()
+        for body in Extras.vacationBodies(groups: nums, key: b.key, on: on, off: off, spread: spread) {
+            _ = try await c.v1("POST", "/schedules", body: body)
+        }
+    }
+
+    func stopVacation() async {
+        if demo { demoVacation = []; return }
+        guard let c = client, let obj = try? await c.v1("GET", "/schedules") as? [String: Any] else { return }
+        for id in Extras.vacationIds(obj) { _ = try? await c.v1("DELETE", "/schedules/\(id)") }
+    }
+
+    // MARK: Hue-appens automasjoner
+    func loadHueAutomations() async -> [Extras.HueAutomation] {
+        if demo {
+            return [Extras.HueAutomation(id: "demo-ute", name: String(localized: "Outdoor lights"), kind: String(localized: "Scene at a set time"),
+                                         enabled: true, group: rooms.first?.id, when: String(localized: "Sunset") + " −15 min")]
+        }
+        guard let c = client, let inst = try? await c.get("behavior_instance") else { return [] }
+        let scripts = (try? await c.get("behavior_script")) ?? []
+        return Extras.hueAutomations(instances: inst, scripts: scripts, known: [])
+    }
+
+    func setHueAutomation(_ id: String, enabled: Bool) async {
+        guard !demo, let c = client else { return }
+        try? await c.put("behavior_instance", id, ["enabled": enabled])
+    }
+
+    // MARK: kopier scene til et annet rom
+    func copyScene(_ s: HueScene, to room: HueRoom) async throws {
+        let targets = lightsIn(room).sorted { $0.name < $1.name }
+        guard !targets.isEmpty else { throw HueError.bad(String(localized: "The room has no lights.")) }
+        if demo {
+            scenes.append(HueScene(id: UUID().uuidString, name: s.name, groupId: room.id, colors: s.colors))
+            return
+        }
+        guard let c = client else { throw HueError.notConnected }
+        guard let raw = try await c.get("scene").first(where: { $0["id"] as? String == s.id }) else { throw HueError.bad("scene") }
+        var src = (raw["actions"] as? [[String: Any]] ?? []).compactMap { $0["action"] as? [String: Any] }
+        if src.isEmpty {
+            src = ((raw["palette"] as? [String: Any])?["color"] as? [[String: Any]] ?? []).compactMap { p in
+                guard let col = p["color"] else { return nil }
+                return ["on": ["on": true], "color": col, "dimming": p["dimming"] ?? ["brightness": 70]]
+            }
+        }
+        guard !src.isEmpty else { throw HueError.bad(String(localized: "The scene has no colours that can be copied.")) }
+        let actions: [[String: Any]] = targets.enumerated().map { i, l in
+            var a = src[i % src.count]
+            if a["color"] != nil && !l.hasColor {                        // hvit lampe: bruk varm hvit i stedet for farge
+                a.removeValue(forKey: "color")
+                if l.hasCT { a["color_temperature"] = ["mirek": 370] }
+            }
+            if a["color_temperature"] != nil && !l.hasCT { a.removeValue(forKey: "color_temperature") }
+            a.removeValue(forKey: "gradient")
+            a.removeValue(forKey: "effects")
+            return ["target": ["rid": l.id, "rtype": "light"], "action": a]
+        }
+        var body: [String: Any] = ["type": "scene", "metadata": ["name": String(s.name.prefix(32))],
+                                   "group": ["rid": room.id, "rtype": room.isZone ? "zone" : "room"], "actions": actions]
+        if let pal = raw["palette"] as? [String: Any] {
+            var p: [String: Any] = [:]
+            for k in ["color", "color_temperature", "dimming"] { if let v = pal[k] as? [Any], !v.isEmpty { p[k] = v } }
+            if !p.isEmpty { body["palette"] = p; body["speed"] = raw["speed"] ?? 0.4 }
+        }
+        _ = try await c.post("scene", body)
+        await refresh()
+    }
+
+    // MARK: lampeveiviser
+    func setPowerup(_ ids: [String], preset: String) async throws {
+        if demo { return }
+        guard let c = client else { throw HueError.notConnected }
+        for id in ids where lights[id]?.powerup == true { try await c.put("light", id, ["powerup": ["preset": preset]]) }
+    }
+
+    /// Dagslys (ca. 5500 K, full styrke) eller glødelampe (ca. 2200 K, dempet).
+    func setWhite(_ ids: [String], daylight: Bool) async {
+        for id in ids {
+            guard let l = lights[id] else { continue }
+            let m = daylight ? 182.0 : 454.0
+            let mirek = min(l.mirek.upperBound, max(l.mirek.lowerBound, m))
+            let bri = daylight ? 100.0 : 60.0
+            var body: [String: Any] = ["on": ["on": true], "dimming": ["brightness": bri]]
+            if l.hasCT { body["color_temperature"] = ["mirek": Int(mirek)] }
+            await writeLight(id, body, color: ColorMath.mirekToColor(mirek), brightness: bri, on: true)
+        }
+    }
+
+    func replaceLight(old: String, new: String) async throws {
+        guard let o = lights[old], let n = lights[new], old != new else { throw HueError.bad(String(localized: "Choose two different lights.")) }
+        if demo { lights[new]?.name = o.name; return }
+        guard let c = client else { throw HueError.notConnected }
+        for (sid, acts) in Extras.replacePlan(scenes: try await c.get("scene"), old: old, new: new) {
+            try await c.put("scene", sid, ["actions": acts])
+        }
+        // samme rom som den gamle
+        if let room = rooms.first(where: { !$0.isZone && $0.lightIds.contains(old) }), !room.lightIds.contains(new),
+           let raw = try await c.get("room").first(where: { $0["id"] as? String == room.id }) {
+            var children = raw["children"] as? [[String: Any]] ?? []
+            if !n.device.isEmpty && !children.contains(where: { $0["rid"] as? String == n.device }) {
+                children.append(["rid": n.device, "rtype": "device"])
+                try await c.put("room", room.id, ["children": children])
+            }
+        }
+        let oldName = o.name
+        if !o.device.isEmpty { try? await c.put("device", o.device, ["metadata": ["name": String((oldName + " (" + String(localized: "old") + ")").prefix(32))]]) }
+        if !n.device.isEmpty { try await c.put("device", n.device, ["metadata": ["name": String(oldName.prefix(32))]]) }
+        await refresh()
+    }
+
+    func searchLights(serials: [String]) async throws {
+        if demo { return }
+        guard let c = client else { throw HueError.notConnected }
+        guard let d = try await c.get("zigbee_device_discovery").first, let id = d["id"] as? String else {
+            throw HueError.bad(String(localized: "The Bridge does not support light search."))
+        }
+        var action: [String: Any] = ["action_type": "search"]
+        if !serials.isEmpty { action["search_codes"] = serials }
+        try await c.put("zigbee_device_discovery", id, ["action": action])
+    }
+
+    func touchlink() async throws {
+        if demo { return }
+        guard let c = client else { throw HueError.notConnected }
+        _ = try await c.v1("PUT", "/config", body: ["touchlink": true])
+    }
+
+    // MARK: gradient-lamper
+    func setGradient(_ id: String, colors: [Color]) async {
+        guard let l = lights[id], l.gradientPoints >= 2 else { return }
+        let pts = colors.prefix(l.gradientPoints).map { c -> [String: Any] in
+            let (x, y) = Generator.xy(c.hexString)
+            return ["color": ["xy": ["x": x, "y": y]]]
+        }
+        lights[id]?.gradient = Array(colors.prefix(l.gradientPoints))
+        lights[id]?.color = colors.first ?? l.color
+        lights[id]?.on = true
+        guard !demo, let c = client, pts.count >= 2 else { return }
+        try? await c.put("light", id, ["on": ["on": true], "gradient": ["points": pts]])
+    }
+
+    /// Nytt navn på en lampe. Lagres på lampen, og på enheten når den bare har denne ene lampen (Ensis opp/ned beholder enhetsnavnet).
+    func renameLight(_ id: String, to name: String) async throws {
+        let clean = String(name.trimmingCharacters(in: .whitespaces).prefix(32))
+        guard !clean.isEmpty else { throw HueError.bad(String(localized: "The name must be 1–32 characters.")) }
+        lights[id]?.name = clean
+        if demo { return }
+        guard let c = client, let l = lights[id] else { throw HueError.notConnected }
+        try await c.put("light", id, ["metadata": ["name": clean]])
+        if !l.device.isEmpty && lights.values.filter({ $0.device == l.device }).count <= 1 {
+            try await c.put("device", l.device, ["metadata": ["name": clean]])
+        }
+    }
+
+    /// Rommet (ikke sone) som lampen hører til.
+    func roomOf(_ lightId: String) -> HueRoom? { rooms.first { !$0.isZone && $0.lightIds.contains(lightId) } }
+}

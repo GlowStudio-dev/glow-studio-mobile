@@ -9,7 +9,7 @@ struct GlowStudioApp: App {
     @StateObject private var apple = AppleHomeStore()
     @Environment(\.scenePhase) private var phase
 
-    init() { WatchBridge.shared.activate(); _ = ProStore.shared }
+    init() { WatchBridge.shared.activate(); _ = ProStore.shared; _ = HomeAway.shared }   // HomeAway må lages ved oppstart for å få beskjed om hjemme/borte
 
     var body: some Scene {
         WindowGroup {

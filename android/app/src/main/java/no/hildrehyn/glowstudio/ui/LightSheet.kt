@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -51,13 +52,16 @@ fun LightSheet(store: HueStore, ids: List<String>, onDismiss: () -> Unit) {
         hasColor = all.any { it.hasColor }, hasCT = all.any { it.hasCT })
     fun toggle() { val on = !l.on; all.filter { it.on != on }.forEach { store.toggleLight(it.id) } }
     var mode by remember { mutableIntStateOf(if (l.hasColor) 0 else 1) }
+    var renaming by remember { mutableStateOf(false) }
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Color(0xFF14151C)) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 LightGlyph(Symbols.light(l.archetype), l.on, l.color) { toggle() }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(l.name, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text(l.name, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                        modifier = if (!many) Modifier.clickable { renaming = true } else Modifier)
                     Text(if (l.on) "${l.brightness.toInt()} %" else tr("Off"), color = Color.White.copy(alpha = 0.6f))
                 }
                 Switch(l.on, { Haptics.toggle(view, it); toggle() })
@@ -91,9 +95,18 @@ fun LightSheet(store: HueStore, ids: List<String>, onDismiss: () -> Unit) {
                 }
             }
             Spacer(Modifier.height(8.dp))
-            TextButton(onClick = { ids.forEach { store.identify(it) } }) { Text(tr("Blink to find")) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = { ids.forEach { store.identify(it) } }) { Text(tr("Blink to find")) }
+                if (!many) TextButton(onClick = { renaming = true }) { Text(tr("Rename")) }
+            }
+            // Gradient-lamper (Play-lysstripe, Festavia …): flere farger i samme lampe
+            if (!many && first.gradientPoints >= 2) { Spacer(Modifier.height(8.dp)); GradientEditor(store, first) }
+            // Lagre det du har stilt inn i en scene på Bridge
+            Spacer(Modifier.height(12.dp))
+            LightSheetSave(store, ids)
         }
     }
+    if (renaming) RenameLightDialog(store, first.id) { renaming = false }
 }
 
 @Composable

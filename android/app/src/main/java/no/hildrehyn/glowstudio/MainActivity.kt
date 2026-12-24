@@ -113,7 +113,8 @@ fun App(store: HueStore, startTab: String?, startRoom: String?, startLight: Stri
             composable("templates") { TemplatesScreen(store) { nav.popBackStack() } }
             composable("plan") { ProGate(Icons.Rounded.ViewInAr, Color(0xFF5CE1E6), tr("My home in 3D"), tr("Scan your rooms and see the light in 3D and AR.")) { no.hildrehyn.glowstudio.plan.PlanScreen(store, home, startPlan3D, startWalk) } }
             composable("automation") { ProGate(Icons.Rounded.Bolt, Color(0xFFFFA94D), tr("Automation"), tr("Wake-up, bedtime, timers and scenes at set times – runs on the Bridge.")) { AutomationScreen(store) } }
-            composable("settings") { SettingsScreen(store, { nav.navigate("devices") }, { nav.navigate("areas") }) }
+            composable("settings") { SettingsScreen(store, { nav.navigate("devices") }, { nav.navigate("areas") }, { nav.navigate("wizard") }) }
+            composable("wizard") { LampWizardScreen(store) { nav.popBackStack() } }
             composable("devices") { DevicesScreen(store) { nav.popBackStack() } }
             composable("areas") { EntertainmentScreen(store) { nav.popBackStack() } }
         }

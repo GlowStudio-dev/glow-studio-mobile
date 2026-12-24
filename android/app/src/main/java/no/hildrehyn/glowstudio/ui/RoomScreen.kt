@@ -108,6 +108,8 @@ fun RoomScreen(store: HueStore, roomId: String, openLight: String? = null, openM
                         }
                     }
                 }
+                // Legg til en scene fra et annet rom, eller lag en fra et bilde
+                item(span = { GridItemSpan(maxLineSpan) }) { RoomSceneExtras(store, r) }
                 // Levende effekter (som på PC): fyrverkeri, stearinlys, julelys, snøfall …
                 item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle(tr("Live effects")) }
                 item(span = { GridItemSpan(maxLineSpan) }) {
