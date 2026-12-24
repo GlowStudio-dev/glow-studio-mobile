@@ -92,10 +92,12 @@ workflows:
                 xcrun simctl terminate "$DEV" no.hildrehyn.glowstudio 2>/dev/null || true
                 xcrun simctl launch "$DEV" no.hildrehyn.glowstudio -AppleLanguages "($L)" -AppleLocale $LOC -GlowDemo YES "$@"
                 sleep 5
-                xcrun simctl io "$DEV" recordVideo --codec h264 --force "media/${TAG}_${L}_${name}.mp4" &
+                xcrun simctl io "$DEV" recordVideo --codec h264 --force "media/${TAG}_${L}_${name}.mp4" > /tmp/rec.log 2>&1 &
                 REC=$!
+                for i in $(seq 1 20); do grep -q "Recording started" /tmp/rec.log && break; sleep 0.5; done
                 sleep $secs
-                kill -INT $REC; wait $REC 2>/dev/null
+                for i in $(seq 1 20); do kill -INT $REC 2>/dev/null || break; sleep 1; kill -0 $REC 2>/dev/null || break; done
+                wait $REC 2>/dev/null || true
                 xcrun simctl io "$DEV" screenshot "media/${TAG}_${L}_${name}.png"
               }
               shot 1-home 4 -GlowTab 0
