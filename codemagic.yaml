@@ -37,10 +37,17 @@ workflows:
           xcodebuild -project GlowStudio.xcodeproj -scheme GlowStudio -configuration Release \
             -destination 'generic/platform=iOS' -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) GLOW_UNLOCKED' \
             HUE_CLIENT_SECRET="$HUE_CLIENT_SECRET" build | tee build.log | xcpretty || { grep -E "error:" build.log | head -40; exit 1; }
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/GlowStudio.app Payload/
           zip -qry GlowStudio-usignert.ipa Payload
+      - name: Sjekk at Apple TV-appen bygger (simulator)
+        script: |
+          set -o pipefail
+          cd ios
+          xcodebuild -project GlowStudio.xcodeproj -scheme GlowTV -destination 'generic/platform=tvOS Simulator' \
+            -configuration Debug CODE_SIGNING_ALLOWED=NO build | tee tv.log | xcpretty || { grep -E "error:" tv.log | head -40; exit 1; }
     artifacts:
       - ios/GlowStudio-usignert.ipa
       - ios/build.log

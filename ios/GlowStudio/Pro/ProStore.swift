@@ -26,7 +26,11 @@ final class ProStore: ObservableObject {
 
     /// Skjermbilder og demo i skyen: -GlowDemo YES eller -GlowPro YES låser opp alt (kjøp kan likevel testes).
     static var forced: Bool {
-        UserDefaults.standard.bool(forKey: "GlowPro") || UserDefaults.standard.bool(forKey: "GlowDemo")
+        #if GLOW_UNLOCKED
+        return true     // din egen testversjon (usignert IPA via Sideloadly) – App Store-kjøp virker ikke der
+        #else
+        return UserDefaults.standard.bool(forKey: "GlowPro") || UserDefaults.standard.bool(forKey: "GlowDemo")
+        #endif
     }
 
     private init() {

@@ -46,7 +46,8 @@ object ProStore {
 
     fun init(ctx: Context, demo: Boolean) {
         prefs = ctx.getSharedPreferences("glow_pro", Context.MODE_PRIVATE)
-        forced = demo
+        // testversjonen (debug-APK) har alt låst opp – Google Play-kjøp virker bare i versjonen fra Play
+        forced = demo || no.hildrehyn.glowstudio.BuildConfig.DEBUG
         _isPro.value = forced || prefs.getBoolean("cached", false)
         if (client != null) { refresh(); return }
         client = BillingClient.newBuilder(ctx.applicationContext)
@@ -62,7 +63,7 @@ object ProStore {
         })
     }
 
-    fun setDemo(demo: Boolean) { forced = demo; _isPro.value = demo || _active.value != null }
+    fun setDemo(demo: Boolean) { forced = demo || no.hildrehyn.glowstudio.BuildConfig.DEBUG; _isPro.value = forced || _active.value != null }
 
     private fun loadPlans() {
         val c = client ?: return
