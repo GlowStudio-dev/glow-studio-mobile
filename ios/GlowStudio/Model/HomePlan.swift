@@ -166,7 +166,10 @@ final class HomeStore: ObservableObject {
 
     var floor: Floor? { plan.floors.indices.contains(floorIndex) ? plan.floors[floorIndex] : nil }
 
+    private(set) var isDemo = false
+
     func save() {
+        if isDemo { return }                                   // eksempelboligen skal aldri lagres over den ekte planen
         plan.updated = Int(Date().timeIntervalSince1970)
         if let d = try? JSONEncoder().encode(plan) { try? d.write(to: file, options: .atomic) }
     }
@@ -174,6 +177,7 @@ final class HomeStore: ObservableObject {
     /// Eksempelbolig for demomodus (lagres ikke).
     func loadDemoIfEmpty() {
         guard plan.floors.isEmpty else { return }
+        isDemo = true
         var f = Floor(name: String(localized: "Apartment"))
         f.rooms = [PlanRoom(name: String(localized: "Living room"), gid: "r1", x: 0, y: 0, w: 5.2, h: 4.2, height: 2.5),
                    PlanRoom(name: String(localized: "Kitchen"), gid: "r2", x: 5.2, y: 0, w: 3.2, h: 3.0, height: 2.5),
@@ -299,6 +303,27 @@ extension HomeStore {
             if best == nil || d < best!.0 { best = (d, nx, ny) }
         }
         return best.map { ($0.1, $0.2) }
+    }
+
+    /// Rydder bort lamper og rom-koblinger som ikke finnes på Bridgen (f.eks. fra eksempelboligen eller en annen Bridge),
+    /// ellers ser lampene ut til å virke i planen uten at noe skjer i virkeligheten. Returnerer antall lamper som ble fjernet.
+    @discardableResult
+    func clean(hue: HueStore) -> Int {
+        guard !isDemo, !hue.demo, !hue.lights.isEmpty, !hue.rooms.isEmpty else { return 0 }
+        let ids = Set(hue.lights.keys), rooms = Set(hue.rooms.map(\.id))
+        var removed = 0, changed = false
+        for fi in plan.floors.indices {
+            let before = plan.floors[fi].lamps.count
+            plan.floors[fi].lamps.removeAll { !$0.lid.hasPrefix("hk:") && !ids.contains($0.lid) }
+            removed += before - plan.floors[fi].lamps.count
+            for ri in plan.floors[fi].rooms.indices {
+                let g = plan.floors[fi].rooms[ri].allGids
+                let ok = g.filter { rooms.contains($0) }
+                if ok != g { plan.floors[fi].rooms[ri].setGids(ok); changed = true }
+            }
+        }
+        if removed > 0 || changed { save() }
+        return removed
     }
 
     /// {lampe: Hue-rom} – bare ekte rom, ikke soner.

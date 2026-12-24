@@ -16,6 +16,16 @@ struct RoomsView: View {
         NavigationStack(path: $path) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
+                    if !hue.demo && !hue.hasLoaded {                      // første gang: vis at vi kobler til i stedet for en tom side
+                        HStack(spacing: 12) {
+                            ProgressView()
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(String(localized: "Connecting to the Hue Bridge …")).font(.subheadline.weight(.semibold))
+                                Text(hue.bridge.map { $0.ip } ?? "").font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        .padding(14).frame(maxWidth: .infinity, alignment: .leading).glassCard()
+                    }
                     summary
                     if !hue.scenes.isEmpty { favourites }
                     if !realRooms.isEmpty {

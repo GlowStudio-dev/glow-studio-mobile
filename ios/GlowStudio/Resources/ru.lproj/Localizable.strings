@@ -409,3 +409,22 @@
 "Choose several if e.g. the living room and kitchen share a room. The lights in these Hue rooms stay inside this room on the plan." = "Выберите несколько, если, например, гостиная и кухня – одно помещение. Лампы этих комнат Hue остаются внутри этой комнаты на плане.";
 
 "Shows lights from the Home app next to your Hue lights – for example Plejd (with Plejd Gateway), IKEA, Nanoleaf, LIFX and Eve. Rooms with the same name are joined, and the lights can be placed in My home. Hue lamps are still controlled directly through the Bridge." = "Показывает свет из приложения «Дом» рядом с лампами Hue – например Plejd (с Plejd Gateway), IKEA, Nanoleaf, LIFX и Eve. Комнаты с одинаковым названием объединяются, а лампы можно разместить в «Мой дом». Лампы Hue по-прежнему управляются напрямую через Bridge.";
+
+/* Julescener og 8-bit */
+"Christmas Eve" = "Сочельник";
+"Candlelight, deep red and pine green" = "Свет свечей, глубокий красный и хвойный зелёный";
+"Christmas tree" = "Ёлка";
+"Pine green with twinkling red, gold and blue" = "Хвойный зелёный с мерцающим красным, золотым и синим";
+"Snowfall" = "Снегопад";
+"Icy white and pale blue like a winter night" = "Ледяной белый и бледно-голубой, как зимняя ночь";
+"Gingerbread" = "Пряник";
+"Warm cinnamon, caramel and icing" = "Тёплая корица, карамель и глазурь";
+"Santa’s workshop" = "Мастерская Санты";
+"Cheerful red, white, green and gold" = "Весёлые красный, белый, зелёный и золотой";
+"8-bit adventure" = "8-битное приключение";
+"Bright retro-game red, blue, yellow and green" = "Яркие ретро-игровые красный, синий, жёлтый и зелёный";
+"No homes found in Apple Home. Test versions installed with Sideloadly can lack permission to use Apple Home – the version from the App Store has it. Also check Settings → Privacy & Security → HomeKit." = "В Apple Дом не найдено ни одного дома. Тестовым версиям, установленным через Sideloadly, может не хватать доступа к Apple Дом – у версии из App Store он есть. Проверьте также Настройки → Конфиденциальность и безопасность → HomeKit.";
+"Tap a lamp to turn it on or off, and drag it to move it. Tap a room to turn the whole room on or off." = "Нажмите на лампу, чтобы включить или выключить её, и перетащите, чтобы переместить. Нажмите на комнату – для всей комнаты.";
+"Connecting to the Hue Bridge …" = "Подключение к Hue Bridge …";
+"Tap a lamp to turn it on or off, drag it to move it, and hold it for more. Tap a room to link it to a Hue room." = "Нажмите на лампу, чтобы включить или выключить её, перетащите, чтобы переместить, и удерживайте для других действий. Нажмите на комнату, чтобы связать её с комнатой Hue.";
+"Drag to turn, pinch to zoom. Tap a lamp to turn it on or off, hold it to choose it." = "Тяните, чтобы вращать, сводите пальцы для масштаба. Нажмите на лампу, чтобы включить или выключить её, удерживайте, чтобы выбрать.";

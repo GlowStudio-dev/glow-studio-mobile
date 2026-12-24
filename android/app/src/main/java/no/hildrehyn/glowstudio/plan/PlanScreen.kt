@@ -159,7 +159,7 @@ fun PlanScreen(store: HueStore, home: HomeStore, start3D: Boolean = false, start
                     Icon(Icons.Rounded.ChevronRight, null)
                 }
             }
-            Text(if (show3D) tr("Drag to turn, pinch to zoom. Tap a lamp to choose it.") else tr("Drag the lamps to where they are. Tap a room to link it to a Hue room."),
+            Text(if (show3D) tr("Drag to turn, pinch to zoom. Tap a lamp to turn it on or off, hold it to choose it.") else tr("Tap a lamp to turn it on or off, drag it to move it, and hold it for more. Tap a room to link it to a Hue room."),
                 fontSize = 11.sp, color = Color.White.copy(alpha = 0.45f), modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
         }
     }
@@ -204,7 +204,7 @@ private fun Plan2D(store: HueStore, home: HomeStore, floor: Floor, st: HueState,
                 if (sr != null && c != null && sr.points.size > 3) {           // hold på et hjørne for å fjerne det
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     home.updateRoom(sr.id) { it.withPoints(it.points.filterIndexed { i, _ -> i != c }) }
-                }
+                } else lampAt(o)?.let { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onSelect(it.lid) }   // hold på en lampe: høyde m.m.
             }) { o ->
                 val sr = shapeOf()
                 if (sr != null) {
@@ -217,7 +217,7 @@ private fun Plan2D(store: HueStore, home: HomeStore, floor: Floor, st: HueState,
                     if (cornerAt(o) != null) return@detectTapGestures
                 }
                 val l = lampAt(o)
-                if (l != null) { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onSelect(l.lid) }
+                if (l != null) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); store.toggleLight(l.lid) }   // trykk: av/på i virkeligheten
                 else { val (x, y) = toPlan(o); home.roomAt(x, y)?.let(onRoom) ?: onSelect(null) }
             }
         }
@@ -362,7 +362,10 @@ private fun Plan3D(store: HueStore, home: HomeStore, floor: Floor, st: HueState,
             }
         }
         .pointerInput(Unit) {
-            detectTapGestures { o -> onSelect(hits.minByOrNull { (it.value - o).getDistance() }?.takeIf { (it.value - o).getDistance() < 48f }?.key) }
+            detectTapGestures(onLongPress = { o -> onSelect(hits.minByOrNull { (it.value - o).getDistance() }?.takeIf { (it.value - o).getDistance() < 48f }?.key) }) { o ->
+                val lid = hits.minByOrNull { (it.value - o).getDistance() }?.takeIf { (it.value - o).getDistance() < 48f }?.key
+                if (lid != null) store.toggleLight(lid) else onSelect(null)            // trykk: av/på, hold: velg lampen
+            }
         }) {
         frame.let { }
         hits = Render3D.draw(this, floor, st, cam, selected)
@@ -387,12 +390,13 @@ private fun WalkStick(cam: Camera3D, modifier: Modifier) {
                     var d = p - c; val l = d.getDistance(); if (l > radius) d = d * (radius / l)
                     knob = d; WalkState.stick = (d.x / radius) to (d.y / radius)
                 }
-                set(down.position)
-                do {
-                    val ev = awaitPointerEvent()
-                    ev.changes.forEach { set(it.position); it.consume() }
-                } while (ev.changes.any { it.pressed })
-                knob = Offset.Zero; WalkState.stick = 0f to 0f
+                try {
+                    set(down.position)
+                    do {
+                        val ev = awaitPointerEvent()
+                        ev.changes.forEach { set(it.position); it.consume() }
+                    } while (ev.changes.any { it.pressed })
+                } finally { knob = Offset.Zero; WalkState.stick = 0f to 0f }     // også når berøringen avbrytes – ellers gikk du videre av deg selv
             }
         }, contentAlignment = Alignment.Center) {
         Box(Modifier.offset((knob.x / 3).dp, (knob.y / 3).dp).size(48.dp).clip(CircleShape).background(Color(0xCCFFFFFF)))

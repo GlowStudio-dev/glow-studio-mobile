@@ -409,3 +409,22 @@
 "Choose several if e.g. the living room and kitchen share a room. The lights in these Hue rooms stay inside this room on the plan." = "Velg flere hvis f.eks. stue og kjøkken er i samme rom. Lampene i disse Hue-rommene holder seg inne i dette rommet på planen.";
 
 "Shows lights from the Home app next to your Hue lights – for example Plejd (with Plejd Gateway), IKEA, Nanoleaf, LIFX and Eve. Rooms with the same name are joined, and the lights can be placed in My home. Hue lamps are still controlled directly through the Bridge." = "Viser lys fra Hjem-appen ved siden av Hue-lysene – for eksempel Plejd (med Plejd Gateway), IKEA, Nanoleaf, LIFX og Eve. Rom med samme navn slås sammen, og lysene kan plasseres i Min bolig. Hue-lamper styres fortsatt direkte via Bridge.";
+
+/* Julescener og 8-bit */
+"Christmas Eve" = "Julaften";
+"Candlelight, deep red and pine green" = "Levende lys, dyp rødt og granbar";
+"Christmas tree" = "Juletre";
+"Pine green with twinkling red, gold and blue" = "Grantrær med blinkende rødt, gull og blått";
+"Snowfall" = "Snøfall";
+"Icy white and pale blue like a winter night" = "Isende hvitt og lyseblått som en vinternatt";
+"Gingerbread" = "Pepperkake";
+"Warm cinnamon, caramel and icing" = "Varmt kanel, karamell og melisglasur";
+"Santa’s workshop" = "Nissens verksted";
+"Cheerful red, white, green and gold" = "Muntert rødt, hvitt, grønt og gull";
+"8-bit adventure" = "8-bit eventyr";
+"Bright retro-game red, blue, yellow and green" = "Klare retrospillfarger i rødt, blått, gult og grønt";
+"No homes found in Apple Home. Test versions installed with Sideloadly can lack permission to use Apple Home – the version from the App Store has it. Also check Settings → Privacy & Security → HomeKit." = "Fant ingen hjem i Apple Hjem. Testversjoner som er installert med Sideloadly, kan mangle tillatelse til Apple Hjem – versjonen fra App Store har den. Sjekk også Innstillinger → Personvern og sikkerhet → HomeKit.";
+"Tap a lamp to turn it on or off, and drag it to move it. Tap a room to turn the whole room on or off." = "Trykk på en lampe for å slå den av og på, og dra den for å flytte den. Trykk på et rom for å slå hele rommet av og på.";
+"Connecting to the Hue Bridge …" = "Kobler til Hue Bridge …";
+"Tap a lamp to turn it on or off, drag it to move it, and hold it for more. Tap a room to link it to a Hue room." = "Trykk på en lampe for å slå den av og på, dra den for å flytte den, og hold på den for flere valg. Trykk på et rom for å koble det til et Hue-rom.";
+"Drag to turn, pinch to zoom. Tap a lamp to turn it on or off, hold it to choose it." = "Dra for å snu, knip for å zoome. Trykk på en lampe for å slå den av og på, hold på den for å velge den.";

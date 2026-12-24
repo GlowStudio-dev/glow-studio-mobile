@@ -75,6 +75,9 @@ final class HueStore: ObservableObject {
     @Published var groupBri: [String: Double] = [:]
     @Published var scenes: [HueScene] = []
     @Published var error: String?
+    @Published private(set) var loading = false          // henter fra Bridgen nå
+    @Published private(set) var hasLoaded = false        // har fått svar minst én gang siden appen startet
+    private var refreshing = false
     private(set) var client: HueClient?
 
     init() { HueStoreRef.store = self }
@@ -268,7 +271,10 @@ final class HueStore: ObservableObject {
     }
 
     func refresh() async {
-        guard let c = client else { return }
+        guard let c = client, !refreshing else { return }       // to henting samtidig (oppstart + «appen er aktiv») gjorde appen treg
+        refreshing = true
+        loading = true
+        defer { refreshing = false; loading = false; hasLoaded = true }
         await chooseRoute()
         do {
             async let r = c.get("room")

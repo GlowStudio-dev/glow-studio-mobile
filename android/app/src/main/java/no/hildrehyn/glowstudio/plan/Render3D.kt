@@ -3,6 +3,7 @@ package no.hildrehyn.glowstudio.plan
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.nativeCanvas
 import no.hildrehyn.glowstudio.hue.ColorMath
 import no.hildrehyn.glowstudio.hue.HueState
 import kotlin.math.*
@@ -171,6 +172,22 @@ object Render3D {
                 ds.drawCircle(if (it.alpha > 0f) Color.White else Color(0xFF8A8D9A), dot, s)
                 if (it.lid == selected) ds.drawCircle(Color.White, dot + 6f, s, style = androidx.compose.ui.graphics.drawscope.Stroke(3f))
             }
+        }
+        // navn over lampene (én lapp per armatur), tegnet til slutt så de alltid synes
+        val paint = android.graphics.Paint().apply { color = android.graphics.Color.WHITE; textSize = 28f; isAntiAlias = true
+            typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD); textAlign = android.graphics.Paint.Align.CENTER }
+        val bg = android.graphics.Paint().apply { color = android.graphics.Color.argb(160, 0, 0, 0); isAntiAlias = true }
+        val shown = mutableSetOf<String>()
+        for (l in floor.lamps) {
+            val s = hitmap[l.lid] ?: continue
+            val lt = st.lights[l.lid] ?: continue
+            val key = lt.device.ifEmpty { l.lid }
+            if (!shown.add(key)) continue
+            val name = if (lt.device.isEmpty()) lt.name else floor.lamps.mapNotNull { st.lights[it.lid]?.takeIf { x -> x.device == lt.device }?.name }.distinct().joinToString(" + ")
+            val tw = paint.measureText(name)
+            val y = s.y - 30f
+            ds.drawContext.canvas.nativeCanvas.drawRoundRect(s.x - tw / 2 - 14f, y - 30f, s.x + tw / 2 + 14f, y + 10f, 20f, 20f, bg)
+            ds.drawContext.canvas.nativeCanvas.drawText(name, s.x, y, paint)
         }
         return hitmap
     }

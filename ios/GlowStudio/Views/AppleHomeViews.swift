@@ -189,7 +189,7 @@ struct AppleHomeSettings: View {
                 Text(String(localized: "\(apple.lights.count) lights found")).font(.caption).foregroundStyle(.secondary)
                 if apple.lights.isEmpty {
                     if apple.homeCount == 0 {
-                        Text(String(localized: "No homes found in Apple Home. If you have set up the Home app, the app may be missing HomeKit permission in this installation."))
+                        Text(String(localized: "No homes found in Apple Home. Test versions installed with Sideloadly can lack permission to use Apple Home – the version from the App Store has it. Also check Settings → Privacy & Security → HomeKit."))
                             .font(.caption).foregroundStyle(.orange)
                     } else if apple.hiddenHue > 0 {
                         Text(String(localized: "Found \(apple.hiddenHue) Hue lights in Apple Home – they are already controlled through the Bridge, so they are not shown twice. Lights of other brands appear here when you add them to the Home app."))

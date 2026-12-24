@@ -342,7 +342,52 @@ struct Plan3DView: UIViewRepresentable {
                 root.addChildNode(n)
                 lampNodes[l.lid] = n
             }
+            addLabels()
+            lastLook = [:]
             updateLights()
+        }
+
+        /// Navnet over hver lampe (én lapp per armatur), alltid vendt mot kameraet.
+        private func addLabels() {
+            var seen = Set<String>()
+            for l in floor?.lamps ?? [] {
+                guard let n = lampNodes[l.lid], let info = hue.planLight(l.lid) else { continue }
+                let key = info.device.isEmpty ? l.lid : info.device
+                guard seen.insert(key).inserted else { continue }
+                let names = info.device.isEmpty ? [info.name] :
+                    (floor?.lamps ?? []).compactMap { x in hue.planLight(x.lid).flatMap { $0.device == info.device ? $0.name : nil } }
+                let text = Array(Set(names)).sorted().joined(separator: " + ")
+                guard !text.isEmpty, let img = Self.labelImage(text) else { continue }
+                let w = CGFloat(img.size.width / img.size.height) * 0.11
+                let plane = SCNPlane(width: w, height: 0.11)
+                let m = SCNMaterial()
+                m.diffuse.contents = img
+                m.lightingModel = .constant
+                m.isDoubleSided = true
+                m.readsFromDepthBuffer = false            // lappen synes også gjennom vegger og tak
+                plane.materials = [m]
+                let ln = SCNNode(geometry: plane)
+                ln.name = "label"
+                ln.position = SCNVector3(0, 0.32, 0)
+                ln.renderingOrder = 100
+                let bb = SCNBillboardConstraint()
+                bb.freeAxes = .all
+                ln.constraints = [bb]
+                n.addChildNode(ln)
+            }
+        }
+
+        static func labelImage(_ text: String) -> UIImage? {
+            let font = UIFont.systemFont(ofSize: 34, weight: .semibold)
+            let size = (text as NSString).size(withAttributes: [.font: font])
+            let pad: CGFloat = 18
+            let r = UIGraphicsImageRenderer(size: CGSize(width: size.width + pad * 2, height: size.height + 14))
+            return r.image { ctx in
+                let rect = CGRect(origin: .zero, size: r.format.bounds.size)
+                UIColor(white: 0, alpha: 0.62).setFill()
+                UIBezierPath(roundedRect: rect, cornerRadius: rect.height / 2).fill()
+                (text as NSString).draw(at: CGPoint(x: pad, y: 7), withAttributes: [.font: font, .foregroundColor: UIColor.white])
+            }
         }
 
         /// Lampa: et lysende hode (navn "glow") + evt. stang/ledning, og et lys som peker riktig vei.
@@ -398,18 +443,28 @@ struct Plan3DView: UIViewRepresentable {
             return n
         }
 
+        private var lastLook: [String: String] = [:]
+
+        /// Oppdaterer bare lamper som faktisk har endret seg (ellers ble 3D-visningen treg når lyset endret seg ofte).
         func updateLights() {
             for (lid, n) in lampNodes {
                 let info = hue.planLight(lid)
                 let on = info?.on ?? false
                 let col = UIColor(info?.color ?? .gray)
+                let look = "\(on)|\(info?.color.description ?? "")|\(Int(info?.brightness ?? 0))|\(selected.wrappedValue == lid)"
+                if lastLook[lid] == look { continue }
+                lastLook[lid] = look
                 let head = n.childNode(withName: "glow", recursively: false)
-                head?.geometry?.materials = [{
-                    let m = SCNMaterial()
+                if let m = head?.geometry?.firstMaterial, m.name == "glowmat" {
                     m.diffuse.contents = on ? col : UIColor(white: 0.25, alpha: 1)
                     m.emission.contents = on ? col : UIColor.black
-                    return m
-                }()]
+                } else {
+                    let m = SCNMaterial()
+                    m.name = "glowmat"
+                    m.diffuse.contents = on ? col : UIColor(white: 0.25, alpha: 1)
+                    m.emission.contents = on ? col : UIColor.black
+                    head?.geometry?.materials = [m]
+                }
                 let l = n.childNode(withName: "light", recursively: false)?.light
                 l?.color = col
                 l?.intensity = on ? CGFloat(70 + 330 * (info?.brightness ?? 50) / 100) : 0
@@ -443,6 +498,7 @@ struct Plan3DView: UIViewRepresentable {
         func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
             guard let v = view, g is UIPanGestureRecognizer else { return true }
             if g === lookPan { return isWalking }                     // se deg rundt når du står inne
+            if isWalking { return false }                            // ikke flytt lamper mens du går – det låste blikket
             return lamp(at: g.location(in: v)) != nil                // bare når du drar i en lampe
         }
 
@@ -511,8 +567,13 @@ final class WalkInput {
 /// Styrespak for å gå i 3D.
 struct WalkStick: View {
     let input: WalkInput
-    @State private var knob: CGSize = .zero
+    @GestureState private var drag: CGSize = .zero
     private let radius: CGFloat = 48
+
+    private var knob: CGSize {
+        let len = hypot(drag.width, drag.height)
+        return len > radius ? CGSize(width: drag.width * radius / len, height: drag.height * radius / len) : drag
+    }
 
     var body: some View {
         ZStack {
@@ -521,21 +582,17 @@ struct WalkStick: View {
             Image(systemName: "figure.walk").font(.caption).foregroundStyle(.secondary).offset(y: -radius + 14)
             Circle().fill(.white.opacity(0.85)).frame(width: 40, height: 40).shadow(radius: 4).offset(knob)
         }
+        .animation(.spring(response: 0.25), value: drag == .zero)
         .gesture(
             DragGesture(minimumDistance: 0)
-                .onChanged { g in
-                    if knob == .zero { Haptics.tap() }
-                    var d = g.translation
-                    let len = hypot(d.width, d.height)
-                    if len > radius { d = CGSize(width: d.width * radius / len, height: d.height * radius / len) }
-                    knob = d
-                    input.x = Float(d.width / radius)
-                    input.y = Float(d.height / radius)
-                }
-                .onEnded { _ in
-                    withAnimation(.spring(response: 0.25)) { knob = .zero }
-                    input.x = 0; input.y = 0
-                }
+                .updating($drag) { g, state, _ in state = g.translation }
         )
+        .onChange(of: drag) { old, _ in
+            if old == .zero && drag != .zero { Haptics.tap() }
+            let k = knob
+            input.x = Float(k.width / radius)
+            input.y = Float(k.height / radius)
+        }
+        .onDisappear { input.x = 0; input.y = 0 }
     }
 }

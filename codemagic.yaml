@@ -41,6 +41,16 @@ workflows:
             HUE_CLIENT_SECRET="$HUE_CLIENT_SECRET" build | tee build.log | xcpretty || { grep -E "error:" build.log | head -40; exit 1; }
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/GlowStudio.app Payload/
+          # Tillatelsen til Apple Hjem (HomeKit) må ligge i app-fila, ellers tar ikke Sideloadly den med,
+          # og appen finner ingen hjem. Vi signerer derfor appen «ad hoc» med tillatelsen før den pakkes.
+          cat > adhoc.entitlements <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict><key>com.apple.developer.homekit</key><true/></dict></plist>
+          PLIST
+          sed -i '' 's/^[[:space:]]*//' adhoc.entitlements
+          codesign -f -s - --entitlements adhoc.entitlements Payload/GlowStudio.app
+          codesign -d --entitlements :- Payload/GlowStudio.app | grep -q homekit && echo "HomeKit-tillatelse: med"
           zip -qry GlowStudio-usignert.ipa Payload
       - name: Sjekk at Apple TV-appen bygger (simulator)
         script: |

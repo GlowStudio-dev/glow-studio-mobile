@@ -409,3 +409,22 @@
 "Choose several if e.g. the living room and kitchen share a room. The lights in these Hue rooms stay inside this room on the plan." = "Escolha vários se, por exemplo, sala e cozinha forem o mesmo ambiente. As luzes desses cômodos Hue ficam dentro deste cômodo na planta.";
 
 "Shows lights from the Home app next to your Hue lights – for example Plejd (with Plejd Gateway), IKEA, Nanoleaf, LIFX and Eve. Rooms with the same name are joined, and the lights can be placed in My home. Hue lamps are still controlled directly through the Bridge." = "Mostra as luzes do app Casa ao lado das luzes Hue – por exemplo Plejd (com Plejd Gateway), IKEA, Nanoleaf, LIFX e Eve. Cômodos com o mesmo nome são unidos e as luzes podem ser colocadas em Minha casa. As luzes Hue continuam sendo controladas diretamente pela Bridge.";
+
+/* Julescener og 8-bit */
+"Christmas Eve" = "Véspera de Natal";
+"Candlelight, deep red and pine green" = "Luz de velas, vermelho profundo e verde pinheiro";
+"Christmas tree" = "Árvore de Natal";
+"Pine green with twinkling red, gold and blue" = "Verde pinheiro com vermelho, dourado e azul piscando";
+"Snowfall" = "Neve caindo";
+"Icy white and pale blue like a winter night" = "Branco gelado e azul-claro como uma noite de inverno";
+"Gingerbread" = "Biscoito de gengibre";
+"Warm cinnamon, caramel and icing" = "Canela quente, caramelo e glacê";
+"Santa’s workshop" = "Oficina do Papai Noel";
+"Cheerful red, white, green and gold" = "Vermelho, branco, verde e dourado alegres";
+"8-bit adventure" = "Aventura 8 bits";
+"Bright retro-game red, blue, yellow and green" = "Vermelho, azul, amarelo e verde vivos de jogo retrô";
+"No homes found in Apple Home. Test versions installed with Sideloadly can lack permission to use Apple Home – the version from the App Store has it. Also check Settings → Privacy & Security → HomeKit." = "Nenhuma casa encontrada no app Casa da Apple. Versões de teste instaladas com o Sideloadly podem não ter permissão para usar o app Casa – a versão da App Store tem. Verifique também Ajustes → Privacidade e Segurança → HomeKit.";
+"Tap a lamp to turn it on or off, and drag it to move it. Tap a room to turn the whole room on or off." = "Toque em uma luz para ligar ou desligar e arraste para mover. Toque em um cômodo para o cômodo inteiro.";
+"Connecting to the Hue Bridge …" = "Conectando à Hue Bridge …";
+"Tap a lamp to turn it on or off, drag it to move it, and hold it for more. Tap a room to link it to a Hue room." = "Toque em uma luz para ligar ou desligar, arraste para mover e segure para mais. Toque em um cômodo para vinculá-lo a um cômodo Hue.";
+"Drag to turn, pinch to zoom. Tap a lamp to turn it on or off, hold it to choose it." = "Arraste para girar, faça pinça para zoom. Toque em uma luz para ligar ou desligar e segure para escolhê-la.";

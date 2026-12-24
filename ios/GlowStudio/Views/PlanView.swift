@@ -80,6 +80,10 @@ struct PlanView: View {
                     .overlay(alignment: .top) { modeSwitch }
                     .padding(.horizontal)
                     if editing && !show3D { roomTools(f) }
+                    else if !show3D {
+                        Text(String(localized: "Tap a lamp to turn it on or off, and drag it to move it. Tap a room to turn the whole room on or off."))
+                            .font(.caption2).foregroundStyle(.secondary).padding(.horizontal)
+                    }
                     unplaced(f)
                 } else {
                     empty
@@ -121,7 +125,8 @@ struct PlanView: View {
                     }
                 }
             }
-            .onAppear { home.keepLampsInRooms(hue: hue) }
+            .onAppear { home.clean(hue: hue); home.keepLampsInRooms(hue: hue) }
+            .onChange(of: hue.lights.count) { _, _ in home.clean(hue: hue) }
             .fullScreenCover(isPresented: $measuring) { MeasureRoomView() }
         }
     }
@@ -351,7 +356,8 @@ struct PlanView: View {
                         drag = .room(r.id, CGSize(width: Double(p.x) - r.x, height: Double(p.y) - r.y))
                     }
                 }
-                guard editing, let d = drag, hypot(v.translation.width, v.translation.height) > 4 else { return }
+                guard let d = drag, hypot(v.translation.width, v.translation.height) > 4 else { return }
+                if !editing, case .lamp = d {} else if !editing { return }      // lamper kan alltid dras; rom og hjørner i redigering
                 let p = m.meters(v.location)
                 move(d, to: p)
             }
@@ -373,7 +379,7 @@ struct PlanView: View {
                     }
                 } else if drag == nil {
                     if editing { selectedRoom = nil; lastCorner = nil }     // trykk utenfor rommene
-                } else if editing {
+                } else if editing || { if case .lamp = drag { return true }; return false }() {
                     home.save()
                     home.keepLampsInRooms(hue: hue)
                 }
