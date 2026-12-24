@@ -64,6 +64,8 @@ jobs:
     if: contains(github.event.head_commit.message, '[media]')
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -83,6 +85,11 @@ jobs:
           ram-size: 4096M
           emulator-options: -no-window -gpu guest -no-snapshot -noaudio -no-boot-anim
           script: bash .github/android-media.sh
-      - uses: actions/upload-artifact@v4
+      - name: Last opp til grenen media-android
         if: always()
-        with: { name: android-media, path: media }
+        run: |
+          mkdir -p /tmp/m && cp media/* /tmp/m/
+          git config user.name ci && git config user.email ci@users.noreply.github.com
+          git checkout --orphan media-android && git rm -rf . -q
+          cp /tmp/m/* . && git add -A && git commit -qm "Android-media ${GITHUB_SHA::7}"
+          git push -f origin media-android
