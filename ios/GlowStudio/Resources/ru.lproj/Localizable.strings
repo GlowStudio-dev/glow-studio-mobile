@@ -509,3 +509,12 @@
 "Soft yellow, spring green and lilac" = "Мягкий жёлтый, весенний зелёный и сиреневый";
 "Autumn leaves" = "Осенние листья";
 "Copper, amber and deep burgundy" = "Медь, янтарь и глубокий бордовый";
+
+/* Sensorer, brytere, levende effekter og sesongscener */
+"You already have %lld Bridges. Forget one in Settings before you add a new one." = "У вас уже %lld Bridge. Забудьте один в настройках, прежде чем добавить новый.";
+"Your Bridges (%lld of %lld)" = "Ваши Bridge (%lld из %lld)";
+"Switch to" = "Переключить";
+"Forget" = "Забыть";
+"Add another Bridge" = "Добавить ещё один Bridge";
+"For example at the cabin. The Bridge you use now is remembered, and you can switch with one tap." = "Например, на даче. Текущий Bridge запоминается, и переключаться можно одним касанием.";
+"Forget “%@”?" = "Забыть «%@»?";

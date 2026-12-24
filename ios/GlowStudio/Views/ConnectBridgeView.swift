@@ -29,6 +29,37 @@ struct ConnectBridgeView: View {
                     }
                     .padding(.top, 40)
 
+                    // Lagrede Bridger: trykk for å bruke en du har koblet til før (opptil fem)
+                    if !hue.savedBridges.isEmpty {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text(String(localized: "Your Bridges (\(hue.savedBridges.count) of \(maxBridges))")).font(.headline)
+                            ForEach(hue.savedBridges) { b in
+                                Button { hue.switchTo(b) } label: {
+                                    HStack(spacing: 14) {
+                                        IconBadge(symbol: "rectangle.connected.to.line.below", color: .green, size: 40)
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(b.title).font(.headline).foregroundStyle(.primary)
+                                            Text(b.info.ip).font(.caption).foregroundStyle(.secondary)
+                                        }
+                                        Spacer()
+                                        Image(systemName: "chevron.right").foregroundStyle(.secondary)
+                                    }
+                                    .padding(12).glassCard(corner: 18)
+                                }
+                                .buttonStyle(PressableStyle())
+                            }
+                            if hue.savedBridges.count >= maxBridges {
+                                Text(String(localized: "You already have \(maxBridges) Bridges. Forget one in Settings before you add a new one."))
+                                    .font(.footnote).foregroundStyle(.orange)
+                            }
+                            if hue.adding {
+                                Button(String(localized: "Cancel")) { hue.adding = false }.frame(maxWidth: .infinity)
+                            }
+                        }
+                        .padding(16)
+                        .glassCard()
+                    }
+
                     // Bridger som er funnet
                     VStack(alignment: .leading, spacing: 12) {
                         HStack {
@@ -143,6 +174,10 @@ struct ConnectBridgeView: View {
     }
 
     private func pair(_ ip: String) async {
+        guard hue.canAddBridge(ip: ip.trimmingCharacters(in: .whitespaces)) else {
+            message = String(localized: "You already have \(maxBridges) Bridges. Forget one in Settings before you add a new one.")
+            return
+        }
         pairing = true
         defer { pairing = false }
         // Prøv i 30 sekunder – brukeren trykker på knappen på Bridge i mellomtiden.

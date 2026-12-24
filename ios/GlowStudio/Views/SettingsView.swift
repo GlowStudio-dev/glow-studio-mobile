@@ -49,7 +49,7 @@ struct SettingsView: View {
                         NavigationLink { EntertainmentAreasView() } label: { row("tv.and.mediabox", .purple, String(localized: "Entertainment areas"), nil) }
                         Button { hue.forget() } label: { row("arrow.right.circle.fill", .blue, String(localized: "End demo mode"), nil) }
                     } else if let b = hue.bridge {
-                        row("checkmark.circle.fill", .green, String(localized: "Connected"), b.ip)
+                        row("checkmark.circle.fill", .green, String(localized: "Connected"), ((b.name ?? "").isEmpty ? "" : b.name! + " · ") + b.ip)
                         NavigationLink { DevicesView() } label: {
                             row("lightbulb.2.fill", .yellow, String(localized: "Devices"), "\(hue.lights.count)")
                         }
@@ -59,6 +59,25 @@ struct SettingsView: View {
                         }
                         Button(role: .destructive) { hue.forget() } label: { row("xmark.circle.fill", .red, String(localized: "Forget the connection"), nil) }
                     }
+                }
+
+                if !hue.demo && hue.bridge != nil {
+                    Section {
+                        ForEach(hue.savedBridges.filter { $0.info.ip != hue.bridge?.ip }) { b in
+                            HStack {
+                                row("rectangle.connected.to.line.below", .teal, b.title, b.info.ip)
+                                Spacer()
+                                Button(String(localized: "Switch to")) { Haptics.tap(); hue.switchTo(b) }.buttonStyle(.bordered)
+                            }
+                            .swipeActions { Button(String(localized: "Forget"), role: .destructive) { hue.forgetSaved(b) } }
+                        }
+                        if hue.savedBridges.count < maxBridges {
+                            Button { hue.addBridge() } label: { row("plus.circle.fill", Theme.accent, String(localized: "Add another Bridge"), nil) }
+                        }
+                    } header: { Text(String(localized: "Your Bridges (\(hue.savedBridges.count) of \(maxBridges))")) }
+                    footer: { Text(hue.savedBridges.count < maxBridges
+                        ? String(localized: "For example at the cabin. The Bridge you use now is remembered, and you can switch with one tap.")
+                        : String(localized: "You already have \(maxBridges) Bridges. Forget one in Settings before you add a new one.")) }
                 }
 
                 if !hue.demo && hue.bridge != nil {

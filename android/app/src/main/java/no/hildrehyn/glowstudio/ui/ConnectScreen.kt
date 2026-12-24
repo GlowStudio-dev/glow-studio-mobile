@@ -33,6 +33,9 @@ fun ConnectScreen(store: HueStore) {
     var pairing by remember { mutableStateOf<String?>(null) }
     var manual by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
+    val saved by store.savedBridges.collectAsState()
+    val adding by store.adding.collectAsState()
+    androidx.activity.compose.BackHandler(enabled = adding) { store.cancelAdding() }
 
     suspend fun scan() { scanning = true; found = Discovery(ctx).scan(); scanning = false }
     LaunchedEffect(Unit) { scan() }
@@ -63,6 +66,22 @@ fun ConnectScreen(store: HueStore) {
             Text("Glow Studio", fontSize = 34.sp, fontWeight = FontWeight.Bold)
             Text(tr("Connect to your Hue Bridge"), color = Color.White.copy(alpha = 0.7f), textAlign = TextAlign.Center)
             Spacer(Modifier.height(28.dp))
+            // Lagrede Bridger: trykk for å bruke en du har koblet til før (opptil fem)
+            if (saved.isNotEmpty()) {
+                Column(Modifier.fillMaxWidth().widthIn(max = 520.dp).glassCard().padding(16.dp)) {
+                    Text(tr("Your Bridges (%lld of %lld)", saved.size, MAX_BRIDGES), fontWeight = FontWeight.SemiBold)
+                    saved.forEach { b ->
+                        ListItem(headlineContent = { Text(b.title) }, supportingContent = { Text(b.ip) },
+                            leadingContent = { Icon(Icons.Rounded.Router, null, tint = Glow.accent) },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            modifier = Modifier.clickable { store.switchTo(b) })
+                    }
+                    if (adding) TextButton({ store.cancelAdding() }) { Text(tr("Cancel")) }
+                }
+                Spacer(Modifier.height(16.dp))
+                if (saved.size >= MAX_BRIDGES) Text(tr("You already have %lld Bridges. Forget one in Settings before you add a new one.", MAX_BRIDGES),
+                    color = Color(0xFFFFB74D), fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(bottom = 12.dp))
+            }
             Column(Modifier.fillMaxWidth().widthIn(max = 520.dp).glassCard().padding(16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(tr("Bridges on your network"), fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))

@@ -49,7 +49,7 @@ struct RootView: View {
     @State private var tab = UserDefaults.standard.integer(forKey: "GlowTab")
 
     var body: some View {
-        if hue.bridge == nil && !hue.demo {
+        if (hue.bridge == nil && !hue.demo) || hue.adding {
             ConnectBridgeView()
         } else {
             TabView(selection: $tab) {

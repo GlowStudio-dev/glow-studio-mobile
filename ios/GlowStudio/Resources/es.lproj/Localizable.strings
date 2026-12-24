@@ -509,3 +509,12 @@
 "Soft yellow, spring green and lilac" = "Amarillo suave, verde primavera y lila";
 "Autumn leaves" = "Hojas de otoño";
 "Copper, amber and deep burgundy" = "Cobre, ámbar y burdeos intenso";
+
+/* Sensorer, brytere, levende effekter og sesongscener */
+"You already have %lld Bridges. Forget one in Settings before you add a new one." = "Ya tienes %lld Bridges. Olvida uno en Ajustes antes de añadir uno nuevo.";
+"Your Bridges (%lld of %lld)" = "Tus Bridges (%lld de %lld)";
+"Switch to" = "Cambiar";
+"Forget" = "Olvidar";
+"Add another Bridge" = "Añadir otro Bridge";
+"For example at the cabin. The Bridge you use now is remembered, and you can switch with one tap." = "Por ejemplo, en la casa de campo. Se recuerda el Bridge que usas ahora y cambias con un toque.";
+"Forget “%@”?" = "¿Olvidar «%@»?";

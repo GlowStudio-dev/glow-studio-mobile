@@ -79,6 +79,9 @@ final class HueStore: ObservableObject {
     @Published private(set) var hasLoaded = false        // har fått svar minst én gang siden appen startet
     private var refreshing = false
     private(set) var client: HueClient?
+    /// Lagrede Bridger (opptil fem) og om brukeren er i ferd med å legge til en ny.
+    @Published var savedBridges: [SavedBridge] = HueStore.loadSavedBridges()
+    @Published var adding = false
 
     init() { HueStoreRef.store = self }
 
@@ -99,7 +102,9 @@ final class HueStore: ObservableObject {
         }
         client = c
         Keychain.setCodable(info, for: "bridge")
-        Task { await refresh(); startEvents() }
+        adding = false
+        rememberBridge()
+        Task { await refresh(); startEvents(); await fetchBridgeName() }
     }
 
     // MARK: endringer med en gang
@@ -209,16 +214,26 @@ final class HueStore: ObservableObject {
         }
     }
 
+    /// Glemmer Bridgen som er i bruk. Har du flere, bytter appen til neste. I demomodus: avslutter demoen.
     func forget() {
         stopEvents()
+        if demo {
+            demo = false
+            rooms = []; lights = [:]; scenes = []
+            if let b = bridge { connect(b) }
+            return
+        }
         unlinkRemote()
+        let next = dropCurrentBridge()
         Keychain.set(nil, for: "bridge")
         bridge = nil; client = nil; demo = false
         rooms = []; lights = [:]; scenes = []
+        if let next { switchTo(next) }
     }
 
     func startDemo() {
         demo = true
+        adding = false
         let pal: [Color] = [.pink, .purple, .cyan, .orange, .yellow, .mint]
         rooms = [HueRoom(id: "r1", name: String(localized: "Living room"), archetype: "living_room", groupedLight: "g1", lightIds: ["l1", "l2", "l3", "l4"]),
                  HueRoom(id: "r2", name: String(localized: "Kitchen"), archetype: "kitchen", groupedLight: "g2", lightIds: ["l5", "l6", "l7"]),
@@ -253,6 +268,7 @@ final class HueStore: ObservableObject {
             c.remote = nil
         } else if let a = try? await HueRemote.fresh(), a.appKey != nil {
             c.remote = a
+            rememberBridge()          // ny nøkkel fra skyen hører til denne Bridgen
         }
         away = c.isRemote
     }
@@ -260,6 +276,7 @@ final class HueStore: ObservableObject {
     func linkRemote() async throws {
         _ = try await HueRemote.signIn(device: UIDeviceName.current)
         remoteLinked = true
+        rememberBridge()
         await refresh()
     }
 
@@ -268,6 +285,7 @@ final class HueStore: ObservableObject {
         client?.remote = nil
         remoteLinked = false
         away = false
+        rememberBridge()
     }
 
     func refresh() async {

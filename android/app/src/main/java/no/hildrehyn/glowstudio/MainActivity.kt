@@ -61,7 +61,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             GlowTheme {
                 val connected by store.connected.collectAsState()
-                if (!connected) ConnectScreen(store)
+                val adding by store.adding.collectAsState()
+                if (!connected || adding) ConnectScreen(store)
                 else App(store, intent.getStringExtra("tab"), intent.getStringExtra("room"), intent.getStringExtra("light"), intent.getStringExtra("sub"), intent.getBooleanExtra("music", false),
                     intent.getBooleanExtra("plan3d", false), intent.getBooleanExtra("walk", false))
             }

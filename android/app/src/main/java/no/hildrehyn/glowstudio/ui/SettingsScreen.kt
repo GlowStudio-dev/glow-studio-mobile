@@ -21,6 +21,7 @@ import kotlinx.coroutines.launch
 import no.hildrehyn.glowstudio.BuildConfig
 import no.hildrehyn.glowstudio.hue.HueRemote
 import no.hildrehyn.glowstudio.hue.HueStore
+import no.hildrehyn.glowstudio.hue.MAX_BRIDGES
 import no.hildrehyn.glowstudio.tr
 
 @Composable
@@ -32,6 +33,8 @@ fun SettingsScreen(store: HueStore, onDevices: () -> Unit = {}, onAreas: () -> U
     val remoteLinked by store.remoteLinked.collectAsState()
     val remoteError by store.remoteError.collectAsState()
     var forget by remember { mutableStateOf(false) }
+    var forgetOther by remember { mutableStateOf<HueStore.SavedBridge?>(null) }
+    val saved by store.savedBridges.collectAsState()
     var showPro by remember { mutableStateOf(false) }
     val isPro by no.hildrehyn.glowstudio.pro.ProStore.isPro.collectAsState()
     val scope = rememberCoroutineScope()
@@ -44,14 +47,29 @@ fun SettingsScreen(store: HueStore, onDevices: () -> Unit = {}, onAreas: () -> U
                     tint = Color(0xFFFFC773)) { showPro = true }
             }
             Group(tr("Hue Bridge")) {
-                SRow(Icons.Rounded.Router, if (demo) tr("Demo mode") else (store.client?.info?.ip ?: "–"),
-                    tr("%lld lights", st.lights.size))
+                val cur = saved.firstOrNull { it.ip == store.client?.info?.ip }
+                SRow(Icons.Rounded.Router, if (demo) tr("Demo mode") else (cur?.title ?: store.client?.info?.ip ?: "–"),
+                    (if (!demo) (store.client?.info?.ip ?: "") + " · " else "") + tr("%lld lights", st.lights.size))
                 SRow(Icons.Rounded.Lightbulb, tr("Devices"), tr("%lld lights", st.lights.size), onClick = onDevices)
                 SRow(Icons.Rounded.Tv, tr("Entertainment areas"), onClick = onAreas)
                 SRow(Icons.Rounded.Refresh, tr("Refresh")) { scope.launch { store.refresh() } }
                 SRow(Icons.Rounded.LinkOff, if (demo) tr("Leave demo mode") else tr("Forget this Bridge"), tint = Color(0xFFFF8A80)) {
                     if (demo) store.forget() else forget = true
                 }
+            }
+            if (!demo) Group(tr("Your Bridges (%lld of %lld)", saved.size, MAX_BRIDGES)) {
+                saved.filter { it.ip != store.client?.info?.ip }.forEach { b ->
+                    ListItem(headlineContent = { Text(b.title) }, supportingContent = { Text(b.ip) },
+                        leadingContent = { Icon(Icons.Rounded.SwapHoriz, null) },
+                        trailingContent = { Row {
+                            TextButton({ store.switchTo(b) }) { Text(tr("Switch to")) }
+                            IconButton({ forgetOther = b }) { Icon(Icons.Rounded.Close, tr("Forget"), tint = Color(0xFFFF8A80)) }
+                        } },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent))
+                }
+                if (saved.size < MAX_BRIDGES) SRow(Icons.Rounded.Add, tr("Add another Bridge"),
+                    tr("For example at the cabin. The Bridge you use now is remembered, and you can switch with one tap.")) { store.addBridge() }
+                else SRow(Icons.Rounded.Info, tr("You already have %lld Bridges. Forget one in Settings before you add a new one.", MAX_BRIDGES))
             }
             if (!demo) Group(tr("Away from home")) {
                 if (remoteLinked) {
@@ -84,6 +102,10 @@ fun SettingsScreen(store: HueStore, onDevices: () -> Unit = {}, onAreas: () -> U
             }
         }
     }
+    forgetOther?.let { b -> AlertDialog(onDismissRequest = { forgetOther = null }, title = { Text(tr("Forget “%@”?", b.title)) },
+        text = { Text(tr("You will need to press the button on the Bridge again to connect.")) },
+        confirmButton = { TextButton({ forgetOther = null; store.forgetSaved(b) }) { Text(tr("Forget")) } },
+        dismissButton = { TextButton({ forgetOther = null }) { Text(tr("Cancel")) } }) }
     if (forget) AlertDialog(onDismissRequest = { forget = false }, title = { Text(tr("Forget this Bridge?")) },
         text = { Text(tr("You will need to press the button on the Bridge again to connect.")) },
         confirmButton = { TextButton({ forget = false; store.forget() }) { Text(tr("Forget")) } },

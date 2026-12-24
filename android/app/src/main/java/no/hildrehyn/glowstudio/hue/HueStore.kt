@@ -61,6 +61,8 @@ data class HueState(
 }
 
 /** Alt appen vet om Bridgen og lysene. Endringer vises med en gang (hendelser fra Bridge). */
+const val MAX_BRIDGES = 5
+
 class HueStore(app: Application) : AndroidViewModel(app) {
     private val prefs: SharedPreferences = run {
         val key = MasterKey.Builder(app).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
@@ -78,6 +80,10 @@ class HueStore(app: Application) : AndroidViewModel(app) {
     var client: HueClient? = null; private set
     private var events: Job? = null
     private val touched = mutableMapOf<String, Long>()
+    /** Lagrede Bridger (opptil fem). Må stå før init, fordi init kobler til. */
+    val savedBridges = MutableStateFlow(loadBridges())
+    /** Brukeren legger til en Bridge til – den gamle er husket og kan velges igjen. */
+    val adding = MutableStateFlow(false)
 
     init {
         val ip = prefs.getString("ip", null)
@@ -119,14 +125,17 @@ class HueStore(app: Application) : AndroidViewModel(app) {
             if (b.ip == c.info.ip) continue
             val test = HueClient(c.info.copy(ip = b.ip))
             if (runCatching { test.get("bridge") }.isSuccess) {
+                val oldIp = c.info.ip
                 c.info = c.info.copy(ip = b.ip); prefs.edit().putString("ip", b.ip).apply()
+                savedBridges.value = savedBridges.value.map { if (it.ip == oldIp) it.copy(ip = b.ip) else it }
+                remember()
                 c.remote = null; away.value = false; return
             }
         }
         val saved = savedRemote()
         if (saved?.appKey != null) {
             val a = runCatching { HueRemote.fresh(saved) }.getOrNull()
-            if (a != null) { if (a != saved) saveRemote(a); c.remote = a }
+            if (a != null) { if (a != saved) { saveRemote(a); remember() }; c.remote = a }
         }
         away.value = c.isRemote
     }
@@ -146,31 +155,115 @@ class HueStore(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 val a = HueRemote.finish(uri, prefs)
-                saveRemote(a); remoteError.value = null
+                saveRemote(a); remoteError.value = null; remember()
                 chooseRoute(); refresh()
             } catch (e: Exception) { remoteError.value = e.message ?: "?" }
         }
     }
 
     fun unlinkRemote() {
-        saveRemote(null); client?.remote = null; away.value = false
+        saveRemote(null); client?.remote = null; away.value = false; remember()
         resume()
     }
 
     fun connect(info: BridgeInfo) {
-        client = HueClient(info) { pin -> prefs.edit().putString("pin", pin).apply() }
+        if (savedBridges.value.none { it.ip == info.ip } && savedBridges.value.size >= MAX_BRIDGES)
+            throw HueException(tr0("You already have %lld Bridges. Forget one in Settings before you add a new one.").replace("%lld", "$MAX_BRIDGES"))
+        client = HueClient(info) { pin -> prefs.edit().putString("pin", pin).apply(); remember() }
         prefs.edit().putString("ip", info.ip).putString("key", info.key).putString("client", info.clientKey)
             .putString("pin", info.pin).apply()
         demo.value = false
         connected.value = true
-        viewModelScope.launch { chooseRoute(); refresh(); startEvents() }
+        adding.value = false
+        remember()
+        viewModelScope.launch {
+            chooseRoute(); refresh(); startEvents()
+            // Navnet på Bridgen (f.eks. «Hytta») så det er lett å velge riktig
+            runCatching { (client?.v1("GET", "/config") as? JSONObject)?.optString("name") }.getOrNull()
+                ?.takeIf { it.isNotEmpty() }?.let { remember(name = it) }
+        }
     }
 
+    /** Glemmer Bridgen som er i bruk. Har du flere, bytter appen til neste. */
     fun forget() {
         events?.cancel(); events = null
-        prefs.edit().clear().apply()
+        if (demo.value) {   // «Avslutt demomodus»: tilbake til Bridgen du hadde, om du har en
+            demo.value = false; state.value = HueState(); client = null; connected.value = false
+            val ip = prefs.getString("ip", null)
+            (savedBridges.value.firstOrNull { it.ip == ip } ?: savedBridges.value.firstOrNull())?.let { switchTo(it) }
+            return
+        }
+        val cur = prefs.getString("ip", null)
+        val rest = savedBridges.value.filter { it.ip != cur }
+        val e = prefs.edit()
+        for (k in listOf("ip", "key", "client", "pin", "r_access", "r_refresh", "r_expires", "r_appkey")) e.remove(k)
+        e.putString("bridges", JSONArray(rest.map { it.json() }).toString()).apply()
+        savedBridges.value = rest
+        remoteLinked.value = false
         client = null; connected.value = false; demo.value = false; state.value = HueState()
+        rest.firstOrNull()?.let { switchTo(it) }
     }
+
+    // ------------------------------------------------------------ flere Bridger (opptil fem, f.eks. hjemme og på hytta)
+    data class SavedBridge(val ip: String, val key: String, val client: String?, val pin: String?, val name: String,
+                           val remote: JSONObject? = null) {
+        fun json(): JSONObject = JSONObject().put("ip", ip).put("key", key).put("client", client).put("pin", pin).put("name", name)
+            .also { if (remote != null) it.put("remote", remote) }
+        val title get() = name.ifEmpty { "Hue Bridge" }
+    }
+
+    private fun loadBridges(): List<SavedBridge> {
+        val a = runCatching { JSONArray(prefs.getString("bridges", "[]")) }.getOrDefault(JSONArray())
+        val list = a.objs().map { SavedBridge(it.optString("ip"), it.optString("key"), it.optString("client").ifEmpty { null },
+            it.optString("pin").ifEmpty { null }, it.optString("name"), it.optJSONObject("remote")) }.toMutableList()
+        // Eldre versjoner husket bare én Bridge
+        val ip = prefs.getString("ip", null); val key = prefs.getString("key", null)
+        if (ip != null && key != null && list.none { it.ip == ip }) list.add(0, SavedBridge(ip, key, prefs.getString("client", null), prefs.getString("pin", null), ""))
+        return list.take(MAX_BRIDGES)
+    }
+
+    private fun currentRemoteJson(): JSONObject? = savedRemote()?.let {
+        JSONObject().put("access", it.access).put("refresh", it.refresh).put("expires", it.expires).put("appKey", it.appKey) }
+
+    /** Lagrer Bridgen som er i bruk i lista (med navn og hjemmefra-innlogging). */
+    private fun remember(name: String? = null) {
+        val ip = prefs.getString("ip", null) ?: return
+        val key = prefs.getString("key", null) ?: return
+        val list = savedBridges.value.toMutableList()
+        val i = list.indexOfFirst { it.ip == ip }
+        val old = list.getOrNull(i)
+        val b = SavedBridge(ip, key, prefs.getString("client", null), prefs.getString("pin", null), name ?: old?.name ?: "", currentRemoteJson())
+        if (i >= 0) list[i] = b else list.add(b)
+        savedBridges.value = list.take(MAX_BRIDGES)
+        prefs.edit().putString("bridges", JSONArray(savedBridges.value.map { it.json() }).toString()).apply()
+    }
+
+    val currentBridgeIp get() = prefs.getString("ip", null)
+
+    fun switchTo(b: SavedBridge) {
+        if (b.ip == currentBridgeIp && connected.value && !demo.value) { adding.value = false; return }
+        no.hildrehyn.glowstudio.hue.LiveFx.stop()
+        remember()
+        events?.cancel(); events = null
+        saveRemote(b.remote?.let { RemoteAuth(it.optString("access"), it.optString("refresh"), it.optLong("expires"), it.optString("appKey").ifEmpty { null }) })
+        state.value = HueState()
+        connect(BridgeInfo(b.ip, b.key, b.client, b.pin))
+    }
+
+    fun forgetSaved(b: SavedBridge) {
+        if (b.ip == currentBridgeIp) { forget(); return }
+        savedBridges.value = savedBridges.value.filter { it.ip != b.ip }
+        prefs.edit().putString("bridges", JSONArray(savedBridges.value.map { it.json() }).toString()).apply()
+    }
+
+    /** Vis tilkoblingssiden for å legge til en Bridge til. Den som er i bruk nå, er husket. */
+    fun addBridge() {
+        if (savedBridges.value.size >= MAX_BRIDGES) return
+        remember()
+        adding.value = true
+    }
+
+    fun cancelAdding() { adding.value = false }
 
     // ------------------------------------------------------------ henting
     suspend fun refresh() {
@@ -519,7 +612,7 @@ class HueStore(app: Application) : AndroidViewModel(app) {
 
     // ------------------------------------------------------------ demo
     fun startDemo() {
-        demo.value = true; connected.value = true
+        demo.value = true; connected.value = true; adding.value = false
         val pal = listOf(0xFFFF4FA3, 0xFF8B5CF6, 0xFF3DDBD9, 0xFFFFA040, 0xFFFFE29A, 0xFF7CF5A8).map { Color(it) }
         val types = listOf("ceiling_round", "floor_shade", "up_and_down_up", "up_and_down_down", "pendant_round", "hue_lightstrip", "hue_play", "hue_go", "table_shade")
         val lights = (1..9).associate { i ->

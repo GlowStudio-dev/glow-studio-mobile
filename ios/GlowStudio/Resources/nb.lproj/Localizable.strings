@@ -509,3 +509,12 @@
 "Soft yellow, spring green and lilac" = "Mykt gult, vårgrønt og syrin";
 "Autumn leaves" = "Høstløv";
 "Copper, amber and deep burgundy" = "Kobber, rav og dyp burgunder";
+
+/* Sensorer, brytere, levende effekter og sesongscener */
+"You already have %lld Bridges. Forget one in Settings before you add a new one." = "Du har allerede %lld Bridger. Glem en under Innstillinger før du legger til en ny.";
+"Your Bridges (%lld of %lld)" = "Dine Bridger (%lld av %lld)";
+"Switch to" = "Bytt til";
+"Forget" = "Glem";
+"Add another Bridge" = "Legg til en Bridge til";
+"For example at the cabin. The Bridge you use now is remembered, and you can switch with one tap." = "For eksempel på hytta. Bridgen du bruker nå, blir husket, og du bytter med ett trykk.";
+"Forget “%@”?" = "Glemme «%@»?";
