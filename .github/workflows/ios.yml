@@ -7,7 +7,7 @@ on:
 
 jobs:
   build:
-    runs-on: macos-26
+    runs-on: macos-latest
     env:
       HUE_CLIENT_SECRET: ${{ secrets.HUE_CLIENT_SECRET }}
     timeout-minutes: 30
@@ -39,7 +39,7 @@ jobs:
   ipa:
     # Lager en usignert .ipa for iPhone. Den signeres og installeres med Sideloadly på Windows (gratis Apple-ID, 7 dager).
     needs: build
-    runs-on: macos-26
+    runs-on: macos-latest
     env:
       HUE_CLIENT_SECRET: ${{ secrets.HUE_CLIENT_SECRET }}
     timeout-minutes: 30
@@ -75,7 +75,7 @@ jobs:
     # Mac-minutter er dyre: kjøres bare når det bes om (knappen «Run workflow») eller «[skjerm]» står i commit-meldingen.
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[skjerm]')
     needs: build
-    runs-on: macos-26
+    runs-on: macos-latest
     env:
       HUE_CLIENT_SECRET: ${{ secrets.HUE_CLIENT_SECRET }}
     timeout-minutes: 40
