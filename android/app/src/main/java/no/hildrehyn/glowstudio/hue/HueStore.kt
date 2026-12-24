@@ -44,7 +44,8 @@ data class HueState(
     val error: String? = null,
 ) {
     fun lightsIn(r: Room) = r.lightIds.mapNotNull { lights[it] }
-    fun roomOn(r: Room) = r.grouped?.let { groupOn[it] } == true || lightsIn(r).any { it.on }
+    /** På hvis minst én lampe er på – lampene oppdateres med en gang (også via en sone), gruppens status kommer senere. */
+    fun roomOn(r: Room) = lightsIn(r).let { ls -> if (ls.isNotEmpty()) ls.any { it.on } else r.grouped?.let { groupOn[it] } == true }
     fun roomBri(r: Room) = r.grouped?.let { groupBri[it] } ?: 0.0
     /** Sist satte scene på rommet – også fra en sone/et rom som rommet ligger helt inni («Slapp av» i Første etasje vises på Stue). */
     fun currentScene(r: Room): Scene? {
@@ -503,6 +504,25 @@ class HueStore(app: Application) : AndroidViewModel(app) {
             return
         }
         val c = client ?: return
+        // Vis scenen med en gang (slik Bridge har den lagret), så appen ikke venter på svar fra Bridge.
+        sceneActions[s.id]?.takeIf { it.isNotEmpty() }?.let { acts ->
+            touch(acts.keys.toList())
+            val st = state.value
+            val r = st.rooms.firstOrNull { it.id == s.group }
+            val lights = st.lights.mapValues { (k, v) ->
+                val a = acts[k] ?: return@mapValues v
+                val on = a.optJSONObject("on")?.optBoolean("on", true) ?: true
+                val bri = a.optJSONObject("dimming")?.optDouble("brightness")?.takeIf { !it.isNaN() } ?: v.brightness
+                val xy = a.optJSONObject("color")?.optJSONObject("xy")
+                val mk = a.optJSONObject("color_temperature")?.optDouble("mirek")?.takeIf { !it.isNaN() }
+                val col = when { xy != null -> ColorMath.xy(xy.optDouble("x"), xy.optDouble("y")); mk != null -> ColorMath.mirek(mk); else -> v.color }
+                v.copy(on = on, brightness = bri, color = col)
+            }
+            val lit = acts.keys.mapNotNull { lights[it] }.filter { it.on }
+            state.value = st.copy(lights = lights,
+                groupOn = r?.grouped?.let { st.groupOn + (it to lit.isNotEmpty()) } ?: st.groupOn,
+                groupBri = r?.grouped?.takeIf { lit.isNotEmpty() }?.let { st.groupBri + (it to lit.map { l -> l.brightness }.average()) } ?: st.groupBri)
+        }
         viewModelScope.launch { runCatching { c.put("scene", s.id, json("recall" to json("action" to "active"))) }; delay(600); refresh() }
     }
 

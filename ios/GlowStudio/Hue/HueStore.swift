@@ -469,6 +469,13 @@ final class HueStore: ObservableObject {
         touch([g] + room.lightIds)
         groupOn[g] = on
         for id in room.lightIds { lights[id]?.on = on }
+        // Rom og soner som deler lamper med denne (f.eks. Stue og Gang i «Første etasje») følger med med en gang
+        let mine = Set(room.lightIds)
+        for other in rooms where other.id != room.id {
+            guard let og = other.groupedLight, !mine.isDisjoint(with: other.lightIds) else { continue }
+            groupOn[og] = other.lightIds.contains { lights[$0]?.on == true }
+            touch([og])
+        }
         guard !demo, let c = client else { return }
         Task { try? await c.put("grouped_light", g, ["on": ["on": on]]) }
     }
@@ -531,6 +538,7 @@ final class HueStore: ObservableObject {
     }
 
     func recall(_ scene: HueScene) {
+        Haptics.toggle(true)          // kjennes med en gang, uansett hvor scenen velges fra
         SceneUsage.mark(scene.id)
         if let i = scenes.firstIndex(where: { $0.id == scene.id }) {
             scenes[i].lastUsed = Date().timeIntervalSince1970
@@ -547,15 +555,41 @@ final class HueStore: ObservableObject {
             return
         }
         guard let c = client else { return }
-        // Vis med en gang at rommet er på; resten kommer fra Bridge (hendelser) straks etterpå.
+        // Vis scenen med en gang (lysstyrke og farger fra scenen slik Bridge har den lagret),
+        // så appen ikke venter på svar fra Bridge før den oppdaterer seg.
         if let r = rooms.first(where: { $0.id == scene.groupId }), let g = r.groupedLight { groupOn[g] = true }
+        if let acts = sceneActions[scene.id], !acts.isEmpty {
+            touch(Array(acts.keys))
+            var bris: [Double] = []
+            for (lid, act) in acts {
+                guard var l = lights[lid] else { continue }
+                if let on = (act["on"] as? [String: Any])?["on"] as? Bool { l.on = on } else { l.on = true }
+                if let b = (act["dimming"] as? [String: Any])?["brightness"] as? Double { l.brightness = b }
+                if let xy = (act["color"] as? [String: Any])?["xy"] as? [String: Any], let x = xy["x"] as? Double, let y = xy["y"] as? Double {
+                    l.color = ColorMath.xyToColor(x: x, y: y)
+                } else if let m = (act["color_temperature"] as? [String: Any])?["mirek"] as? Double {
+                    l.color = ColorMath.mirekToColor(m)
+                }
+                if l.on { bris.append(l.brightness) }
+                lights[lid] = l
+            }
+            if let r = rooms.first(where: { $0.id == scene.groupId }), let g = r.groupedLight, !bris.isEmpty {
+                groupBri[g] = bris.reduce(0, +) / Double(bris.count)
+            }
+        }
         Task {
             try? await c.put("scene", scene.id, ["recall": ["action": "active"]])
             if c.isRemote { try? await Task.sleep(nanoseconds: 400_000_000); await refresh() }
         }
     }
 
-    func roomOn(_ r: HueRoom) -> Bool { r.groupedLight.flatMap { groupOn[$0] } ?? false }
+    /// Rommet er på hvis minst én av lampene er på. Lampene oppdateres med en gang når du trykker (også via en sone),
+    /// mens Bridge sender gruppens egen status litt senere – derfor regnes det ut fra lampene når vi kjenner dem.
+    func roomOn(_ r: HueRoom) -> Bool {
+        let known = r.lightIds.compactMap { lights[$0] }
+        if !known.isEmpty { return known.contains(where: \.on) }
+        return r.groupedLight.flatMap { groupOn[$0] } ?? false
+    }
     func roomBrightness(_ r: HueRoom) -> Double { r.groupedLight.flatMap { groupBri[$0] } ?? 0 }
 }
 
