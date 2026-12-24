@@ -70,6 +70,34 @@ fun RoomScreen(store: HueStore, roomId: String, openLight: String? = null, openM
                     item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle(tr("My scenes")) }
                     items(scenes, key = { it.id }) { s -> SceneBubble(s, on && s.id == last, { Haptics.success(view); store.recall(s) }) }
                 }
+                // Levende effekter (som på PC): fyrverkeri, stearinlys, julelys, snøfall …
+                item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle(tr("Live effects")) }
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    val fxRunning by LiveFx.running.collectAsState()
+                    androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(LiveFx.effects.size) { i ->
+                            val fx = LiveFx.effects[i]
+                            val active = fxRunning == (r.id to fx.id)
+                            Column(Modifier.width(150.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp))
+                                .background(Brush.linearGradient(listOf(ColorMath.hex(fx.a).copy(alpha = if (active) .75f else .4f), ColorMath.hex(fx.b).copy(alpha = if (active) .75f else .4f))))
+                                .clickable {
+                                    Haptics.tap(view)
+                                    when { !proOk -> showPro = true; active -> LiveFx.stop(); else -> LiveFx.start(store, store.viewModelScopeForFx(), r, fx.id) }
+                                }.padding(12.dp)) {
+                                Text(tr(fx.id), fontWeight = FontWeight.Bold)
+                                Text(if (active) tr("Running – tap to stop") else tr(fx.desc), fontSize = 11.sp, color = Color.White.copy(alpha = .8f), maxLines = 3, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                }
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(tr("Calm, flowing effects run from the phone while the app is open and stop by themselves after 30 minutes. The lights go back to how they were."),
+                        fontSize = 12.sp, color = Color.White.copy(alpha = 0.55f), modifier = Modifier.padding(horizontal = 4.dp))
+                    Text("⚠ " + tr("Effects and music sync can flash. Do not use if you or others are sensitive to flashing light (photosensitive epilepsy)."),
+                        fontSize = 11.sp, color = Color(0xFFFFB74D), modifier = Modifier.padding(horizontal = 4.dp))
+                    }
+                }
                 item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle(tr("Lights")) }
                 // Lampefliser som i Hue: ikon og navn øverst, bryter nederst – trykk på flisen for farge og lysstyrke
                 items(lights, key = { it.id }, span = { GridItemSpan(if (maxLineSpan >= 4) 1 else maxOf(1, maxLineSpan / 2)) }) { l ->

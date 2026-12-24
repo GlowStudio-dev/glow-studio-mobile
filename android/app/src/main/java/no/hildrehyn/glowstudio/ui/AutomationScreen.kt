@@ -128,6 +128,7 @@ fun AutomationScreen(store: HueStore) {
             item { Text(tr("Wake-ups, bedtimes and timers are regular Hue automations, so they also show in the Hue app – and the ones you made there show here. Scenes and lights on/off at a fixed time are stored on the Bridge and show only in Glow Studio."), fontSize = 12.sp,
                 color = Color.White.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 4.dp)) }
 
+            item { SensorsSection(store) }
             item { SectionTitle(tr("Daylight rhythm")) }
             items(st.rooms.filter { !it.isZone }, key = { "d" + it.id }) { r ->
                 val has = remember(daylightTick, r.id) { store.hasDaylight(r) }
