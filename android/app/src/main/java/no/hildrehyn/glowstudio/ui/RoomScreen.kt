@@ -52,6 +52,9 @@ fun RoomScreen(store: HueStore, roomId: String, openLight: String? = null, openM
     var selected by remember { mutableStateOf(setOf<String>()) }
     var multiSheet by remember { mutableStateOf<List<String>?>(null) }
     var stackMenu by remember { mutableStateOf<List<String>?>(null) }
+    var askNewScene by remember { mutableStateOf(false) }
+    var newSceneName by remember { mutableStateOf("") }
+    var sceneNote by remember { mutableStateOf<String?>(null) }
     androidx.activity.compose.BackHandler(enabled = selecting) { selecting = false; selected = emptySet() }
 
     GlowBackground(lights.filter { it.on }.map { it.color }) {
@@ -84,6 +87,26 @@ fun RoomScreen(store: HueStore, roomId: String, openLight: String? = null, openM
                     val last = st.activeSceneId(r)
                     item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle(tr("My scenes")) }
                     items(scenes, key = { it.id }) { s -> SceneBubble(s, on && s.id == last, { Haptics.success(view); store.recall(s) }) }
+                    // Endret noen lamper etter at du valgte scenen? Lagre det inn i scenen, eller som en ny.
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                val cur = scenes.firstOrNull { it.id == last }
+                                if (on && cur != null) {
+                                    Box(Modifier.weight(1f).glassCard(tint = Glow.accent.copy(alpha = 0.3f), corner = 16.dp).clickable {
+                                        store.updateScene(cur, r) { ok -> sceneNote = if (ok) tr("Saved «%@».", cur.name) else tr("Could not save"); if (ok) Haptics.success(view) }
+                                    }.padding(vertical = 11.dp), contentAlignment = Alignment.Center) {
+                                        Text(tr("Save to «%@»", cur.name), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                                Box(Modifier.weight(1f).glassCard(corner = 16.dp).clickable { newSceneName = ""; askNewScene = true }
+                                    .padding(vertical = 11.dp), contentAlignment = Alignment.Center) {
+                                    Text("+ " + tr("New scene"), fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                            sceneNote?.let { Text(it, fontSize = 12.sp, color = Color.White.copy(alpha = 0.6f)) }
+                        }
+                    }
                 }
                 // Levende effekter (som på PC): fyrverkeri, stearinlys, julelys, snøfall …
                 item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle(tr("Live effects")) }
@@ -191,6 +214,16 @@ fun RoomScreen(store: HueStore, roomId: String, openLight: String? = null, openM
         text = { Text(g.mapNotNull { st.lights[it]?.name }.joinToString()) },
         confirmButton = { TextButton({ stackMenu = null; multiSheet = g }) { Text(tr("Set all at once")) } },
         dismissButton = { TextButton({ LampStacks.split(g, r.id); stackMenu = null }) { Text(tr("Split the stack"), color = Color(0xFFFF8A80)) } }) }
+    if (askNewScene) AlertDialog(onDismissRequest = { askNewScene = false }, title = { Text(tr("New scene")) },
+        text = { Column {
+            Text(tr("The lights are saved as they are now."), fontSize = 13.sp)
+            OutlinedTextField(newSceneName, { newSceneName = it.take(32) }, Modifier.fillMaxWidth(), label = { Text(tr("Name")) }, singleLine = true)
+        } },
+        confirmButton = { TextButton({
+            val name = newSceneName.trim(); askNewScene = false
+            if (name.isNotEmpty()) store.saveCurrentAsScene(r, name) { ok -> sceneNote = if (ok) tr("Saved «%@».", name) else tr("Could not save") }
+        }, enabled = newSceneName.isNotBlank()) { Text(tr("Save")) } },
+        dismissButton = { TextButton({ askNewScene = false }) { Text(tr("Cancel")) } })
     if (music) MusicSheet(store, r) { music = false }
     if (showPro) ProDialog { showPro = false }
 }

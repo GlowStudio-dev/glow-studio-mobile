@@ -11,7 +11,7 @@ import kotlin.math.*
 
 /**
  * Levende effekter i et rom – samme effekter som PC-appen (live_effects.py).
- * Hjemme brukes Hue sin strømmemodus (Entertainment) når det går: 25 bilder i sekundet, like fort som musikk-synk.
+ * Hjemme brukes Hue sin strømmemodus (Entertainment) når det går: 50 pakker i sekundet, like fort som musikk-synk.
  * Ellers vanlige kommandoer (maks ti i sekundet – Bridgens grense). Lysene settes tilbake slik de var når effekten stoppes.
  */
 data class LiveEffect(val id: String, val desc: String, val a: String, val b: String)
@@ -160,13 +160,13 @@ object LiveFx {
                             last = now
                             val cols = streamFrame(effect, pos, intensity, lights.size)
                             stream.send(cols)
-                            if (++frameNo % 6 == 0) {          // vis fargene i appen ca. 4 ganger i sekundet
+                            if (++frameNo % 12 == 0) {          // vis fargene i appen ca. 4 ganger i sekundet
                                 val st = store.state.value
                                 store.state.value = st.copy(lights = st.lights + lights.mapIndexedNotNull { i, l ->
                                     st.lights[l.id]?.let { l.id to it.copy(on = true, brightness = maxOf(1.0, cols[i].second), color = ColorMath.hex(cols[i].first)) }
                                 })
                             }
-                            delay(40)                         // 25 bilder i sekundet
+                            delay(20)                         // 50 pakker i sekundet (som PC og Hue sin anbefaling)
                         }
                     }
                 } finally {

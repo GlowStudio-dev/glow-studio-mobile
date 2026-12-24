@@ -14,6 +14,9 @@ struct RoomDetailView: View {
     @State private var selecting = false
     @State private var selected: Set<String> = []
     @State private var setSelected = false
+    @State private var askNewScene = false
+    @State private var newSceneName = ""
+    @State private var sceneNote: String?
     private var room: HueRoom? { hue.rooms.first { $0.id == roomId } }
 
     var body: some View {
@@ -59,6 +62,9 @@ struct RoomDetailView: View {
                                     Button { Haptics.success(); withAnimation { hue.recall(s) } } label: { SceneBubble(scene: s, active: on && s.id == last) }
                                         .buttonStyle(PressableStyle())
                                         .contextMenu {
+                                            Button { save(s, room) } label: {
+                                                Label(String(localized: "Save the lights as they are now"), systemImage: "square.and.arrow.down")
+                                            }
                                             if !hue.otherScenes(sameNameAs: s).isEmpty {
                                                 Button { Task { _ = await hue.makeScenesLike(s); Haptics.success() } } label: {
                                                     Label(String(localized: "Make all «\(s.name)» scenes like this one"), systemImage: "equal.circle")
@@ -67,6 +73,23 @@ struct RoomDetailView: View {
                                         }
                                 }
                             }
+                            // Endret noen lamper etter at du valgte scenen? Lagre det inn i scenen, eller som en ny.
+                            HStack(spacing: 10) {
+                                if on, let cur = scenes.first(where: { $0.id == last }) {
+                                    Button { save(cur, room) } label: {
+                                        Label(String(localized: "Save to «\(cur.name)»"), systemImage: "square.and.arrow.down")
+                                            .font(.subheadline.weight(.semibold)).lineLimit(1).frame(maxWidth: .infinity).padding(.vertical, 11)
+                                            .glassCard(tint: Theme.accent.opacity(0.3), corner: 16)
+                                    }
+                                }
+                                Button { newSceneName = ""; askNewScene = true } label: {
+                                    Label(String(localized: "New scene"), systemImage: "plus")
+                                        .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).padding(.vertical, 11)
+                                        .glassCard(corner: 16)
+                                }
+                            }
+                            .buttonStyle(PressableStyle())
+                            if let n = sceneNote { Text(n).font(.caption).foregroundStyle(.secondary) }
                         }
                     }
 
@@ -165,8 +188,30 @@ struct RoomDetailView: View {
             .navigationBarTitleDisplayMode(.large)
             .sheet(isPresented: $showMusic) { MusicView(room: room) }
             .sheet(isPresented: $showPro) { ProView() }
+            .alert(String(localized: "New scene"), isPresented: $askNewScene) {
+                TextField(String(localized: "Name"), text: $newSceneName)
+                Button(String(localized: "Save")) {
+                    let name = newSceneName
+                    Task {
+                        do { _ = try await hue.saveCurrentAsScene(name: name, room: room); Haptics.success()
+                             sceneNote = String(localized: "Saved «\(name)».")
+                        } catch { sceneNote = error.localizedDescription }
+                    }
+                }
+                Button(String(localized: "Cancel"), role: .cancel) {}
+            } message: { Text(String(localized: "The lights are saved as they are now.")) }
             .onAppear { bri = max(1, hue.roomBrightness(room)) }
             .onChange(of: hue.roomBrightness(room)) { _, v in bri = max(1, v) }   // endret et annet sted
+        }
+    }
+}
+
+extension RoomDetailView {
+    func save(_ s: HueScene, _ room: HueRoom) {
+        Task {
+            do { try await hue.updateScene(s, room: room); Haptics.success()
+                 sceneNote = String(localized: "Saved «\(s.name)».")
+            } catch { sceneNote = error.localizedDescription }
         }
     }
 }

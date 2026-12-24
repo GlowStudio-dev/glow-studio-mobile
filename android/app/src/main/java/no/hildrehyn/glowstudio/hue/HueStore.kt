@@ -648,6 +648,52 @@ class HueStore(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Scenehandlinger ut fra hvordan lampene i rommet faktisk står nå (leses fra Bridge, så farge/hvittone blir riktig). */
+    private suspend fun currentActions(r: Room, c: HueClient): JSONArray {
+        val ids = r.lightIds.toSet()
+        val out = JSONArray()
+        for (l in c.get("light")) {
+            val id = l.optString("id"); if (id !in ids) continue
+            val isOn = l.optJSONObject("on")?.optBoolean("on") ?: false
+            val act = json("on" to json("on" to isOn))
+            if (isOn) {
+                l.optJSONObject("dimming")?.let { act.put("dimming", json("brightness" to max(1.0, it.optDouble("brightness", 100.0)))) }
+                val ct = l.optJSONObject("color_temperature")
+                val xy = l.optJSONObject("color")?.optJSONObject("xy")
+                if (ct != null && ct.optBoolean("mirek_valid") && ct.has("mirek")) act.put("color_temperature", json("mirek" to ct.optInt("mirek")))
+                else if (xy != null) act.put("color", json("xy" to json("x" to xy.optDouble("x"), "y" to xy.optDouble("y"))))
+            }
+            out.put(json("target" to json("rid" to id, "rtype" to "light"), "action" to act))
+        }
+        return out
+    }
+
+    /** Lagrer slik lampene står nå inn i en scene du har (f.eks. etter at du har endret noen lamper). */
+    fun updateScene(s: Scene, r: Room, done: (Boolean) -> Unit) {
+        val st = state.value
+        val cols = st.lightsIn(r).filter { it.on }.map { it.color }
+        if (cols.isNotEmpty()) state.value = st.copy(scenes = st.scenes.map { if (it.id == s.id) it.copy(colors = cols) else it })
+        if (demo.value) { done(true); return }
+        val c = client ?: return done(false)
+        viewModelScope.launch {
+            val ok = runCatching { c.put("scene", s.id, json("actions" to currentActions(r, c))) }.isSuccess
+            refresh(); done(ok)
+        }
+    }
+
+    /** Lagrer slik lampene står nå som en ny scene (med riktig hvittone, lest fra Bridge). */
+    fun saveCurrentAsScene(r: Room, name: String, done: (Boolean) -> Unit) {
+        if (demo.value || client == null) return saveScene(r, name, done)
+        val c = client!!
+        viewModelScope.launch {
+            val ok = runCatching {
+                c.post("scene", json("metadata" to json("name" to name.take(32)),
+                    "group" to json("rid" to r.id, "rtype" to if (r.isZone) "zone" else "room"), "actions" to currentActions(r, c)))
+            }.isSuccess
+            refresh(); done(ok)
+        }
+    }
+
     fun deleteScene(s: Scene) {
         state.value = state.value.copy(scenes = state.value.scenes.filter { it.id != s.id })
         val c = client ?: return

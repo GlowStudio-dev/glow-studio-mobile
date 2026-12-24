@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Levende effekter i et rom – samme effekter som PC- og Android-appen.
-/// Hjemme brukes Hue sin strømmemodus (Entertainment) når det går: da får lampene ny farge 25 ganger i sekundet,
+/// Hjemme brukes Hue sin strømmemodus (Entertainment) når det går: da får lampene ny farge 50 ganger i sekundet,
 /// like fort som musikk-synk i Hue-appen. Ellers vanlige kommandoer (maks ti i sekundet – Bridgens grense).
 /// Lysene settes tilbake slik de var når effekten stoppes (eller etter 30 minutter).
 struct LiveEffect { let id: String; let desc: String; let a: String; let b: String }
@@ -148,14 +148,14 @@ final class LiveFx: ObservableObject {
                     let cols = Self.streamFrame(effect, pos: pos, intensity: intensity, count: lights.count)
                     stream.send(cols)
                     frameNo += 1
-                    if frameNo % 6 == 0 {             // vis fargene i appen ca. 4 ganger i sekundet
+                    if frameNo % 12 == 0 {            // vis fargene i appen ca. 4 ganger i sekundet
                         for (i, l) in lights.enumerated() {
                             hue.lights[l.id]?.color = Color(hex: cols[i].hex)
                             hue.lights[l.id]?.brightness = max(1, cols[i].bri)
                             hue.lights[l.id]?.on = true
                         }
                     }
-                    try? await Task.sleep(nanoseconds: 40_000_000)       // 25 bilder i sekundet
+                    try? await Task.sleep(nanoseconds: 20_000_000)       // 50 pakker i sekundet (som PC og Hue sin anbefaling)
                 }
                 await stream.close()
                 self?.streaming = false

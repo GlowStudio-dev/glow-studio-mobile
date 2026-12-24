@@ -552,3 +552,8 @@
 "Strobe" = "Estrobo";
 "Streaming mode – as fast as music sync" = "Modo streaming – tão rápido quanto a sincronização com música";
 "Effects run from the phone while the app is open and stop by themselves after 30 minutes. The lights go back to how they were." = "Os efeitos rodam pelo celular enquanto o app está aberto e param sozinhos depois de 30 minutos. As luzes voltam a ficar como estavam.";
+"Save the lights as they are now" = "Salvar as luzes como estão agora";
+"Save to «%@»" = "Salvar em “%@”";
+"Saved «%@»." = "“%@” salva.";
+"The lights are saved as they are now." = "As luzes são salvas do jeito que estão agora.";
+"Could not save" = "Não foi possível salvar";

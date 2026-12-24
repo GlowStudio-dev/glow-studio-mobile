@@ -552,3 +552,8 @@
 "Strobe" = "Strobe";
 "Streaming mode – as fast as music sync" = "Strømmemodus – like raskt som musikk-synk";
 "Effects run from the phone while the app is open and stop by themselves after 30 minutes. The lights go back to how they were." = "Effektene styres fra telefonen mens appen er åpen, og stopper av seg selv etter 30 minutter. Lysene går tilbake til slik de var.";
+"Save the lights as they are now" = "Lagre lysene slik de er nå";
+"Save to «%@»" = "Lagre i «%@»";
+"Saved «%@»." = "Lagret «%@».";
+"The lights are saved as they are now." = "Lysene lagres slik de står nå.";
+"Could not save" = "Kunne ikke lagre";

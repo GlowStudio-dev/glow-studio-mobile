@@ -552,3 +552,8 @@
 "Strobe" = "Estroboscopio";
 "Streaming mode – as fast as music sync" = "Modo streaming: tan rápido como la sincronización con la música";
 "Effects run from the phone while the app is open and stop by themselves after 30 minutes. The lights go back to how they were." = "Los efectos se controlan desde el teléfono mientras la app está abierta y se detienen solos a los 30 minutos. Las luces vuelven a como estaban.";
+"Save the lights as they are now" = "Guardar las luces como están ahora";
+"Save to «%@»" = "Guardar en «%@»";
+"Saved «%@»." = "«%@» guardada.";
+"The lights are saved as they are now." = "Las luces se guardan tal como están ahora.";
+"Could not save" = "No se pudo guardar";

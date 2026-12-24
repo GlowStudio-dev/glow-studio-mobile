@@ -352,3 +352,8 @@
 "Strobe" = "Strobe";
 "Streaming mode – as fast as music sync" = "Streaming mode – as fast as music sync";
 "Effects run from the phone while the app is open and stop by themselves after 30 minutes. The lights go back to how they were." = "Effects run from the phone while the app is open and stop by themselves after 30 minutes. The lights go back to how they were.";
+"Save the lights as they are now" = "Save the lights as they are now";
+"Save to «%@»" = "Save to «%@»";
+"Saved «%@»." = "Saved «%@».";
+"The lights are saved as they are now." = "The lights are saved as they are now.";
+"Could not save" = "Could not save";

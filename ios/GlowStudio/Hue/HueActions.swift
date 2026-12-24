@@ -58,6 +58,56 @@ extension HueStore {
         return id
     }
 
+    /// Scenehandlinger ut fra hvordan lampene i rommet faktisk står nå (leses fra Bridge, så farge/hvittone blir riktig).
+    private func currentActions(_ room: HueRoom, client c: HueClient) async throws -> [[String: Any]] {
+        let ids = Set(room.lightIds)
+        let all = try await c.get("light")
+        return all.compactMap { l -> [String: Any]? in
+            guard let id = l["id"] as? String, ids.contains(id) else { return nil }
+            let isOn = (l["on"] as? [String: Any])?["on"] as? Bool ?? false
+            var a: [String: Any] = ["on": ["on": isOn]]
+            if isOn {
+                if let b = (l["dimming"] as? [String: Any])?["brightness"] as? Double { a["dimming"] = ["brightness": max(1, b)] }
+                if let ct = l["color_temperature"] as? [String: Any], ct["mirek_valid"] as? Bool == true, let m = ct["mirek"] {
+                    a["color_temperature"] = ["mirek": m]
+                } else if let xy = (l["color"] as? [String: Any])?["xy"] {
+                    a["color"] = ["xy": xy]
+                }
+            }
+            return ["target": ["rid": id, "rtype": "light"], "action": a]
+        }
+    }
+
+    /// Lagrer slik lampene står nå inn i en scene du har (f.eks. etter at du har endret noen lamper).
+    func updateScene(_ s: HueScene, room: HueRoom) async throws {
+        let cols = lightsIn(room).filter(\.on).map(\.color)
+        if let i = scenes.firstIndex(where: { $0.id == s.id }) { scenes[i].colors = cols.isEmpty ? scenes[i].colors : cols }
+        if demo { return }
+        guard let c = client else { throw HueError.notConnected }
+        let actions = try await currentActions(room, client: c)
+        try await c.put("scene", s.id, ["actions": actions])
+        await refresh()
+    }
+
+    /// Lagrer slik lampene står nå som en ny scene i rommet.
+    @discardableResult
+    func saveCurrentAsScene(name: String, room: HueRoom) async throws -> String {
+        let clean = String(name.trimmingCharacters(in: .whitespaces).prefix(32))
+        guard !clean.isEmpty else { throw HueError.bad(String(localized: "The scene name must be 1–32 characters.")) }
+        if demo {
+            let id = UUID().uuidString
+            scenes.append(HueScene(id: id, name: clean, groupId: room.id, colors: lightsIn(room).filter(\.on).map(\.color)))
+            return id
+        }
+        guard let c = client else { throw HueError.notConnected }
+        let body: [String: Any] = ["type": "scene", "metadata": ["name": clean],
+                                   "group": ["rid": room.id, "rtype": room.isZone ? "zone" : "room"],
+                                   "actions": try await currentActions(room, client: c)]
+        let id = try await c.post("scene", body)
+        await refresh()
+        return id
+    }
+
     func deleteScene(_ s: HueScene) async {
         scenes.removeAll { $0.id == s.id }
         guard !demo, let c = client else { return }
