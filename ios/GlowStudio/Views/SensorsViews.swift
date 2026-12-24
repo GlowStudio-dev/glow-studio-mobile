@@ -269,6 +269,10 @@ struct LiveEffectsRow: View {
             Image(systemName: "hare.fill").foregroundStyle(.secondary)
         }
         .accessibilityLabel(String(localized: "Speed"))
+        if fx.streaming && fx.running?.room == room.id {
+            Label(String(localized: "Streaming mode – as fast as music sync"), systemImage: "bolt.fill")
+                .font(.caption).foregroundStyle(.secondary)
+        }
         }
     }
 }

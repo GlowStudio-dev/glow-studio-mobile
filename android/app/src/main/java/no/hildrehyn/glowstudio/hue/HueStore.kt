@@ -421,7 +421,7 @@ class HueStore(app: Application) : AndroidViewModel(app) {
         val fxWasRunning = LiveFx.interrupt()
         val c = client ?: return
         viewModelScope.launch {
-            if (fxWasRunning) delay(600)
+            if (fxWasRunning) delay(LiveFx.interruptWaitMs)
             runCatching { c.put("grouped_light", g, json("on" to json("on" to on))) }
         }
     }
@@ -545,7 +545,7 @@ class HueStore(app: Application) : AndroidViewModel(app) {
         }
         val fxWasRunning = LiveFx.interrupt()
         viewModelScope.launch {
-            if (fxWasRunning) delay(600)   // en levende effekt kan ha en siste kommando på vei
+            if (fxWasRunning) delay(LiveFx.interruptWaitMs)   // en levende effekt kan ha en siste kommando på vei
             runCatching { c.put("scene", s.id, json("recall" to json("action" to "active"))) }; delay(600); refresh()
         }
     }

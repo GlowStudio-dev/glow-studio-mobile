@@ -112,7 +112,12 @@ fun RoomScreen(store: HueStore, roomId: String, openLight: String? = null, openM
                         Icon(Icons.Rounded.Speed, tr("Speed"), tint = Color.White.copy(alpha = 0.6f))
                         Slider(fxSpeed.toFloat(), { LiveFx.speed.value = it.toDouble() }, Modifier.weight(1f).padding(horizontal = 8.dp), valueRange = 0f..100f)
                     }
-                    Text(tr("Calm, flowing effects run from the phone while the app is open and stop by themselves after 30 minutes. The lights go back to how they were."),
+                    val fxStreaming by LiveFx.streaming.collectAsState()
+                    val fxRun by LiveFx.running.collectAsState()
+                    if (fxStreaming && fxRun?.first == r.id)
+                        Text("⚡ " + tr("Streaming mode – as fast as music sync"), fontSize = 12.sp, color = Color.White.copy(alpha = 0.7f),
+                            modifier = Modifier.padding(horizontal = 4.dp))
+                    Text(tr("Effects run from the phone while the app is open and stop by themselves after 30 minutes. The lights go back to how they were."),
                         fontSize = 12.sp, color = Color.White.copy(alpha = 0.55f), modifier = Modifier.padding(horizontal = 4.dp))
                     Text("⚠ " + tr("Effects and music sync can flash. Do not use if you or others are sensitive to flashing light (photosensitive epilepsy)."),
                         fontSize = 11.sp, color = Color(0xFFFFB74D), modifier = Modifier.padding(horizontal = 4.dp))

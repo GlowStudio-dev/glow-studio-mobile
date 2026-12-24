@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// Levende effekter i et rom – samme effekter og sikkerhetsgrenser som PC- og Android-appen:
-/// myke overganger (0,6–5 s etter fart), maks 80 % lysstyrke, ingen strobe, maks ti kommandoer i sekundet hjemme (Bridgens grense).
+/// Levende effekter i et rom – samme effekter som PC- og Android-appen.
+/// Hjemme brukes Hue sin strømmemodus (Entertainment) når det går: da får lampene ny farge 25 ganger i sekundet,
+/// like fort som musikk-synk i Hue-appen. Ellers vanlige kommandoer (maks ti i sekundet – Bridgens grense).
 /// Lysene settes tilbake slik de var når effekten stoppes (eller etter 30 minutter).
 struct LiveEffect { let id: String; let desc: String; let a: String; let b: String }
 
@@ -18,15 +19,20 @@ final class LiveFx: ObservableObject {
 
     static let effects: [LiveEffect] = [
         LiveEffect(id: "Wave", desc: "Colour wave gliding through the lights in the room.", a: "27CFFF", b: "A900FF"),
-        LiveEffect(id: "Police", desc: "Soft fade between red and blue. No strobe.", a: "FF1744", b: "1456FF"),
+        LiveEffect(id: "Police", desc: "Red and blue flashing lights alternating around the room.", a: "FF1744", b: "1456FF"),
         LiveEffect(id: "Fire & Ice", desc: "Warm colours on some lights, cool blue on the rest.", a: "FF6D10", b: "00CFFF"),
         LiveEffect(id: "Disco", desc: "Staggered rainbow colours. Not music-synced.", a: "FF2FB3", b: "13F0D2"),
         LiveEffect(id: "Thunderstorm", desc: "Dark blue mood with calm, cool light pulses.", a: "2038D2", b: "B3D9FF"),
-        LiveEffect(id: "Fireworks", desc: "Colourful “bursts” that light up and fade around the room. No strobe.", a: "FF2D55", b: "FFD60A"),
+        LiveEffect(id: "Fireworks", desc: "Colourful bursts that light up and fade around the room.", a: "FF2D55", b: "FFD60A"),
         LiveEffect(id: "Candlelight", desc: "Warm lights flickering gently like real candles.", a: "FF8A1F", b: "FFC46B"),
         LiveEffect(id: "Christmas lights", desc: "Red, green and gold twinkling slowly like Christmas lights.", a: "E01E37", b: "1FA54A"),
         LiveEffect(id: "Snowfall", desc: "White and icy blue glimmers falling through the room.", a: "DCEBFF", b: "7FB8FF"),
+        LiveEffect(id: "Strobe", desc: "Powerful white flashes to the beat – party strobe. Fastest with streaming.", a: "FFFFFF", b: "9FB4FF"),
     ]
+    /// true mens effekten strømmes (Entertainment)
+    @Published private(set) var streaming = false
+    /// Hvor lenge en scene/av-knapp må vente etter at effekten ble avbrutt (strømmen må slippes av Bridge først).
+    private(set) var interruptWaitNs: UInt64 = 600_000_000
 
     nonisolated static func mix(_ a: String, _ b: String, _ t0: Double) -> String {
         let t = min(1, max(0, t0))
@@ -41,7 +47,7 @@ final class LiveFx: ObservableObject {
 
     /// (farge, lysstyrke 1–80) for hver lampe i rekkefølge.
     nonisolated static func frame(_ name: String, step: Int, intensity: Double, count n: Int) -> [(String, Int)] {
-        let k = min(80, max(10, intensity)) / 100
+        let k = min(100, max(10, intensity)) / 100
         return (0..<n).map { i in
             let wave = smooth(Double(step) / 8 - Double(i) / Double(max(1, n)))
             var c = "FFFFFF", lv = 50.0
@@ -62,13 +68,62 @@ final class LiveFx: ObservableObject {
             case "Candlelight": let f = noise(step, i); c = mix("FF6A00", "FFC46B", f); lv = 28 + 30 * f
             case "Christmas lights": c = ["E01E37", "1FA54A", "FFC93C"][(i + step / 3) % 3]; lv = 30 + 40 * noise(step, i)
             case "Snowfall": let f = smooth(Double(step) / 6 - Double(i) * 0.37); c = mix("7FB8FF", "F4F9FF", f); lv = 15 + 55 * f * f
+            case "Strobe": c = "FFFFFF"; lv = step % 2 == 0 ? 100 : 1
             default: break
             }
             return (c, max(1, Int((lv * k).rounded())))
         }
     }
 
-    nonisolated static func interval(_ speed: Double) -> Double { 5 - 4.4 * min(100, max(0, speed)) / 100 }   // 5 s … 0,6 s, alltid myke overganger
+    // MARK: strømming – kontinuerlig «takt»-posisjon, samme formler som PC-appen
+
+    /// Fart 0–100 -> takter i sekundet: 0,3 helt rolig … 12 (full fest).
+    nonisolated static func beatsPerSecond(_ speed: Double) -> Double { 0.3 + 11.7 * pow(min(100, max(0, speed)) / 100, 1.6) }
+
+    nonisolated static func lerp(_ a: String, _ b: String, _ t: Double) -> String { mix(a, b, t) }
+    nonisolated static func smoothNoise(_ pos: Double, _ i: Int) -> Double {
+        let a = floor(pos); var f = pos - a; f = f * f * (3 - 2 * f)
+        return noise(Int(a), i) * (1 - f) + noise(Int(a) + 1, i) * f
+    }
+
+    /// (farge, lysstyrke 0–100) for hver av n kanaler ved takt-posisjon pos.
+    nonisolated static func streamFrame(_ name: String, pos: Double, intensity: Double, count n: Int) -> [(hex: String, bri: Double)] {
+        let k = min(100, max(10, intensity)) / 100
+        let beat = Int(floor(pos)), frac = pos - floor(pos)
+        return (0..<n).map { i in
+            let off = Double(i) / Double(max(1, n))
+            var c = "FFFFFF", b = 1.0
+            switch name {
+            case "Wave": let w = smooth(pos / 4 - off); c = mix("14DFFF", "A000FF", w); b = 0.25 + 0.75 * w
+            case "Police": c = (beat + i) % 2 == 0 ? "FF1030" : "1040FF"; b = frac < 0.55 ? 1 : 0
+            case "Fire & Ice":
+                let v = smoothNoise(pos, i)
+                c = i < max(1, n / 2) ? mix("FF3A05", "FFB04A", v) : mix("1247FF", "00DAFF", v); b = 0.4 + 0.6 * v
+            case "Disco":
+                c = UIColor(hue: noise(beat, i), saturation: 1, brightness: 1, alpha: 1).hexString6; b = max(0.15, 1 - frac * 1.4)
+            case "Thunderstorm":
+                c = "14209E"; b = 0.15 + 0.1 * smoothNoise(pos / 3, i)
+                if noise(beat, i % 3 + 7) < 0.18 {
+                    var f = exp(-frac * 6)
+                    if beat % 3 == 0 && frac > 0.3 && frac < 0.4 { f = max(f, 0.9) }
+                    c = mix("14209E", "F2F6FF", f); b = max(b, f)
+                }
+            case "Fireworks":
+                let p = pos + Double(i) * 1.7
+                let age = p.truncatingRemainder(dividingBy: 3), cyc = Int(floor(p / 3))
+                let col = ["FF2D55", "FFD60A", "2EC5FF", "B14DFF", "3DFF8F", "FF8A1F"][abs(cyc + i) % 6]
+                let f = exp(-age * 1.8); c = mix("0A0A2A", col, f); b = 0.05 + 0.95 * f
+            case "Candlelight": let v = smoothNoise(pos * 1.5, i); c = mix("FF6A00", "FFC46B", v); b = 0.35 + 0.4 * v
+            case "Christmas lights": c = ["E01E37", "1FA54A", "FFC93C"][(i + beat / 3) % 3]; b = 0.35 + 0.65 * smoothNoise(pos, i)
+            case "Snowfall": let f = smooth(pos / 3 - Double(i) * 0.37); c = mix("7FB8FF", "F4F9FF", f); b = 0.15 + 0.85 * f * f
+            case "Strobe": c = "FFFFFF"; b = frac < 0.3 ? 1 : 0
+            default: break
+            }
+            return (c, b * k * 100)
+        }
+    }
+
+    nonisolated static func interval(_ speed: Double) -> Double { 5 - 4.4 * min(100, max(0, speed)) / 100 }   // 5 s … 0,6 s (vanlig modus)
 
     func start(_ hue: HueStore, room: HueRoom, effect: String, speed: Double = 75, intensity: Double = 65, minutes: Double = 30) {
         stop()
@@ -80,6 +135,43 @@ final class LiveFx: ObservableObject {
         let myGen = gen
         task = Task { [weak self] in
             let until = Date().addingTimeInterval(minutes * 60)
+            // Hjemme: prøv strømmemodus først (samme som musikk-synk) – mye raskere
+            if let c = hue.client, !hue.demo, !c.isRemote,
+               let stream = try? await EntertainmentStream.open(client: c, room: room, lights: Set(lights.map(\.id))) {
+                self?.streaming = true
+                self?.interruptWaitNs = 1_500_000_000
+                var pos = 0.0, last = Date(), frameNo = 0
+                while !Task.isCancelled && Date() < until {
+                    let now = Date()
+                    pos += now.timeIntervalSince(last) * Self.beatsPerSecond(self?.speed ?? speed)
+                    last = now
+                    let cols = Self.streamFrame(effect, pos: pos, intensity: intensity, count: lights.count)
+                    stream.send(cols)
+                    frameNo += 1
+                    if frameNo % 6 == 0 {             // vis fargene i appen ca. 4 ganger i sekundet
+                        for (i, l) in lights.enumerated() {
+                            hue.lights[l.id]?.color = Color(hex: cols[i].hex)
+                            hue.lights[l.id]?.brightness = max(1, cols[i].bri)
+                            hue.lights[l.id]?.on = true
+                        }
+                    }
+                    try? await Task.sleep(nanoseconds: 40_000_000)       // 25 bilder i sekundet
+                }
+                await stream.close()
+                self?.streaming = false
+                try? await Task.sleep(nanoseconds: 800_000_000)          // la Bridge slippe lampene
+                if self?.noRestoreGen != myGen {
+                    for l in lights {
+                        var body: [String: Any] = ["on": ["on": l.on]]
+                        if l.on { body["dimming"] = ["brightness": max(1, l.brightness)] }
+                        if l.hasColor { let (x, y) = Generator.xy(l.color.hexString); body["color"] = ["xy": ["x": x, "y": y]] }
+                        await hue.writeLight(l.id, body, color: l.color, brightness: l.brightness, on: l.on)
+                        try? await Task.sleep(nanoseconds: 120_000_000)
+                    }
+                }
+                if self?.gen == myGen { self?.running = nil; self?.interruptWaitNs = 600_000_000 }
+                return
+            }
             var step = 0
             while !Task.isCancelled && Date() < until {
                 let t0 = Date()
@@ -87,7 +179,8 @@ final class LiveFx: ObservableObject {
                 for (i, (hex, bri)) in Self.frame(effect, step: step, intensity: intensity, count: lights.count).enumerated() {
                     if Task.isCancelled { break }
                     let l = lights[i]
-                    var body: [String: Any] = ["on": ["on": true], "dimming": ["brightness": bri], "dynamics": ["duration": Int(period * 1000)]]
+                    let hard = effect == "Strobe" || effect == "Police"
+                    var body: [String: Any] = ["on": ["on": true], "dimming": ["brightness": bri], "dynamics": ["duration": hard ? 0 : Int(period * 1000)]]
                     if l.hasColor { let (x, y) = Generator.xy(hex); body["color"] = ["xy": ["x": x, "y": y]] }
                     await hue.writeLight(l.id, body, color: Color(hex: hex), brightness: Double(bri), on: true)
                     // Hjemme: ca. 10 kommandoer i sekundet (det Bridge tåler). Borte via Philips' sky: forsiktigere.

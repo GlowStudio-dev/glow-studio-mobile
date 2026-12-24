@@ -500,9 +500,10 @@ final class HueStore: ObservableObject {
             touch([og])
         }
         let fxWasRunning = LiveFx.shared.interrupt()
+        let wait = LiveFx.shared.interruptWaitNs
         guard !demo, let c = client else { return }
         Task {
-            if fxWasRunning { try? await Task.sleep(nanoseconds: 600_000_000) }
+            if fxWasRunning { try? await Task.sleep(nanoseconds: wait) }
             try? await c.put("grouped_light", g, ["on": ["on": on]])
         }
     }
@@ -605,9 +606,10 @@ final class HueStore: ObservableObject {
             }
         }
         let fxWasRunning = LiveFx.shared.interrupt()
+        let wait = LiveFx.shared.interruptWaitNs
         Task {
             // en levende effekt kan ha en siste kommando på vei – vent litt, så scenen ikke blir overskrevet
-            if fxWasRunning { try? await Task.sleep(nanoseconds: 600_000_000) }
+            if fxWasRunning { try? await Task.sleep(nanoseconds: wait) }
             try? await c.put("scene", scene.id, ["recall": ["action": "active"]])
             if c.isRemote { try? await Task.sleep(nanoseconds: 400_000_000); await refresh() }
         }

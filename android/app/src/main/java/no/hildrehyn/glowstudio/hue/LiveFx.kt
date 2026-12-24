@@ -5,28 +5,35 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import no.hildrehyn.glowstudio.tr
+import no.hildrehyn.glowstudio.music.EntertainmentStream
 import org.json.JSONObject
 import kotlin.math.*
 
 /**
- * Levende effekter i et rom – samme effekter og sikkerhetsgrenser som PC-appen (live_effects.py):
- * myke overganger (0,6–5 s etter fart), maks 80 % lysstyrke, ingen strobe, maks ti kommandoer i sekundet hjemme (Bridgens grense).
- * Lysene settes tilbake slik de var når effekten stoppes.
+ * Levende effekter i et rom – samme effekter som PC-appen (live_effects.py).
+ * Hjemme brukes Hue sin strømmemodus (Entertainment) når det går: 25 bilder i sekundet, like fort som musikk-synk.
+ * Ellers vanlige kommandoer (maks ti i sekundet – Bridgens grense). Lysene settes tilbake slik de var når effekten stoppes.
  */
 data class LiveEffect(val id: String, val desc: String, val a: String, val b: String)
 
 object LiveFx {
     val effects = listOf(
         LiveEffect("Wave", "Colour wave gliding through the lights in the room.", "27CFFF", "A900FF"),
-        LiveEffect("Police", "Soft fade between red and blue. No strobe.", "FF1744", "1456FF"),
+        LiveEffect("Police", "Red and blue flashing lights alternating around the room.", "FF1744", "1456FF"),
         LiveEffect("Fire & Ice", "Warm colours on some lights, cool blue on the rest.", "FF6D10", "00CFFF"),
         LiveEffect("Disco", "Staggered rainbow colours. Not music-synced.", "FF2FB3", "13F0D2"),
         LiveEffect("Thunderstorm", "Dark blue mood with calm, cool light pulses.", "2038D2", "B3D9FF"),
-        LiveEffect("Fireworks", "Colourful “bursts” that light up and fade around the room. No strobe.", "FF2D55", "FFD60A"),
+        LiveEffect("Fireworks", "Colourful bursts that light up and fade around the room.", "FF2D55", "FFD60A"),
         LiveEffect("Candlelight", "Warm lights flickering gently like real candles.", "FF8A1F", "FFC46B"),
         LiveEffect("Christmas lights", "Red, green and gold twinkling slowly like Christmas lights.", "E01E37", "1FA54A"),
         LiveEffect("Snowfall", "White and icy blue glimmers falling through the room.", "DCEBFF", "7FB8FF"),
+        LiveEffect("Strobe", "Powerful white flashes to the beat – party strobe. Fastest with streaming.", "FFFFFF", "9FB4FF"),
     )
+    /** true mens effekten strømmes (Entertainment). */
+    val streaming = MutableStateFlow(false)
+    /** Hvor lenge en scene/av-knapp må vente etter at effekten ble avbrutt (strømmen må slippes av Bridge først). */
+    @Volatile var interruptWaitMs = 600L
+        private set
     val running = MutableStateFlow<Pair<String, String>?>(null)   // (rom, effekt)
     private var job: Job? = null
     /** Farten kan endres mens effekten går (0–100). */
@@ -50,7 +57,7 @@ object LiveFx {
 
     /** (farge, lysstyrke 1–80) for hver lampe i rekkefølge. */
     fun frame(name: String, step: Int, intensity: Double, n: Int): List<Pair<String, Int>> {
-        val k = intensity.coerceIn(10.0, 80.0) / 100
+        val k = intensity.coerceIn(10.0, 100.0) / 100
         return (0 until n).map { i ->
             val wave = smooth(step / 8.0 - i / maxOf(1, n).toDouble())
             val (color, level) = when (name) {
@@ -67,13 +74,64 @@ object LiveFx {
                 "Candlelight" -> { val f = noise(step, i); mix("FF6A00", "FFC46B", f) to 28 + 30 * f }
                 "Christmas lights" -> listOf("E01E37", "1FA54A", "FFC93C")[(i + step / 3) % 3] to 30 + 40 * noise(step, i)
                 "Snowfall" -> { val f = smooth(step / 6.0 - i * .37); mix("7FB8FF", "F4F9FF", f) to 15 + 55 * f * f }
+                "Strobe" -> "FFFFFF" to (if (step % 2 == 0) 100.0 else 1.0)
                 else -> "FFFFFF" to 50.0
             }
             color to maxOf(1, (level * k).roundToInt())
         }
     }
 
-    fun interval(speed: Double) = 5 - 4.4 * speed.coerceIn(0.0, 100.0) / 100   // 5 s … 0,6 s, alltid myke overganger
+    // ---- strømming: kontinuerlig «takt»-posisjon, samme formler som PC-appen
+
+    /** Fart 0–100 -> takter i sekundet: 0,3 helt rolig … 12 (full fest). */
+    fun beatsPerSecond(speed: Double) = 0.3 + 11.7 * (speed.coerceIn(0.0, 100.0) / 100).pow(1.6)
+
+    private fun smoothNoise(pos: Double, i: Int): Double {
+        val a = floor(pos); var f = pos - a; f = f * f * (3 - 2 * f)
+        return noise(a.toInt(), i) * (1 - f) + noise(a.toInt() + 1, i) * f
+    }
+    private fun hue(h: Double): String {
+        val c = android.graphics.Color.HSVToColor(floatArrayOf(((h % 1 + 1) % 1 * 360).toFloat(), 1f, 1f))
+        return "%06X".format(c and 0xFFFFFF)
+    }
+
+    /** (farge, lysstyrke 0–100) for hver av n kanaler ved takt-posisjon pos. */
+    fun streamFrame(name: String, pos: Double, intensity: Double, n: Int): List<Pair<String, Double>> {
+        val k = intensity.coerceIn(10.0, 100.0) / 100
+        val beat = floor(pos).toInt(); val frac = pos - floor(pos)
+        return (0 until n).map { i ->
+            val off = i / maxOf(1, n).toDouble()
+            var c = "FFFFFF"; var b = 1.0
+            when (name) {
+                "Wave" -> { val w = smooth(pos / 4 - off); c = mix("14DFFF", "A000FF", w); b = .25 + .75 * w }
+                "Police" -> { c = if ((beat + i) % 2 == 0) "FF1030" else "1040FF"; b = if (frac < .55) 1.0 else 0.0 }
+                "Fire & Ice" -> { val v = smoothNoise(pos, i)
+                    c = if (i < maxOf(1, n / 2)) mix("FF3A05", "FFB04A", v) else mix("1247FF", "00DAFF", v); b = .4 + .6 * v }
+                "Disco" -> { c = hue(noise(beat, i)); b = maxOf(.15, 1 - frac * 1.4) }
+                "Thunderstorm" -> {
+                    c = "14209E"; b = .15 + .1 * smoothNoise(pos / 3, i)
+                    if (noise(beat, i % 3 + 7) < .18) {
+                        var f = exp(-frac * 6)
+                        if (beat % 3 == 0 && frac > .3 && frac < .4) f = maxOf(f, .9)
+                        c = mix("14209E", "F2F6FF", f); b = maxOf(b, f)
+                    }
+                }
+                "Fireworks" -> {
+                    val p = pos + i * 1.7
+                    val age = p % 3.0; val cyc = floor(p / 3).toInt()
+                    val col = listOf("FF2D55", "FFD60A", "2EC5FF", "B14DFF", "3DFF8F", "FF8A1F")[abs(cyc + i) % 6]
+                    val f = exp(-age * 1.8); c = mix("0A0A2A", col, f); b = .05 + .95 * f
+                }
+                "Candlelight" -> { val v = smoothNoise(pos * 1.5, i); c = mix("FF6A00", "FFC46B", v); b = .35 + .4 * v }
+                "Christmas lights" -> { c = listOf("E01E37", "1FA54A", "FFC93C")[(i + beat / 3) % 3]; b = .35 + .65 * smoothNoise(pos, i) }
+                "Snowfall" -> { val f = smooth(pos / 3 - i * .37); c = mix("7FB8FF", "F4F9FF", f); b = .15 + .85 * f * f }
+                "Strobe" -> { c = "FFFFFF"; b = if (frac < .3) 1.0 else 0.0 }
+            }
+            c to b * k * 100
+        }
+    }
+
+    fun interval(speed: Double) = 5 - 4.4 * speed.coerceIn(0.0, 100.0) / 100   // 5 s … 0,6 s (vanlig modus)
 
     fun start(store: HueStore, scope: CoroutineScope, r: Room, effect: String, speed: Double = 75.0, intensity: Double = 65.0, minutes: Int = 30) {
         stop()
@@ -86,6 +144,48 @@ object LiveFx {
         job = scope.launch {
             val until = System.currentTimeMillis() + minutes * 60_000L
             var step = 0
+            // Hjemme: prøv strømmemodus først (samme som musikk-synk) – mye raskere
+            val c = store.client
+            val stream = if (c != null && !store.demo.value && !c.isRemote)
+                runCatching { EntertainmentStream.open(c, r.name, lights.map { it.id }.toSet()) }.getOrNull() else null
+            if (stream != null) {
+                streaming.value = true
+                interruptWaitMs = 1500
+                try {
+                    withContext(Dispatchers.IO) {
+                        var pos = 0.0; var last = System.nanoTime(); var frameNo = 0
+                        while (isActive && System.currentTimeMillis() < until) {
+                            val now = System.nanoTime()
+                            pos += (now - last) / 1e9 * beatsPerSecond(this@LiveFx.speed.value)
+                            last = now
+                            val cols = streamFrame(effect, pos, intensity, lights.size)
+                            stream.send(cols)
+                            if (++frameNo % 6 == 0) {          // vis fargene i appen ca. 4 ganger i sekundet
+                                val st = store.state.value
+                                store.state.value = st.copy(lights = st.lights + lights.mapIndexedNotNull { i, l ->
+                                    st.lights[l.id]?.let { l.id to it.copy(on = true, brightness = maxOf(1.0, cols[i].second), color = ColorMath.hex(cols[i].first)) }
+                                })
+                            }
+                            delay(40)                         // 25 bilder i sekundet
+                        }
+                    }
+                } finally {
+                    withContext(NonCancellable) {
+                        stream.close()
+                        streaming.value = false
+                        delay(800)                             // la Bridge slippe lampene
+                        if (noRestoreGen != myGen) for (l in prior.values) {
+                            val body = JSONObject().put("on", JSONObject().put("on", l.on))
+                            if (l.on) body.put("dimming", JSONObject().put("brightness", maxOf(1.0, l.brightness)))
+                            if (l.hasColor) { val (x, y) = ColorMath.hexToXy(ColorMath.toHex(l.color)); body.put("color", JSONObject().put("xy", JSONObject().put("x", x).put("y", y))) }
+                            runCatching { store.writeLight(l.id, body, l.color, l.brightness, l.on) }
+                            delay(120)
+                        }
+                        if (gen == myGen) { running.value = null; interruptWaitMs = 600 }
+                    }
+                }
+                return@launch
+            }
             try {
                 while (isActive && System.currentTimeMillis() < until) {
                     val t0 = System.currentTimeMillis()
@@ -94,7 +194,7 @@ object LiveFx {
                         val l = lights[i]
                         val body = JSONObject().put("on", JSONObject().put("on", true))
                             .put("dimming", JSONObject().put("brightness", bri))
-                            .put("dynamics", JSONObject().put("duration", (period * 1000).roundToInt()))
+                            .put("dynamics", JSONObject().put("duration", if (effect == "Strobe" || effect == "Police") 0 else (period * 1000).roundToInt()))
                         if (l.hasColor) { val (x, y) = ColorMath.hexToXy(hex); body.put("color", JSONObject().put("xy", JSONObject().put("x", x).put("y", y))) }
                         store.writeLight(l.id, body, ColorMath.hex(hex), bri.toDouble())
                         // Hjemme: ca. 10 kommandoer i sekundet (det Bridge tåler). Borte via Philips' sky: forsiktigere.

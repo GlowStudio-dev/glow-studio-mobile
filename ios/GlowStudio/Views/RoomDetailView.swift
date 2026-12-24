@@ -95,7 +95,7 @@ struct RoomDetailView: View {
                     VStack(alignment: .leading, spacing: 10) {
                         SectionTitle(text: String(localized: "Live effects"))
                         LiveEffectsRow(room: room, isPro: pro.isPro) { showPro = true }
-                        Text(String(localized: "Calm, flowing effects run from the phone while the app is open and stop by themselves after 30 minutes. The lights go back to how they were."))
+                        Text(String(localized: "Effects run from the phone while the app is open and stop by themselves after 30 minutes. The lights go back to how they were."))
                             .font(.caption).foregroundStyle(.secondary)
                         Label(String(localized: "Some light effects and music sync change colour and brightness quickly. This can cause discomfort and, in rare cases, trigger seizures in people with photosensitive epilepsy."),
                               systemImage: "exclamationmark.triangle").font(.caption2).foregroundStyle(.orange)
