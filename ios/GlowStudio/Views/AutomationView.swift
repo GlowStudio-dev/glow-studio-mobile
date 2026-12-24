@@ -55,7 +55,7 @@ struct AutomationView: View {
                         .frame(maxWidth: .infinity).padding(.vertical, 12)
                     }
                     ForEach(schedules) { s in
-                        Button { editing = s } label: { row(s) }.buttonStyle(.plain)
+                        Button { if s.kind != .timer { editing = s } } label: { row(s) }.buttonStyle(.plain)
                             .swipeActions {
                                 Button(role: .destructive) { Task { await hue.deleteSchedule(s); await reload() } } label: {
                                     Label(String(localized: "Delete"), systemImage: "trash")
@@ -69,7 +69,7 @@ struct AutomationView: View {
                         }
                     }
                 } header: { Text(String(localized: "Schedules")) }
-                footer: { Text(String(localized: "Stored on the Hue Bridge and works even with the PC off. They also show in the Hue app.")) }
+                footer: { Text(String(localized: "Wake-ups, bedtimes and timers are regular Hue automations, so they also show in the Hue app – and the ones you made there show here. Scenes and lights on/off at a fixed time are stored on the Bridge and show only in Glow Studio.")) }
 
                 Section {
                     ForEach(hue.rooms.filter { !$0.isZone }) { r in
@@ -141,6 +141,7 @@ struct AutomationView: View {
                                 message = String(localized: "\(r.name) turns off in \(timerMinutes) min.") }
                             catch { message = error.localizedDescription }
                             showTimer = false
+                            await reload()
                         }
                     } label: { Label(String(localized: "Start timer"), systemImage: "timer").frame(maxWidth: .infinity) }
                     .buttonStyle(.borderedProminent)
@@ -156,15 +157,25 @@ struct AutomationView: View {
             IconBadge(symbol: s.kind.icon, color: s.enabled ? Theme.accent : .gray, size: 36)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(s.timeText).font(.title3.bold().monospacedDigit())
+                    Text(s.kind == .timer ? String(localized: "\(s.minutes) min") : s.timeText).font(.title3.bold().monospacedDigit())
                     Text(s.name).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                 }
-                Text([dayText(s.days), hue.rooms.first { $0.id == s.group }?.name ?? "–"].joined(separator: " · "))
-                    .font(.caption).foregroundStyle(.secondary)
+                Text(rowDetails(s)).font(.caption).foregroundStyle(.secondary)
+                if !s.lastError.isEmpty {
+                    Text(String(localized: "Bridge says: \(s.lastError)")).font(.caption2).foregroundStyle(.red)
+                }
             }
             Spacer()
             Image(systemName: s.enabled ? "checkmark.circle.fill" : "pause.circle").foregroundStyle(s.enabled ? Theme.accent : .secondary)
         }
+    }
+
+    private func rowDetails(_ s: GlowSchedule) -> String {
+        var room = hue.rooms.first { $0.id == s.group }?.name ?? "–"
+        if s.groups > 1 { room += " +\(s.groups - 1)" }
+        var bits = [s.kind == .timer ? String(localized: "Timer") : (s.once ? String(localized: "Once") : dayText(s.days)), room]
+        if s.api == "v2" { bits.append(String(localized: "in the Hue app")) }
+        return bits.joined(separator: " · ")
     }
 
     private func dayText(_ d: Set<Int>) -> String {
@@ -207,7 +218,7 @@ struct ScheduleEditor: View {
         NavigationStack {
             Form {
                 Picker(String(localized: "Type"), selection: $schedule.kind) {
-                    ForEach(GlowSchedule.Kind.allCases) { Label($0.title, systemImage: $0.icon).tag($0) }
+                    ForEach(GlowSchedule.Kind.editable) { Label($0.title, systemImage: $0.icon).tag($0) }
                 }
                 TextField(String(localized: "Name"), text: $schedule.name)
                 DatePicker(String(localized: "Time"), selection: time, displayedComponents: .hourAndMinute)

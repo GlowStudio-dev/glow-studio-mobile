@@ -99,7 +99,12 @@ final class HueClient: NSObject, URLSessionDelegate {
                 try? await Task.sleep(nanoseconds: UInt64(Double(attempt) * 0.4 * 1e9))
                 continue
             }
-            guard (200..<300).contains(code) else { throw HueError.http(code) }
+            guard (200..<300).contains(code) else {
+                // Bridgen forklarer ofte hva som er galt – vis det i stedet for bare en kode.
+                if let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   let e = (o["errors"] as? [[String: Any]])?.first?["description"] as? String, !e.isEmpty { throw HueError.bad(e) }
+                throw HueError.http(code)
+            }
             return try JSONSerialization.jsonObject(with: data.isEmpty ? Data("{}".utf8) : data)
         }
     }
@@ -157,7 +162,12 @@ final class HueClient: NSObject, URLSessionDelegate {
                     r.setValue("text/event-stream", forHTTPHeaderField: "Accept")
                     let (bytes, resp) = try await session.bytes(for: r)
                     let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-                    guard (200..<300).contains(code) else { throw HueError.http(code) }
+                    guard (200..<300).contains(code) else {
+                // Bridgen forklarer ofte hva som er galt – vis det i stedet for bare en kode.
+                if let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   let e = (o["errors"] as? [[String: Any]])?.first?["description"] as? String, !e.isEmpty { throw HueError.bad(e) }
+                throw HueError.http(code)
+            }
                     for try await line in bytes.lines {
                         guard line.hasPrefix("data:") else { continue }
                         let json = line.dropFirst(5).trimmingCharacters(in: .whitespaces)
@@ -177,7 +187,11 @@ final class HueClient: NSObject, URLSessionDelegate {
     /// v1-API (bare tidsplaner): /api/<nøkkel>/schedules ...
     func v1(_ method: String, _ path: String, body: Any? = nil) async throws -> Any {
         guard path.hasPrefix("/schedules") else { throw HueError.bad("v1") }
-        return try await request(method, "/api/\(appKey)\(path)", body: body, auth: false)
+        let res = try await request(method, "/api/\(appKey)\(path)", body: body, auth: false)
+        // v1 svarer «200 OK» også ved feil, med [{"error": {...}}] – før gikk det stille og så ut som lagret.
+        if let arr = res as? [[String: Any]],
+           let e = arr.compactMap({ ($0["error"] as? [String: Any])?["description"] as? String }).first { throw HueError.bad(e) }
+        return res
     }
 
     /// Trykk på knappen på Bridge først. Gir nøkkel og klientnøkkel.

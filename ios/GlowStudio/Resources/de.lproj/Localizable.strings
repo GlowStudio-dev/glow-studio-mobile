@@ -374,3 +374,10 @@
 "Unlock with Glow Studio Pro" = "Mit Glow Studio Pro freischalten";
 "Active" = "Aktiv";
 "Unlock everything" = "Alles freischalten";
+
+/* Hue-automasjoner */
+"Wake-ups, bedtimes and timers are regular Hue automations, so they also show in the Hue app – and the ones you made there show here. Scenes and lights on/off at a fixed time are stored on the Bridge and show only in Glow Studio." = "Wecken, Schlafenszeit und Timer sind normale Hue-Automationen und erscheinen auch in der Hue-App – und die, die du dort erstellt hast, erscheinen hier. Szenen und Licht an/aus zu fester Zeit werden auf der Bridge gespeichert und nur in Glow Studio angezeigt.";
+"Bridge says: %@" = "Bridge meldet: %@";
+"Once" = "Einmal";
+"in the Hue app" = "in der Hue-App";
+"The Bridge doesn't have this automation. Update the Bridge in the Hue app." = "Die Bridge kennt diese Automation nicht. Aktualisiere die Bridge in der Hue-App.";

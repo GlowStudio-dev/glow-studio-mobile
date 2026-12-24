@@ -68,6 +68,8 @@ final class HueStore: ObservableObject {
     @Published var bridge: BridgeInfo?
     @Published var demo = false
     @Published var rooms: [HueRoom] = []
+    /// Bridgens automasjonsmaler (vekking/leggetid/tidtaker) – hentes når automasjonene lastes.
+    var automationScripts: [GlowSchedule.Kind: String] = [:]
     @Published var lights: [String: HueLight] = [:]
     @Published var groupOn: [String: Bool] = [:]          // grouped_light id -> på
     @Published var groupBri: [String: Double] = [:]

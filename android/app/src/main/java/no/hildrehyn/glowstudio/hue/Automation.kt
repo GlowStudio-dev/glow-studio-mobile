@@ -12,13 +12,20 @@ import java.util.Calendar
  * så de vises likt overalt og virker selv om telefonen er av.
  */
 enum class ScheduleKind(val key: String, val en: String) {
-    SCENE("scene", "Scene"), WAKE("wake", "Wake-up"), SLEEP("sleep", "Wind down"), ON("on", "Turn on"), OFF("off", "Turn off")
+    SCENE("scene", "Scene"), WAKE("wake", "Wake-up"), SLEEP("sleep", "Wind down"), ON("on", "Turn on"), OFF("off", "Turn off"),
+    TIMER("timer", "Timer");
+    /** Lagres som Hue-automasjon (vises i Hue-appen). */
+    val isHueAutomation get() = this == WAKE || this == SLEEP
+    companion object { val editable = listOf(SCENE, WAKE, SLEEP, ON, OFF) }
 }
 
 data class GlowSchedule(
     val id: String = "", val name: String = "", val kind: ScheduleKind = ScheduleKind.SCENE,
     val hour: Int = 7, val minute: Int = 0, val days: Set<Int> = (0..6).toSet(),   // 0 = mandag
-    val minutes: Int = 20, val enabled: Boolean = true, val group: String? = null, val scene: String? = null
+    val minutes: Int = 20, val enabled: Boolean = true, val group: String? = null, val scene: String? = null,
+    val api: String = "v1",                 // "v1" = Bridge-tidsplan, "v2" = Hue-automasjon
+    val rawConfig: String? = null,          // v2: konfigurasjonen slik Bridgen har den, så Hue-appens valg beholdes
+    val groups: Int = 1, val lastError: String = "", val once: Boolean = false
 ) {
     val timeText get() = "%02d:%02d".format(hour, minute)
 }
@@ -39,7 +46,7 @@ object ScheduleCodec {
             ScheduleKind.WAKE -> JSONObject().put("on", true).put("bri", 254).put("ct", 300).put("transitiontime", maxOf(1, fade) * 600)
             ScheduleKind.SLEEP -> JSONObject().put("on", false).put("transitiontime", maxOf(1, fade) * 600)
             ScheduleKind.ON -> JSONObject().put("on", true)
-            ScheduleKind.OFF -> JSONObject().put("on", false)
+            ScheduleKind.OFF, ScheduleKind.TIMER -> JSONObject().put("on", false)
         }
     }
 
@@ -92,38 +99,152 @@ object ScheduleCodec {
     }
 }
 
+/**
+ * Vekking, leggetid og tidtaker som Bridgens egne automasjoner (behavior_instance) – samme format som Hue-appen,
+ * så de vises og kan endres der også. Scene/lys på/lys av til fast tid har ingen offentlig mal og bruker v1.
+ */
+object HueAutomation {
+    val week = listOf("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+    const val WAKE_SCRIPT = "ff8957e3-2eb9-4699-a0c8-ad2cb3ede704"
+    const val TIMER_SCRIPT = "e73bc72d-96b1-46f8-aa57-729861f80c78"
+    @Volatile var cache: Map<ScheduleKind, String> = emptyMap()
+
+    fun scripts(list: List<JSONObject>): Map<ScheduleKind, String> {
+        val out = mutableMapOf(ScheduleKind.WAKE to WAKE_SCRIPT, ScheduleKind.TIMER to TIMER_SCRIPT)
+        for (s in list) {
+            val id = s.optString("id")
+            if (id.isEmpty()) continue
+            val name = s.optJSONObject("metadata")?.optString("name").orEmpty().lowercase()
+            when {
+                "wake" in name -> out[ScheduleKind.WAKE] = id
+                "sleep" in name -> out[ScheduleKind.SLEEP] = id
+                name.startsWith("timer") -> out[ScheduleKind.TIMER] = id
+            }
+        }
+        return out
+    }
+
+    fun where(r: Room) = JSONArray().put(JSONObject().put("group", JSONObject().put("rid", r.id).put("rtype", if (r.isZone) "zone" else "room")))
+
+    fun config(s: GlowSchedule, r: Room): JSONObject {
+        val cfg = s.rawConfig?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject()
+        val whenObj = cfg.optJSONObject("when") ?: JSONObject()
+        whenObj.put("recurrence_days", JSONArray(s.days.sorted().map { week[it] }))
+        whenObj.put("time_point", JSONObject().put("type", "time").put("time", JSONObject().put("hour", s.hour).put("minute", s.minute)))
+        cfg.put("when", whenObj)
+        val oldRid = cfg.optJSONArray("where")?.optJSONObject(0)?.optJSONObject("group")?.optString("rid")
+        if (oldRid != r.id) cfg.put("where", where(r))
+        val fade = s.minutes.coerceIn(1, ScheduleCodec.MAX_FADE) * 60
+        if (s.kind == ScheduleKind.WAKE) {
+            cfg.put("fade_in_duration", JSONObject().put("seconds", fade))
+            if (!cfg.has("end_brightness")) cfg.put("end_brightness", 100.0)
+            if (!cfg.has("style")) cfg.put("style", "sunrise")
+        } else {
+            cfg.put("fade_out_duration", JSONObject().put("seconds", fade))
+            if (!cfg.has("end_state")) cfg.put("end_state", "turn_off")
+            if (!cfg.has("style")) cfg.put("style", "basic")
+        }
+        return cfg
+    }
+
+    fun from(inst: JSONObject, scripts: Map<ScheduleKind, String>): GlowSchedule? {
+        val id = inst.optString("id").ifEmpty { return null }
+        val kind = scripts.entries.firstOrNull { it.value == inst.optString("script_id") }?.key ?: return null
+        val cfg = inst.optJSONObject("configuration") ?: JSONObject()
+        val wh = cfg.optJSONArray("where") ?: JSONArray()
+        val base = GlowSchedule(id = id, name = inst.optJSONObject("metadata")?.optString("name").orEmpty(), kind = kind,
+            enabled = inst.optBoolean("enabled", true), group = wh.optJSONObject(0)?.optJSONObject("group")?.optString("rid"),
+            api = "v2", rawConfig = cfg.toString(), groups = maxOf(1, wh.length()),
+            lastError = inst.optString("last_error").takeIf { it != "null" }.orEmpty())
+        if (kind == ScheduleKind.TIMER) {
+            val secs = cfg.optJSONObject("duration")?.optInt("seconds") ?: 0
+            return base.copy(hour = 0, minute = 0, days = emptySet(), minutes = maxOf(1, Math.round(secs / 60.0).toInt()))
+        }
+        val w = cfg.optJSONObject("when") ?: return null
+        val t = w.optJSONObject("time_point")?.optJSONObject("time") ?: return null
+        if (!t.has("hour")) return null
+        val rd = w.optJSONArray("recurrence_days")
+        val days = (0 until (rd?.length() ?: 0)).mapNotNull { week.indexOf(rd!!.optString(it)).takeIf { i -> i >= 0 } }.toSet()
+        val secs = cfg.optJSONObject(if (kind == ScheduleKind.WAKE) "fade_in_duration" else "fade_out_duration")?.optInt("seconds") ?: 0
+        return base.copy(hour = t.optInt("hour"), minute = t.optInt("minute"), days = days.ifEmpty { (0..6).toSet() },
+            once = days.isEmpty(), minutes = maxOf(1, Math.round(secs / 60.0).toInt()))
+    }
+}
+
+private suspend fun HueStore.scriptId(kind: ScheduleKind): String {
+    val c = client ?: throw HueException(tr("Could not reach the Bridge."))
+    if (HueAutomation.cache.isEmpty()) HueAutomation.cache = HueAutomation.scripts(runCatching { c.get("behavior_script") }.getOrDefault(emptyList()))
+    return HueAutomation.cache[kind] ?: throw HueException(tr("The Bridge doesn't have this automation. Update the Bridge in the Hue app."))
+}
+
+suspend fun HueStore.setScheduleEnabled(s: GlowSchedule, on: Boolean) {
+    if (demo.value || s.id.isEmpty()) return
+    val c = client ?: throw HueException(tr("Could not reach the Bridge."))
+    if (s.api == "v2") c.put("behavior_instance", s.id, JSONObject().put("enabled", on))
+    else c.v1("PUT", "/schedules/${s.id}", JSONObject().put("status", if (on) "enabled" else "disabled"))
+}
+
 suspend fun HueStore.loadSchedules(): List<GlowSchedule> {
     val st = state.value
     if (demo.value) return listOf(
         GlowSchedule("d1", tr("Wake-up"), ScheduleKind.WAKE, 7, 0, (0..4).toSet(), 20, true, st.rooms.firstOrNull()?.id),
         GlowSchedule("d2", tr("Evening glow"), ScheduleKind.SCENE, 19, 30, (0..6).toSet(), 0, true, st.rooms.firstOrNull()?.id, st.scenes.firstOrNull()?.id))
     val c = client ?: return emptyList()
-    val obj = runCatching { c.v1("GET", "/schedules") as? JSONObject }.getOrNull() ?: return emptyList()
-    return obj.keys().asSequence().mapNotNull { k -> obj.optJSONObject(k)?.let { ScheduleCodec.fromV1(k, it, st.rooms, st.scenes) } }
-        .sortedWith(compareBy({ it.hour }, { it.minute })).toList()
+    val out = mutableListOf<GlowSchedule>()
+    runCatching {
+        val sc = HueAutomation.scripts(c.get("behavior_script"))
+        HueAutomation.cache = sc
+        out += c.get("behavior_instance").mapNotNull { HueAutomation.from(it, sc) }
+    }
+    runCatching { c.v1("GET", "/schedules") as? JSONObject }.getOrNull()?.let { obj ->
+        out += obj.keys().asSequence().mapNotNull { k -> obj.optJSONObject(k)?.let { ScheduleCodec.fromV1(k, it, st.rooms, st.scenes) } }
+    }
+    return out.sortedBy { if (it.kind == ScheduleKind.TIMER) -1 else it.hour * 60 + it.minute }
 }
 
 suspend fun HueStore.saveSchedule(s: GlowSchedule) {
     if (demo.value) return
     val c = client ?: throw HueException(tr("Could not reach the Bridge."))
     val st = state.value
-    val room = st.rooms.firstOrNull { it.id == s.group }
-    val g = ScheduleCodec.v1Number(room?.idV1) ?: throw HueException(tr("Choose a room."))
+    val room = st.rooms.firstOrNull { it.id == s.group } ?: throw HueException(tr("Choose a room."))
+    if (s.kind.isHueAutomation) {
+        val cfg = HueAutomation.config(s, room)
+        val name = s.name.ifEmpty { ScheduleCodec.TAG }.take(32)
+        if (s.api == "v2" && s.id.isNotEmpty()) {
+            c.put("behavior_instance", s.id, JSONObject().put("enabled", s.enabled).put("metadata", JSONObject().put("name", name)).put("configuration", cfg))
+        } else {
+            c.post("behavior_instance", JSONObject().put("type", "behavior_instance").put("script_id", scriptId(s.kind))
+                .put("enabled", s.enabled).put("metadata", JSONObject().put("name", name)).put("configuration", cfg))
+            if (s.api == "v1" && s.id.isNotEmpty()) runCatching { c.v1("DELETE", "/schedules/${s.id}") }
+        }
+        return
+    }
+    val g = ScheduleCodec.v1Number(room.idV1) ?: throw HueException(tr("Choose a room."))
     var sceneV1: String? = null
     if (s.kind == ScheduleKind.SCENE) {
         sceneV1 = ScheduleCodec.v1Number(st.scenes.firstOrNull { it.id == s.scene }?.idV1) ?: throw HueException(tr("Choose a scene."))
     }
     val body = ScheduleCodec.toV1(s, g, sceneV1, c.info.key)
-    if (s.id.isEmpty()) c.v1("POST", "/schedules", body)
-    else { body.remove("autodelete"); c.v1("PUT", "/schedules/${s.id}", body) }
+    if (s.id.isEmpty() || s.api == "v2") {
+        c.v1("POST", "/schedules", body)
+        if (s.api == "v2" && s.id.isNotEmpty()) runCatching { c.delete("behavior_instance", s.id) }
+    } else { body.remove("autodelete"); c.v1("PUT", "/schedules/${s.id}", body) }
 }
 
 /** Tidtaker: slår rommet av om `minutes` minutter. Kjører på Bridgen og sletter seg selv etterpå. */
 suspend fun HueStore.startTimer(r: Room, minutes: Int) {
     if (demo.value) return
     val c = client ?: throw HueException(tr("Could not reach the Bridge."))
-    val g = ScheduleCodec.v1Number(r.idV1) ?: throw HueException(tr("Choose a room."))
     val m = minutes.coerceIn(1, 23 * 60)
+    // Hue-automasjon først (vises i Hue-appen), ellers Bridgens enkle tidsplan.
+    val ok = runCatching {
+        c.post("behavior_instance", JSONObject().put("type", "behavior_instance").put("script_id", scriptId(ScheduleKind.TIMER))
+            .put("enabled", true).put("metadata", JSONObject().put("name", (tr("Timer") + " · " + r.name).take(32)))
+            .put("configuration", JSONObject().put("duration", JSONObject().put("seconds", m * 60)).put("end_state", "turn_off")
+                .put("where", HueAutomation.where(r))))
+    }.isSuccess
+    if (ok) return
+    val g = ScheduleCodec.v1Number(r.idV1) ?: throw HueException(tr("Choose a room."))
     c.v1("POST", "/schedules", JSONObject()
         .put("name", (tr("Timer") + " · " + r.name).take(32))
         .put("description", ScheduleCodec.TAG + " timer")
@@ -135,7 +256,7 @@ suspend fun HueStore.startTimer(r: Room, minutes: Int) {
 
 suspend fun HueStore.deleteSchedule(s: GlowSchedule) {
     if (demo.value || s.id.isEmpty()) return
-    runCatching { client?.v1("DELETE", "/schedules/${s.id}") }
+    runCatching { if (s.api == "v2") client?.delete("behavior_instance", s.id) else client?.v1("DELETE", "/schedules/${s.id}") }
 }
 
 fun nextRun(s: GlowSchedule): Long? {

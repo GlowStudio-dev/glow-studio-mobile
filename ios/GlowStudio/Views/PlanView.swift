@@ -112,7 +112,14 @@ struct PlanView: View {
                 Button {
                     withAnimation(.easeInOut(duration: 0.25)) { show3D = is3D; if is3D { editing = false } else { walking = false } }
                 } label: {
-                    Label(is3D ? "3D" : "2D", systemImage: is3D ? "cube.fill" : "square.grid.2x2.fill")
+                    HStack(spacing: 6) {
+                        Label(is3D ? "3D" : "2D", systemImage: is3D ? "cube.fill" : "square.grid.2x2.fill")
+                        if is3D {
+                            // 3D-visningen er fortsatt under arbeid
+                            Text(verbatim: "BETA").font(.system(size: 9, weight: .heavy)).padding(.horizontal, 5).padding(.vertical, 2)
+                                .background(Capsule().fill(Color.orange.opacity(0.9))).foregroundStyle(.black)
+                        }
+                    }
                         .font(.subheadline.weight(.semibold))
                         .padding(.horizontal, 14).padding(.vertical, 7)
                         .background(Capsule().fill(show3D == is3D ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(Color.clear)))

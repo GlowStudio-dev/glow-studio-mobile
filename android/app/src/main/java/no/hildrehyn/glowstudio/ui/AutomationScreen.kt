@@ -34,6 +34,7 @@ private fun kindIcon(k: ScheduleKind): ImageVector = when (k) {
     ScheduleKind.SLEEP -> Icons.Rounded.Bedtime
     ScheduleKind.ON -> Icons.Rounded.Lightbulb
     ScheduleKind.OFF -> Icons.Rounded.PowerSettingsNew
+    ScheduleKind.TIMER -> Icons.Rounded.Timer
 }
 
 /** Mandag først, korte navn på telefonens språk. */
@@ -99,16 +100,19 @@ fun AutomationScreen(store: HueStore) {
             }
             items(schedules, key = { it.id }) { s ->
                 Row(Modifier.fillMaxWidth().glassCard().clickable { editing = s }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val room = (st.rooms.firstOrNull { it.id == s.group }?.name ?: "–") + if (s.groups > 1) " +${s.groups - 1}" else ""
+                    val details = listOfNotNull(if (s.kind == ScheduleKind.TIMER) tr("Timer") else if (s.once) tr("Once") else dayText(s.days),
+                        room, if (s.api == "v2") tr("in the Hue app") else null).joinToString(" · ")
                     LightGlyph(kindIcon(s.kind), s.enabled, Glow.accent, size = 40.dp)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.Bottom) {
-                            Text(s.timeText, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                            Text(if (s.kind == ScheduleKind.TIMER) tr("%lld min", s.minutes) else s.timeText, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.width(8.dp))
                             Text(s.name, color = Color.White.copy(alpha = 0.65f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        Text(dayText(s.days) + " · " + (st.rooms.firstOrNull { it.id == s.group }?.name ?: "–"), fontSize = 12.sp,
-                            color = Color.White.copy(alpha = 0.55f))
+                        Text(details, fontSize = 12.sp, color = Color.White.copy(alpha = 0.55f))
+                        if (s.lastError.isNotEmpty()) Text(tr("Bridge says: %@", s.lastError), fontSize = 11.sp, color = Color(0xFFFF8A80))
                     }
                     Icon(if (s.enabled) Icons.Rounded.CheckCircle else Icons.Rounded.PauseCircle, null,
                         tint = if (s.enabled) Glow.accent else Color.White.copy(alpha = 0.4f))
@@ -121,7 +125,7 @@ fun AutomationScreen(store: HueStore) {
                     Spacer(Modifier.width(12.dp)); Text(tr("New schedule"), fontWeight = FontWeight.SemiBold)
                 }
             }
-            item { Text(tr("Stored on the Hue Bridge and works even with the PC off. They also show in the Hue app."), fontSize = 12.sp,
+            item { Text(tr("Wake-ups, bedtimes and timers are regular Hue automations, so they also show in the Hue app – and the ones you made there show here. Scenes and lights on/off at a fixed time are stored on the Bridge and show only in Glow Studio."), fontSize = 12.sp,
                 color = Color.White.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 4.dp)) }
 
             item { SectionTitle(tr("Daylight rhythm")) }
@@ -165,6 +169,7 @@ fun AutomationScreen(store: HueStore) {
             val r = st.rooms.firstOrNull { it.id == timerRoom }
             if (r != null) scope.launch {
                 message = try { store.startTimer(r, timerMinutes); tr("%@ turns off in %lld min.", r.name, timerMinutes) } catch (e: Exception) { e.message }
+                reload()
             }
             showTimer = false
         }) { Text(tr("Start timer")) } },
@@ -189,12 +194,23 @@ fun ScheduleEditor(store: HueStore, initial: GlowSchedule, onDismiss: () -> Unit
     var s by remember { mutableStateOf(initial) }
     var pickTime by remember { mutableStateOf(false) }
     val days = shortDays()
+    if (initial.kind == ScheduleKind.TIMER) {
+        // Tidtakere fra Hue-appen eller Glow Studio: kan bare slettes her.
+        ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Color(0xFF14151C)) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(initial.name.ifEmpty { tr("Timer") }, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text(tr("%lld min", initial.minutes), color = Color.White.copy(alpha = 0.6f))
+                if (onDelete != null) OutlinedButton(onDelete, Modifier.fillMaxWidth()) { Text(tr("Delete"), color = Color(0xFFFF8A80)) }
+            }
+        }
+        return
+    }
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Color(0xFF14151C)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(if (s.id.isEmpty()) tr("New schedule") else s.name.ifEmpty { tr("Schedule") }, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(ScheduleKind.values().toList()) { k ->
+                items(ScheduleKind.editable) { k ->
                     FilterChip(selected = s.kind == k, onClick = { s = s.copy(kind = k) }, label = { Text(tr(k.en)) },
                         leadingIcon = { Icon(kindIcon(k), null, Modifier.size(18.dp)) })
                 }

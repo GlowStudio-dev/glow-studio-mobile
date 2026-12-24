@@ -70,7 +70,11 @@ class HueClient(var info: BridgeInfo, private val onPinned: (String) -> Unit = {
                 val res = (if (cloud) cloudHttp else http).newCall(b.build()).execute()
                 res.use {
                     if (it.code == 429 && attempt < 3) { attempt++; null }
-                    else if (!it.isSuccessful) throw HueException("HTTP ${it.code}")
+                    else if (!it.isSuccessful) {
+                        // Bridgen forklarer ofte hva som er galt – vis det i stedet for bare koden.
+                        val msg = runCatching { JSONObject(it.body?.string() ?: "").optJSONArray("errors")?.optJSONObject(0)?.optString("description") }.getOrNull()
+                        throw HueException(if (!msg.isNullOrBlank()) msg else "HTTP ${it.code}")
+                    }
                     else it.body?.string() ?: "{}"
                 }?.let { return@withContext it }
                 kotlinx.coroutines.delay(400L * attempt)
@@ -93,7 +97,12 @@ class HueClient(var info: BridgeInfo, private val onPinned: (String) -> Unit = {
     suspend fun v1(method: String, path: String, body: JSONObject? = null): Any {
         val key = remote?.appKey ?: info.key
         val txt = request(method, "/api/$key$path", body)
-        return org.json.JSONTokener(txt).nextValue()
+        val res = org.json.JSONTokener(txt).nextValue()
+        // v1 svarer «200 OK» også ved feil, med [{"error": {...}}] – før gikk det stille og så ut som lagret.
+        if (res is JSONArray) for (i in 0 until res.length()) {
+            res.optJSONObject(i)?.optJSONObject("error")?.let { throw HueException(it.optString("description", "Bridge error")) }
+        }
+        return res
     }
 
     suspend fun get(type: String): List<JSONObject> {

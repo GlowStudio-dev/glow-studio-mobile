@@ -173,3 +173,10 @@
 "Evening glow" = "Evening glow";
 "Music" = "Music";
 "Hildrehyn alone is responsible for Glow Studio." = "Hildrehyn alone is responsible for Glow Studio.";
+
+/* Hue-automasjoner */
+"Wake-ups, bedtimes and timers are regular Hue automations, so they also show in the Hue app – and the ones you made there show here. Scenes and lights on/off at a fixed time are stored on the Bridge and show only in Glow Studio." = "Wake-ups, bedtimes and timers are regular Hue automations, so they also show in the Hue app – and the ones you made there show here. Scenes and lights on/off at a fixed time are stored on the Bridge and show only in Glow Studio.";
+"Bridge says: %@" = "Bridge says: %@";
+"Once" = "Once";
+"in the Hue app" = "in the Hue app";
+"The Bridge doesn't have this automation. Update the Bridge in the Hue app." = "The Bridge doesn't have this automation. Update the Bridge in the Hue app.";
