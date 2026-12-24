@@ -164,6 +164,12 @@ class HomeStore(ctx: Context) {
 
     fun replace(p: HomePlan) { plan.value = p; floorIndex.value = 0; save() }
 
+    /** Sletter hele boligen (alle etasjer, rom og lampeplasser) på denne enheten. */
+    fun deleteAll() {
+        plan.value = HomePlan(); floorIndex.value = 0
+        if (!demo) runCatching { file.delete() }
+    }
+
     private fun updateFloor(f: (Floor) -> Floor) {
         val fl = plan.value.floors.toMutableList()
         if (fl.isEmpty()) fl += Floor(name = tr("Apartment"))

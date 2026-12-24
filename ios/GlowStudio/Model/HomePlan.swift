@@ -174,6 +174,24 @@ final class HomeStore: ObservableObject {
         if let d = try? JSONEncoder().encode(plan) { try? d.write(to: file, options: .atomic) }
     }
 
+    /// Sletter hele boligen (alle etasjer, rom, lampeplasser, skanninger og bilder) på denne enheten.
+    func deleteAll() {
+        plan = HomePlan()
+        floorIndex = 0
+        if let files = try? FileManager.default.contentsOfDirectory(at: Self.scans, includingPropertiesForKeys: nil) {
+            for f in files { try? FileManager.default.removeItem(at: f) }
+        }
+        if isDemo { return }
+        try? FileManager.default.removeItem(at: file)
+    }
+
+    /// Sletter ett rom fra etasjen som vises.
+    func removeRoom(_ id: String) {
+        guard plan.floors.indices.contains(floorIndex) else { return }
+        plan.floors[floorIndex].rooms.removeAll { $0.id == id }
+        save()
+    }
+
     /// Eksempelbolig for demomodus (lagres ikke).
     func loadDemoIfEmpty() {
         guard plan.floors.isEmpty else { return }

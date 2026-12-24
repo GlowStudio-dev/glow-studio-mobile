@@ -66,6 +66,7 @@ fun PlanScreen(store: HueStore, home: HomeStore, start3D: Boolean = false, start
     LaunchedEffect(plan, st.rooms) { home.keepLampsInRooms(st) }      // stue-lamper i stua, kjøkken-lamper i kjøkkenet
     var adding by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
+    var confirmDeleteHome by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf<String?>(null) }
     val cam = remember { Camera3D() }
     var walking by remember { mutableStateOf(startWalk) }
@@ -83,6 +84,10 @@ fun PlanScreen(store: HueStore, home: HomeStore, start3D: Boolean = false, start
     }
 
     GlowBackground(st.lights.values.filter { it.on }.map { it.color }) {
+        if (confirmDeleteHome) AlertDialog(onDismissRequest = { confirmDeleteHome = false }, title = { Text(tr("Delete my home?")) },
+            text = { Text(tr("All floors, rooms and lamp positions in My home are deleted from this device. Your lights, rooms and scenes on the Hue Bridge are not affected.")) },
+            confirmButton = { TextButton({ confirmDeleteHome = false; home.deleteAll() }) { Text(tr("Delete my home"), color = Color(0xFFFF8A80)) } },
+            dismissButton = { TextButton({ confirmDeleteHome = false }) { Text(tr("Cancel")) } })
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(tr("My home"), fontSize = 34.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -94,6 +99,8 @@ fun PlanScreen(store: HueStore, home: HomeStore, start3D: Boolean = false, start
                             leadingIcon = { Icon(Icons.Rounded.FolderOpen, null) })
                         if (floor != null) DropdownMenuItem({ Text(tr("Save plan as file")) }, { menu = false; exporter.launch("home_plan.json") },
                             leadingIcon = { Icon(Icons.Rounded.Save, null) })
+                        if (floor != null) DropdownMenuItem({ Text(tr("Delete my home"), color = Color(0xFFFF8A80)) }, { menu = false; confirmDeleteHome = true },
+                            leadingIcon = { Icon(Icons.Rounded.Delete, null, tint = Color(0xFFFF8A80)) })
                     }
                 }
             }

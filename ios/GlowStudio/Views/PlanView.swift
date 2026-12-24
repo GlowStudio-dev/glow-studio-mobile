@@ -8,6 +8,8 @@ struct PlanView: View {
     @EnvironmentObject var sync: SyncStore
     @EnvironmentObject var apple: AppleHomeStore          // Apple Hjem-lys (f.eks. Plejd) kan også stå i planen
     @State private var editing = false
+    @State private var confirmDeleteHome = false
+    @State private var confirmDeleteRoom: String?
     @State private var scanning = false
     @State private var measuring = false
     @State private var drag: DragTarget?
@@ -106,8 +108,27 @@ struct PlanView: View {
                         Divider()
                         Button { Task { await sync.send(home: home) } } label: { Label(String(localized: "Send to PC"), systemImage: "arrow.up.circle") }
                         Button { Task { await sync.fetch(home: home) } } label: { Label(String(localized: "Fetch from PC"), systemImage: "arrow.down.circle") }
+                        if !home.plan.floors.isEmpty {
+                            Divider()
+                            Button(role: .destructive) { confirmDeleteHome = true } label: { Label(String(localized: "Delete my home"), systemImage: "trash") }
+                        }
                     } label: { Image(systemName: "ellipsis.circle") }
                 }
+            }
+            .confirmationDialog(String(localized: "Delete my home?"), isPresented: $confirmDeleteHome, titleVisibility: .visible) {
+                Button(String(localized: "Delete my home"), role: .destructive) {
+                    Haptics.success(); editing = false; selectedRoom = nil; home.deleteAll()
+                }
+                Button(String(localized: "Cancel"), role: .cancel) {}
+            } message: {
+                Text(String(localized: "All floors, rooms, lamp positions, scans and photos in My home are deleted from this device. Your lights, rooms and scenes on the Hue Bridge are not affected."))
+            }
+            .confirmationDialog(String(localized: "Delete room?"), isPresented: Binding(get: { confirmDeleteRoom != nil }, set: { if !$0 { confirmDeleteRoom = nil } }), titleVisibility: .visible) {
+                Button(String(localized: "Delete room"), role: .destructive) {
+                    if let id = confirmDeleteRoom { home.removeRoom(id); selectedRoom = nil; lastCorner = nil }
+                    confirmDeleteRoom = nil
+                }
+                Button(String(localized: "Cancel"), role: .cancel) { confirmDeleteRoom = nil }
             }
             .fullScreenCover(isPresented: $scanning) { ScanRoomView() }
             .sheet(isPresented: $addingRoom) {
@@ -459,6 +480,7 @@ struct PlanView: View {
                             home.keepLampsInRooms(hue: hue)
                         } label: { Label(String(localized: "Remove corner"), systemImage: "minus.circle") }
                     }
+                    Button(role: .destructive) { confirmDeleteRoom = r.id } label: { Label(String(localized: "Delete room"), systemImage: "trash") }
                 }
                 .buttonStyle(.bordered).font(.caption).padding(.horizontal)
             }

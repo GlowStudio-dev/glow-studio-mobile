@@ -518,3 +518,11 @@
 "Add another Bridge" = "Weitere Bridge hinzufügen";
 "For example at the cabin. The Bridge you use now is remembered, and you can switch with one tap." = "Zum Beispiel im Ferienhaus. Die Bridge, die du jetzt nutzt, wird gemerkt, und du wechselst mit einem Tippen.";
 "Forget “%@”?" = "„%@“ vergessen?";
+
+/* Sensorer, brytere, levende effekter og sesongscener */
+"Delete my home" = "Mein Zuhause löschen";
+"Delete my home?" = "Mein Zuhause löschen?";
+"All floors, rooms, lamp positions, scans and photos in My home are deleted from this device. Your lights, rooms and scenes on the Hue Bridge are not affected." = "Alle Etagen, Räume, Lampenpositionen, Scans und Fotos in „Mein Zuhause“ werden von diesem Gerät gelöscht. Deine Lichter, Räume und Szenen auf der Hue Bridge bleiben unverändert.";
+"All floors, rooms and lamp positions in My home are deleted from this device. Your lights, rooms and scenes on the Hue Bridge are not affected." = "Alle Etagen, Räume und Lampenpositionen in „Mein Zuhause“ werden von diesem Gerät gelöscht. Deine Lichter, Räume und Szenen auf der Hue Bridge bleiben unverändert.";
+"Delete room" = "Raum löschen";
+"Delete room?" = "Raum löschen?";
