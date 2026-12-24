@@ -63,6 +63,7 @@ struct RootView: View {
                 SettingsView().tag(4).tabItem { Label(String(localized: "Settings"), systemImage: "gearshape.fill") }
                 if tab == 1 { ScenesView().tag(1).tabItem { Label(String(localized: "Scenes"), systemImage: "sparkles") } }
             }
+            .overlay(alignment: .bottom) { LinkStatusBar().padding(.bottom, 62) }
         }
     }
 }

@@ -76,6 +76,14 @@ class HueStore(app: Application) : AndroidViewModel(app) {
     val connected = MutableStateFlow(false)
     val demo = MutableStateFlow(false)
     val away = MutableStateFlow(false)            // kommandoene går via Philips' sky nå
+    /** Liten statuslinje nederst: «Kobler til Hue Bridge …», «Tilkoblet …» (forsvinner av seg selv) eller «Får ikke kontakt …». */
+    data class Link(val text: String, val problem: Boolean = false, val busy: Boolean = false)
+    val link = MutableStateFlow<Link?>(null)
+    private var linkHide: Job? = null
+    private fun setLink(l: Link?, hideAfterMs: Long? = null) {
+        linkHide?.cancel(); link.value = l
+        if (hideAfterMs != null) linkHide = viewModelScope.launch { delay(hideAfterMs); link.value = null }
+    }
     val remoteLinked = MutableStateFlow(false)
     val remoteError = MutableStateFlow<String?>(null)
     var client: HueClient? = null; private set
@@ -177,6 +185,7 @@ class HueStore(app: Application) : AndroidViewModel(app) {
         connected.value = true
         adding.value = false
         remember()
+        setLink(Link(tr0("Connecting to the Hue Bridge …"), busy = true))
         viewModelScope.launch {
             chooseRoute(); refresh(); startEvents()
             // Navnet på Bridgen (f.eks. «Hytta») så det er lett å velge riktig
@@ -315,8 +324,14 @@ class HueStore(app: Application) : AndroidViewModel(app) {
                 state.value = HueState(rooms, lights, gOn, gBri, scenes, null)
                 sceneConflicts.value = findConflicts(scenes)
             }
+            if (link.value != null) {
+                val name = savedBridges.value.firstOrNull { it.ip == currentBridgeIp }?.title ?: "Hue Bridge"
+                setLink(Link(if (away.value) tr0("Connected to %@ via Philips Hue (away from home)").replace("%@", name)
+                             else tr0("Connected to %@").replace("%@", name)), 2500)
+            }
         } catch (e: Exception) {
             state.value = state.value.copy(error = e.message)
+            setLink(Link(tr0("Can't reach the Hue Bridge – trying again"), problem = true))
         }
     }
 
@@ -357,6 +372,7 @@ class HueStore(app: Application) : AndroidViewModel(app) {
                         }
                     }
                 } catch (_: Exception) {}
+                if (isActive) withContext(Dispatchers.Main) { setLink(Link(tr0("Reconnecting to the Hue Bridge …"), busy = true)) }
                 delay(3000)
                 refresh()
             }

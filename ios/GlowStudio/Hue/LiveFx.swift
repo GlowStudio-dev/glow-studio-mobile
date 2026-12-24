@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Levende effekter i et rom – samme effekter og sikkerhetsgrenser som PC- og Android-appen:
-/// rolige overganger (3–7 s), maks 80 % lysstyrke, ingen strobe, maks fem kommandoer i sekundet.
+/// myke overganger (0,6–5 s etter fart), maks 80 % lysstyrke, ingen strobe, maks ti kommandoer i sekundet hjemme (Bridgens grense).
 /// Lysene settes tilbake slik de var når effekten stoppes (eller etter 30 minutter).
 struct LiveEffect { let id: String; let desc: String; let a: String; let b: String }
 
@@ -11,6 +11,8 @@ final class LiveFx: ObservableObject {
     struct Running: Equatable { let room: String; let effect: String }
     @Published private(set) var running: Running?
     private var task: Task<Void, Never>?
+    /// Farten kan endres mens effekten går (0–100).
+    var speed: Double = 75
 
     static let effects: [LiveEffect] = [
         LiveEffect(id: "Wave", desc: "Colour wave gliding through the lights in the room.", a: "27CFFF", b: "A900FF"),
@@ -64,26 +66,28 @@ final class LiveFx: ObservableObject {
         }
     }
 
-    nonisolated static func interval(_ speed: Double) -> Double { 7 - 4 * min(100, max(0, speed)) / 100 }
+    nonisolated static func interval(_ speed: Double) -> Double { 5 - 4.4 * min(100, max(0, speed)) / 100 }   // 5 s … 0,6 s, alltid myke overganger
 
-    func start(_ hue: HueStore, room: HueRoom, effect: String, speed: Double = 50, intensity: Double = 65, minutes: Double = 30) {
+    func start(_ hue: HueStore, room: HueRoom, effect: String, speed: Double = 75, intensity: Double = 65, minutes: Double = 30) {
         stop()
         let lights = room.lightIds.compactMap { hue.lights[$0] }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         guard !lights.isEmpty else { return }
         running = Running(room: room.id, effect: effect)
-        let period = Self.interval(speed)
+        self.speed = speed
         task = Task { [weak self] in
             let until = Date().addingTimeInterval(minutes * 60)
             var step = 0
             while !Task.isCancelled && Date() < until {
                 let t0 = Date()
+                let period = Self.interval(self?.speed ?? speed)
                 for (i, (hex, bri)) in Self.frame(effect, step: step, intensity: intensity, count: lights.count).enumerated() {
                     if Task.isCancelled { break }
                     let l = lights[i]
                     var body: [String: Any] = ["on": ["on": true], "dimming": ["brightness": bri], "dynamics": ["duration": Int(period * 1000)]]
                     if l.hasColor { let (x, y) = Generator.xy(hex); body["color"] = ["xy": ["x": x, "y": y]] }
                     await hue.writeLight(l.id, body, color: Color(hex: hex), brightness: Double(bri), on: true)
-                    try? await Task.sleep(nanoseconds: 200_000_000)
+                    // Hjemme: ca. 10 kommandoer i sekundet (det Bridge tåler). Borte via Philips' sky: forsiktigere.
+                    try? await Task.sleep(nanoseconds: hue.away ? 400_000_000 : 100_000_000)
                 }
                 step += 1
                 let wait = period - Date().timeIntervalSince(t0)

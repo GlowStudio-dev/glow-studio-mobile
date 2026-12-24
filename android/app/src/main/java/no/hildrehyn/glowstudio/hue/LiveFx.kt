@@ -10,7 +10,7 @@ import kotlin.math.*
 
 /**
  * Levende effekter i et rom – samme effekter og sikkerhetsgrenser som PC-appen (live_effects.py):
- * rolige overganger (3–7 s), maks 80 % lysstyrke, ingen strobe, maks fem kommandoer i sekundet.
+ * myke overganger (0,6–5 s etter fart), maks 80 % lysstyrke, ingen strobe, maks ti kommandoer i sekundet hjemme (Bridgens grense).
  * Lysene settes tilbake slik de var når effekten stoppes.
  */
 data class LiveEffect(val id: String, val desc: String, val a: String, val b: String)
@@ -29,6 +29,8 @@ object LiveFx {
     )
     val running = MutableStateFlow<Pair<String, String>?>(null)   // (rom, effekt)
     private var job: Job? = null
+    /** Farten kan endres mens effekten går (0–100). */
+    val speed = MutableStateFlow(75.0)
 
     private fun mix(a: String, b: String, t0: Double): String {
         val t = t0.coerceIn(0.0, 1.0)
@@ -69,21 +71,22 @@ object LiveFx {
         }
     }
 
-    fun interval(speed: Double) = 7 - 4 * speed.coerceIn(0.0, 100.0) / 100
+    fun interval(speed: Double) = 5 - 4.4 * speed.coerceIn(0.0, 100.0) / 100   // 5 s … 0,6 s, alltid myke overganger
 
-    fun start(store: HueStore, scope: CoroutineScope, r: Room, effect: String, speed: Double = 50.0, intensity: Double = 65.0, minutes: Int = 30) {
+    fun start(store: HueStore, scope: CoroutineScope, r: Room, effect: String, speed: Double = 75.0, intensity: Double = 65.0, minutes: Int = 30) {
         stop()
         val lights = store.state.value.lightsIn(r).sortedBy { it.name.lowercase() }
         if (lights.isEmpty()) return
         running.value = r.id to effect
         val prior = lights.associate { it.id to it }
+        this.speed.value = speed
         job = scope.launch {
-            val period = interval(speed)
             val until = System.currentTimeMillis() + minutes * 60_000L
             var step = 0
             try {
                 while (isActive && System.currentTimeMillis() < until) {
                     val t0 = System.currentTimeMillis()
+                    val period = interval(this@LiveFx.speed.value)
                     frame(effect, step, intensity, lights.size).forEachIndexed { i, (hex, bri) ->
                         val l = lights[i]
                         val body = JSONObject().put("on", JSONObject().put("on", true))
@@ -91,7 +94,8 @@ object LiveFx {
                             .put("dynamics", JSONObject().put("duration", (period * 1000).roundToInt()))
                         if (l.hasColor) { val (x, y) = ColorMath.hexToXy(hex); body.put("color", JSONObject().put("xy", JSONObject().put("x", x).put("y", y))) }
                         store.writeLight(l.id, body, ColorMath.hex(hex), bri.toDouble())
-                        delay(200)
+                        // Hjemme: ca. 10 kommandoer i sekundet (det Bridge tåler). Borte via Philips' sky: forsiktigere.
+                        delay(if (store.away.value) 400 else 100)
                     }
                     step++
                     delay(maxOf(0L, (period * 1000).toLong() - (System.currentTimeMillis() - t0)))

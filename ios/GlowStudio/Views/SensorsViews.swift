@@ -233,18 +233,20 @@ struct ButtonSetupSheet: View {
 struct LiveEffectsRow: View {
     @EnvironmentObject var hue: HueStore
     @ObservedObject private var fx = LiveFx.shared
+    @AppStorage("GlowFxSpeed") private var speed = 75.0
     let room: HueRoom
     let isPro: Bool
     let showPro: () -> Void
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 10) {
                 ForEach(LiveFx.effects, id: \.id) { e in
                     let active = fx.running?.room == room.id && fx.running?.effect == e.id
                     Button {
                         Haptics.tap()
-                        if !isPro { showPro() } else if active { fx.stop() } else { fx.start(hue, room: room, effect: e.id) }
+                        if !isPro { showPro() } else if active { fx.stop() } else { fx.start(hue, room: room, effect: e.id, speed: speed) }
                     } label: {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(LocalizedStringKey(e.id)).font(.headline).foregroundStyle(.white)
@@ -260,5 +262,35 @@ struct LiveEffectsRow: View {
                 }
             }
         }
+        HStack(spacing: 10) {
+            Image(systemName: "tortoise.fill").foregroundStyle(.secondary)
+            Slider(value: $speed, in: 0...100, step: 5)
+                .onChange(of: speed) { _, v in fx.speed = v }      // virker med en gang på effekten som går
+            Image(systemName: "hare.fill").foregroundStyle(.secondary)
+        }
+        .accessibilityLabel(String(localized: "Speed"))
+        }
+    }
+}
+
+/// Liten tekst nederst når appen kobler til Hue Bridge (og et kort «Tilkoblet» etterpå).
+struct LinkStatusBar: View {
+    @EnvironmentObject var hue: HueStore
+    var body: some View {
+        Group {
+            if let t = hue.linkText, !hue.demo {
+                HStack(spacing: 8) {
+                    if hue.linkProblem { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
+                    else if t.hasSuffix("…") { ProgressView().controlSize(.mini) }
+                    else { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
+                    Text(t).font(.caption.weight(.medium)).lineLimit(1)
+                }
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                .background(.ultraThinMaterial, in: Capsule())
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .allowsHitTesting(false)
+            }
+        }
+        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: hue.linkText)
     }
 }

@@ -526,3 +526,12 @@
 "All floors, rooms and lamp positions in My home are deleted from this device. Your lights, rooms and scenes on the Hue Bridge are not affected." = "Все этажи, комнаты и расположение ламп в «Моём доме» удаляются с этого устройства. Свет, комнаты и сцены на Hue Bridge не затрагиваются.";
 "Delete room" = "Удалить комнату";
 "Delete room?" = "Удалить комнату?";
+
+/* Sensorer, brytere, levende effekter og sesongscener */
+"Reconnecting to the Hue Bridge …" = "Повторное подключение к Hue Bridge…";
+"Connected to %@" = "Подключено к %@";
+"Connected to %@ via Philips Hue (away from home)" = "Подключено к %@ через Philips Hue (вне дома)";
+"Can't reach the Hue Bridge – trying again" = "Нет связи с Hue Bridge — пробуем снова";
+
+/* Sensorer, brytere, levende effekter og sesongscener */
+"Speed" = "Скорость";

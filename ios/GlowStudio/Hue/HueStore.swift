@@ -77,6 +77,21 @@ final class HueStore: ObservableObject {
     @Published var error: String?
     @Published private(set) var loading = false          // henter fra Bridgen nå
     @Published private(set) var hasLoaded = false        // har fått svar minst én gang siden appen startet
+    /// Liten statuslinje nederst: «Kobler til Hue Bridge …», «Tilkoblet …» (forsvinner av seg selv) eller «Mistet kontakten …».
+    @Published private(set) var linkText: String?
+    @Published private(set) var linkProblem = false
+    private var linkHide: Task<Void, Never>?
+
+    func setLink(_ text: String?, problem: Bool = false, hideAfter: Double? = nil) {
+        linkHide?.cancel()
+        linkText = text; linkProblem = problem
+        if let t = hideAfter {
+            linkHide = Task { [weak self] in
+                try? await Task.sleep(nanoseconds: UInt64(t * 1_000_000_000))
+                if !Task.isCancelled { self?.linkText = nil }
+            }
+        }
+    }
     private var refreshing = false
     private(set) var client: HueClient?
     /// Lagrede Bridger (opptil fem) og om brukeren er i ferd med å legge til en ny.
@@ -103,6 +118,7 @@ final class HueStore: ObservableObject {
         client = c
         Keychain.setCodable(info, for: "bridge")
         adding = false
+        setLink(String(localized: "Connecting to the Hue Bridge …"))
         rememberBridge()
         Task { await refresh(); startEvents(); await fetchBridgeName() }
     }
@@ -126,6 +142,7 @@ final class HueStore: ObservableObject {
                         }
                     }
                 } catch {}
+                if !Task.isCancelled, self?.client?.isRemote == false { self?.setLink(String(localized: "Reconnecting to the Hue Bridge …")) }
                 // brudd: prøv igjen om litt. Borte (via skyen) finnes ingen hendelser, så vi henter på nytt jevnlig.
                 let away = self?.client?.isRemote ?? false
                 try? await Task.sleep(nanoseconds: away ? 60_000_000_000 : 3_000_000_000)   // Signify: maks 50 000 skykall i døgnet – borte henter vi bare hvert minutt
@@ -379,11 +396,17 @@ final class HueStore: ObservableObject {
             sceneActions = acts
             sceneConflicts = findSceneConflicts()
             error = nil
+            if linkText != nil || !hasLoaded {
+                let name = (bridge?.name ?? "").isEmpty ? "Hue Bridge" : bridge!.name!
+                setLink(away ? String(localized: "Connected to \(name) via Philips Hue (away from home)")
+                             : String(localized: "Connected to \(name)"), hideAfter: 2.5)
+            }
         } catch HueError.http(429) {
             // Bridge var bare opptatt et øyeblikk – prøv stille igjen litt senere, ingen feilmelding.
             Task { [weak self] in try? await Task.sleep(nanoseconds: 1_500_000_000); await self?.refresh() }
         } catch {
             self.error = error.localizedDescription
+            setLink(String(localized: "Can't reach the Hue Bridge – trying again"), problem: true)
         }
     }
 

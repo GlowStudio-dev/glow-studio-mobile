@@ -8,6 +8,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -82,7 +83,7 @@ fun RoomScreen(store: HueStore, roomId: String, openLight: String? = null, openM
                                 .background(Brush.linearGradient(listOf(ColorMath.hex(fx.a).copy(alpha = if (active) .75f else .4f), ColorMath.hex(fx.b).copy(alpha = if (active) .75f else .4f))))
                                 .clickable {
                                     Haptics.tap(view)
-                                    when { !proOk -> showPro = true; active -> LiveFx.stop(); else -> LiveFx.start(store, store.viewModelScopeForFx(), r, fx.id) }
+                                    when { !proOk -> showPro = true; active -> LiveFx.stop(); else -> LiveFx.start(store, store.viewModelScopeForFx(), r, fx.id, LiveFx.speed.value) }
                                 }.padding(12.dp)) {
                                 Text(tr(fx.id), fontWeight = FontWeight.Bold)
                                 Text(if (active) tr("Running – tap to stop") else tr(fx.desc), fontSize = 11.sp, color = Color.White.copy(alpha = .8f), maxLines = 3, overflow = TextOverflow.Ellipsis)
@@ -92,6 +93,11 @@ fun RoomScreen(store: HueStore, roomId: String, openLight: String? = null, openM
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val fxSpeed by LiveFx.speed.collectAsState()
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Speed, tr("Speed"), tint = Color.White.copy(alpha = 0.6f))
+                        Slider(fxSpeed.toFloat(), { LiveFx.speed.value = it.toDouble() }, Modifier.weight(1f).padding(horizontal = 8.dp), valueRange = 0f..100f)
+                    }
                     Text(tr("Calm, flowing effects run from the phone while the app is open and stop by themselves after 30 minutes. The lights go back to how they were."),
                         fontSize = 12.sp, color = Color.White.copy(alpha = 0.55f), modifier = Modifier.padding(horizontal = 4.dp))
                     Text("⚠ " + tr("Effects and music sync can flash. Do not use if you or others are sensitive to flashing light (photosensitive epilepsy)."),

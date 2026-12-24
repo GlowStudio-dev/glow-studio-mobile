@@ -12,8 +12,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -96,6 +100,7 @@ fun App(store: HueStore, startTab: String?, startRoom: String?, startLight: Stri
             }
         }
     ) { pad ->
+        Box(Modifier.fillMaxSize()) {
         NavHost(nav, "home", Modifier.padding(bottom = pad.calculateBottomPadding())) {
             composable("home") { HomeScreen(store, { nav.navigate("scenes") }) { nav.navigate("room/${it.id}") } }
             composable("sync") { ProGate(Icons.Rounded.MusicNote, Color(0xFFFF6FB0), tr("Music sync"), tr("The lights follow the music in the room.")) { SyncScreen(store) } }
@@ -111,6 +116,26 @@ fun App(store: HueStore, startTab: String?, startRoom: String?, startLight: Stri
             composable("settings") { SettingsScreen(store, { nav.navigate("devices") }, { nav.navigate("areas") }) }
             composable("devices") { DevicesScreen(store) { nav.popBackStack() } }
             composable("areas") { EntertainmentScreen(store) { nav.popBackStack() } }
+        }
+        // Liten tekst nederst når appen kobler til Hue Bridge
+        val link by store.link.collectAsState()
+        val demo by store.demo.collectAsState()
+        androidx.compose.animation.AnimatedVisibility(link != null && !demo,
+            Modifier.align(Alignment.BottomCenter).padding(bottom = pad.calculateBottomPadding() + 10.dp),
+            enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInVertically { it },
+            exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.slideOutVertically { it }) {
+            val l = link
+            Row(Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(50)).background(Color(0xE61E2030))
+                .padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                when {
+                    l?.problem == true -> Icon(Icons.Rounded.Warning, null, tint = Color(0xFFFFB74D), modifier = Modifier.size(14.dp))
+                    l?.busy == true -> CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 1.5.dp, color = Color.White)
+                    else -> Icon(Icons.Rounded.CheckCircle, null, tint = Color(0xFF4ADE80), modifier = Modifier.size(14.dp))
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(l?.text ?: "", fontSize = 12.sp, color = Color.White, maxLines = 1)
+            }
+        }
         }
     }
 }
