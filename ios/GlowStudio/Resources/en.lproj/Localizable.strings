@@ -193,3 +193,17 @@
 "No mail app found. The address %@ is copied – paste it into your email." = "No mail app found. The address %@ is copied – paste it into your email.";
 "Opens an email to the developer with the app version and phone filled in. Nothing is sent until you press Send." = "Opens an email to the developer with the app version and phone filled in. Nothing is sent until you press Send.";
 "Language" = "Language";
+
+/* Romform og flere Hue-rom */
+"L shape" = "L shape";
+"Rectangle" = "Rectangle";
+"Done" = "Done";
+"Remove corner" = "Remove corner";
+"Draw a room" = "Draw a room";
+"Hue rooms" = "Hue rooms";
+"Change the shape (corners)" = "Change the shape (corners)";
+"Drag a corner, tap + in the middle of a wall to add one, and hold a corner to remove it." = "Drag a corner, tap + in the middle of a wall to add one, and hold a corner to remove it.";
+"Drag a corner, or press + in the middle of a wall to add a corner." = "Drag a corner, or press + in the middle of a wall to add a corner.";
+"Tap a room to change its shape or which Hue rooms it is." = "Tap a room to change its shape or which Hue rooms it is.";
+"Which Hue rooms is this? Choose several if e.g. the living room and kitchen share a room." = "Which Hue rooms is this? Choose several if e.g. the living room and kitchen share a room.";
+"Choose several if e.g. the living room and kitchen share a room. The lights in these Hue rooms stay inside this room on the plan." = "Choose several if e.g. the living room and kitchen share a room. The lights in these Hue rooms stay inside this room on the plan.";

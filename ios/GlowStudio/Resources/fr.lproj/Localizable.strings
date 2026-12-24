@@ -394,3 +394,16 @@
 "No mail app found. The address %@ is copied – paste it into your email." = "Aucune app de messagerie trouvée. L’adresse %@ est copiée – collez-la dans votre e-mail.";
 "Opens an email to the developer with the app version and phone filled in. Nothing is sent until you press Send." = "Ouvre un e-mail au développeur avec la version de l’app et le téléphone déjà remplis. Rien n’est envoyé avant que vous touchiez Envoyer.";
 "Language" = "Langue";
+
+/* Romform og flere Hue-rom */
+"L shape" = "Forme en L";
+"Rectangle" = "Rectangle";
+"Remove corner" = "Supprimer le coin";
+"Draw a room" = "Dessiner une pièce";
+"Hue rooms" = "Pièces Hue";
+"Change the shape (corners)" = "Modifier la forme (coins)";
+"Drag a corner, tap + in the middle of a wall to add one, and hold a corner to remove it." = "Faites glisser un coin, touchez + au milieu d’un mur pour en ajouter un, et maintenez un coin pour le supprimer.";
+"Drag a corner, or press + in the middle of a wall to add a corner." = "Faites glisser un coin, ou touchez + au milieu d’un mur pour ajouter un coin.";
+"Tap a room to change its shape or which Hue rooms it is." = "Touchez une pièce pour modifier sa forme ou ses pièces Hue.";
+"Which Hue rooms is this? Choose several if e.g. the living room and kitchen share a room." = "Quelles pièces Hue est-ce ? Choisissez-en plusieurs si par ex. le salon et la cuisine forment une seule pièce.";
+"Choose several if e.g. the living room and kitchen share a room. The lights in these Hue rooms stay inside this room on the plan." = "Choisissez-en plusieurs si par ex. le salon et la cuisine forment une seule pièce. Les lampes de ces pièces Hue restent dans cette pièce sur le plan.";

@@ -62,6 +62,8 @@ fun PlanScreen(store: HueStore, home: HomeStore, start3D: Boolean = false, start
     var show3D by remember { mutableStateOf(start3D) }
     var selected by remember { mutableStateOf<String?>(null) }
     var roomMenu by remember { mutableStateOf<PlanRoom?>(null) }
+    var shapeRoom by remember { mutableStateOf<String?>(null) }       // rom som viser hjørnene (endre form)
+    LaunchedEffect(plan, st.rooms) { home.keepLampsInRooms(st) }      // stue-lamper i stua, kjøkken-lamper i kjøkkenet
     var adding by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf<String?>(null) }
@@ -132,15 +134,25 @@ fun PlanScreen(store: HueStore, home: HomeStore, start3D: Boolean = false, start
             }
             Box(Modifier.weight(1f).fillMaxWidth().padding(8.dp).clip(RoundedCornerShape(22.dp)).background(Color(0x66000000))) {
                 if (show3D) Plan3D(store, home, floor, st, cam, walking, selected) { selected = it }
-                else Plan2D(store, home, floor, st, selected, { selected = it }, { roomMenu = it })
+                else Plan2D(store, home, floor, st, selected, { selected = it }, { roomMenu = it }, shapeRoom)
                 if (show3D && walking) WalkStick(cam, Modifier.align(Alignment.BottomStart).padding(18.dp))
             }
             selected?.let { lid -> HeightPanel(store, home, floor, st, lid) { selected = null } }
+            val sr = floor.rooms.firstOrNull { it.id == shapeRoom }
+            if (sr != null && !show3D) {
+                LazyRow(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item { AssistChip({ home.updateRoom(sr.id) { it.lShape() } }, { Text(tr("L shape")) }) }
+                    if (sr.poly != null) item { AssistChip({ home.updateRoom(sr.id) { it.copy(poly = null) } }, { Text(tr("Rectangle")) }) }
+                    item { FilledTonalButton({ shapeRoom = null; home.keepLampsInRooms(st) }) { Text(tr("Done")) } }
+                }
+                Text(tr("Drag a corner, tap + in the middle of a wall to add one, and hold a corner to remove it."),
+                    fontSize = 11.sp, color = Color.White.copy(alpha = 0.6f), modifier = Modifier.padding(horizontal = 16.dp))
+            }
             msg?.let { Text(it, color = Glow.warm, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
-            val unplaced = floor.rooms.filter { r -> r.gid != null && st.rooms.firstOrNull { it.id == r.gid }?.lightIds?.any { l -> plan.floors.none { f -> f.lamps.any { it.lid == l } } } == true }
+            val unplaced = floor.rooms.filter { r -> r.allGids.any { g -> st.rooms.firstOrNull { it.id == g }?.lightIds?.any { l -> plan.floors.none { f -> f.lamps.any { it.lid == l } } } == true } }
             if (unplaced.isNotEmpty() && selected == null) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).glassCard().clickable {
-                    unplaced.forEach { r -> st.rooms.firstOrNull { it.id == r.gid }?.let { home.spreadLamps(it, r.id, st) } }
+                    unplaced.forEach { r -> r.allGids.forEach { g -> st.rooms.firstOrNull { it.id == g }?.let { home.spreadLamps(it, r.id, st) } } }
                 }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.Lightbulb, null, tint = Glow.warm); Spacer(Modifier.width(10.dp))
                     Text(tr("Put the lamps in the rooms"), Modifier.weight(1f), fontWeight = FontWeight.Medium)
@@ -152,25 +164,58 @@ fun PlanScreen(store: HueStore, home: HomeStore, start3D: Boolean = false, start
         }
     }
 
-    if (adding) AddRoomDialog(st, { adding = false }) { name, w, h, ch, gid -> home.addRoom(name, w, h, ch, gid); adding = false }
-    roomMenu?.let { r -> RoomMenu(store, home, r, st) { roomMenu = null } }
+    if (adding) AddRoomDialog(st, { adding = false }) { name, w, h, ch, gids ->
+        home.addRoom(name, w, h, ch, gids)
+        home.floor?.rooms?.lastOrNull()?.let { r -> gids.forEach { g -> st.rooms.firstOrNull { it.id == g }?.let { home.spreadLamps(it, r.id, st) } } }
+        adding = false
+    }
+    roomMenu?.let { r -> RoomMenu(store, home, r, st, { shapeRoom = r.id; show3D = false }) { roomMenu = null } }
 }
 
 // ------------------------------------------------------------------ 2D
 @Composable
-private fun Plan2D(store: HueStore, home: HomeStore, floor: Floor, st: HueState, selected: String?, onSelect: (String?) -> Unit, onRoom: (PlanRoom) -> Unit) {
+private fun Plan2D(store: HueStore, home: HomeStore, floor: Floor, st: HueState, selected: String?, onSelect: (String?) -> Unit, onRoom: (PlanRoom) -> Unit,
+                   shapeRoom: String? = null) {
     val haptic = LocalHapticFeedback.current
     var dragging by remember { mutableStateOf<Pair<String, Offset>?>(null) }
+    var corner by remember { mutableStateOf<Pair<Int, List<Pair<Double, Double>>>?>(null) }   // hjørne som dras + forhåndsvisning
+    val shape by rememberUpdatedState(shapeRoom)
     val fl by rememberUpdatedState(floor)
     val stt by rememberUpdatedState(st)
     var geo by remember { mutableStateOf(floatArrayOf(0f, 0f, 1f)) }      // offsetX, offsetY, scale (px per meter)
     fun toScreen(x: Double, y: Double) = Offset(geo[0] + x.toFloat() * geo[2], geo[1] + y.toFloat() * geo[2])
     fun toPlan(o: Offset) = ((o.x - geo[0]) / geo[2]).toDouble() to ((o.y - geo[1]) / geo[2]).toDouble()
     fun lampAt(o: Offset) = fl.lamps.minByOrNull { (toScreen(it.x, it.y) - o).getDistance() }?.takeIf { (toScreen(it.x, it.y) - o).getDistance() < 34f }
+    fun shapeOf() = fl.rooms.firstOrNull { it.id == shape }
+    fun cornerAt(o: Offset) = shapeOf()?.points?.indexOfFirst { (x, y) -> (toScreen(x, y) - o).getDistance() < 40f }?.takeIf { it >= 0 }
+    fun midAt(o: Offset): Int? {
+        val pts = shapeOf()?.points ?: return null
+        return pts.indices.firstOrNull { i ->
+            val a = toScreen(pts[i].first, pts[i].second); val b = toScreen(pts[(i + 1) % pts.size].first, pts[(i + 1) % pts.size].second)
+            (b - a).getDistance() > 90f && ((a + b) / 2f - o).getDistance() < 36f
+        }
+    }
+    fun snap(v: Double) = Math.round(v * 10) / 10.0
 
     Canvas(Modifier.fillMaxSize()
         .pointerInput(Unit) {
-            detectTapGestures { o ->
+            detectTapGestures(onLongPress = { o ->
+                val sr = shapeOf(); val c = cornerAt(o)
+                if (sr != null && c != null && sr.points.size > 3) {           // hold på et hjørne for å fjerne det
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    home.updateRoom(sr.id) { it.withPoints(it.points.filterIndexed { i, _ -> i != c }) }
+                }
+            }) { o ->
+                val sr = shapeOf()
+                if (sr != null) {
+                    midAt(o)?.let { i ->                                     // + midt på veggen: nytt hjørne
+                        val pts = sr.points.toMutableList(); val a = pts[i]; val b = pts[(i + 1) % pts.size]
+                        pts.add(i + 1, snap((a.first + b.first) / 2) to snap((a.second + b.second) / 2))
+                        home.updateRoom(sr.id) { it.withPoints(pts) }
+                        return@detectTapGestures
+                    }
+                    if (cornerAt(o) != null) return@detectTapGestures
+                }
                 val l = lampAt(o)
                 if (l != null) { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onSelect(l.lid) }
                 else { val (x, y) = toPlan(o); home.roomAt(x, y)?.let(onRoom) ?: onSelect(null) }
@@ -178,10 +223,32 @@ private fun Plan2D(store: HueStore, home: HomeStore, floor: Floor, st: HueState,
         }
         .pointerInput(Unit) {
             detectDragGestures(
-                onDragStart = { o -> lampAt(o)?.let { dragging = it.lid to toScreen(it.x, it.y); onSelect(it.lid); haptic.performHapticFeedback(HapticFeedbackType.LongPress) } },
-                onDragEnd = { dragging?.let { (lid, p) -> val (x, y) = toPlan(p); home.moveLamp(lid, x, y, null, stt) }; dragging = null },
-                onDragCancel = { dragging = null }
-            ) { ch, d -> dragging = dragging?.let { it.first to it.second + d }; ch.consume() }
+                onDragStart = { o ->
+                    val sr = shapeOf()
+                    val c = cornerAt(o) ?: midAt(o)?.let { i ->
+                        val pts = sr!!.points.toMutableList(); val a = pts[i]; val b = pts[(i + 1) % pts.size]
+                        pts.add(i + 1, snap((a.first + b.first) / 2) to snap((a.second + b.second) / 2))
+                        home.updateRoom(sr.id) { it.withPoints(pts) }; i + 1
+                    }
+                    if (sr != null && c != null) {
+                        corner = c to (fl.rooms.firstOrNull { it.id == sr.id } ?: sr).points
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    } else lampAt(o)?.let { dragging = it.lid to toScreen(it.x, it.y); onSelect(it.lid); haptic.performHapticFeedback(HapticFeedbackType.LongPress) }
+                },
+                onDragEnd = {
+                    corner?.let { (_, pts) -> shapeOf()?.let { sr -> home.updateRoom(sr.id) { it.withPoints(pts) }; home.keepLampsInRooms(stt) } }
+                    corner = null
+                    dragging?.let { (lid, p) -> val (x, y) = toPlan(p); home.moveLamp(lid, x, y, null, stt) }; dragging = null
+                },
+                onDragCancel = { dragging = null; corner = null }
+            ) { ch, d ->
+                corner?.let { (i, pts) ->
+                    val (x0, y0) = pts[i]; val s0 = toScreen(x0, y0)
+                    val (nx, ny) = toPlan(s0 + d)
+                    corner = i to pts.mapIndexed { j, p -> if (j == i) snap(nx) to snap(ny) else p }
+                }
+                dragging = dragging?.let { it.first to it.second + d }; ch.consume()
+            }
         }) {
         val b = fl.bounds
         val pad = 28f
@@ -190,13 +257,13 @@ private fun Plan2D(store: HueStore, home: HomeStore, floor: Floor, st: HueState,
         val oy = (size.height - (b[3] - b[1]).toFloat() * sc) / 2 - b[1].toFloat() * sc
         geo = floatArrayOf(ox, oy, sc)
         fun S(x: Double, y: Double) = Offset(ox + x.toFloat() * sc, oy + y.toFloat() * sc)
-        fun roomOf(x: Double, y: Double) = fl.rooms.lastOrNull { x >= it.x && x <= it.x + it.w && y >= it.y && y <= it.y + it.h }
+        fun roomOf(x: Double, y: Double) = fl.rooms.lastOrNull { it.contains(x, y) }
 
         for (r in fl.rooms) {
             val lit = fl.lamps.filter { roomOf(it.x, it.y)?.id == r.id }.map { Render3D.lightColorOf(stt, it.lid) }.filter { it.second > 0 }
             val tint = if (lit.isEmpty()) Color(0x14FFFFFF) else ColorMath.blend(lit.map { it.first }).copy(alpha = 0.16f + 0.2f * lit.map { it.second }.average().toFloat())
             val path = androidx.compose.ui.graphics.Path().apply {
-                val pts = r.poly ?: listOf(r.x to r.y, r.x + r.w to r.y, r.x + r.w to r.y + r.h, r.x to r.y + r.h)
+                val pts = if (r.id == shape && corner != null) corner!!.second else r.points
                 pts.forEachIndexed { i, (x, y) -> val s = S(x, y); if (i == 0) moveTo(s.x, s.y) else lineTo(s.x, s.y) }; close()
             }
             drawPath(path, if (r.outdoor) Color(0x2234C759) else tint)
@@ -218,6 +285,23 @@ private fun Plan2D(store: HueStore, home: HomeStore, floor: Floor, st: HueState,
                 "door" -> drawLine(Color(0x66FFFFFF), a, e, 2f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f)))
                 "opening" -> {}
                 else -> drawLine(Color(0xDDE6E8F0), a, e, 4f)
+            }
+        }
+        // valgt rom: hjørner som kan dras og «+» midt på veggene
+        shapeOf()?.let { sr ->
+            val pts = (corner?.second ?: sr.points).map { (x, y) -> S(x, y) }
+            val outline = androidx.compose.ui.graphics.Path().apply { pts.forEachIndexed { i, p -> if (i == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) }; close() }
+            drawPath(outline, Glow.accent, style = Stroke(4f))
+            for (i in pts.indices) {
+                val a = pts[i]; val b = pts[(i + 1) % pts.size]
+                if ((b - a).getDistance() <= 90f) continue
+                val m = (a + b) / 2f
+                drawCircle(Color(0xEE14151C), 22f, m); drawCircle(Glow.accent, 22f, m, style = Stroke(3f))
+                drawLine(Color.White, m - Offset(10f, 0f), m + Offset(10f, 0f), 4f); drawLine(Color.White, m - Offset(0f, 10f), m + Offset(0f, 10f), 4f)
+            }
+            for ((i, p) in pts.withIndex()) {
+                drawCircle(Color.White, if (corner?.first == i) 24f else 19f, p)
+                drawCircle(Glow.accent, if (corner?.first == i) 19f else 15f, p)
             }
         }
         // romnavn
@@ -345,19 +429,24 @@ private fun HeightPanel(store: HueStore, home: HomeStore, floor: Floor, st: HueS
 }
 
 @Composable
-private fun AddRoomDialog(st: HueState, onDismiss: () -> Unit, onAdd: (String, Double, Double, Double, String?) -> Unit) {
+private fun AddRoomDialog(st: HueState, onDismiss: () -> Unit, onAdd: (String, Double, Double, Double, List<String>) -> Unit) {
     var name by remember { mutableStateOf("") }
     var w by remember { mutableStateOf("4.0") }
     var h by remember { mutableStateOf("3.5") }
     var ch by remember { mutableStateOf("2.5") }
-    var gid by remember { mutableStateOf<String?>(null) }
+    var gids by remember { mutableStateOf(listOf<String>()) }
     fun num(s: String) = s.replace(',', '.').toDoubleOrNull()
+    fun auto(l: List<String>) = l.mapNotNull { g -> st.rooms.firstOrNull { it.id == g }?.name }.joinToString(" / ")
     AlertDialog(onDismissRequest = onDismiss, title = { Text(tr("Add room")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(tr("Link it to a Hue room"), fontSize = 13.sp)
+                Text(tr("Which Hue rooms is this? Choose several if e.g. the living room and kitchen share a room."), fontSize = 13.sp)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(st.rooms.filter { !it.isZone }) { r -> FilterChip(gid == r.id, { gid = r.id; if (name.isEmpty() || st.rooms.any { it.name == name }) name = r.name }, { Text(r.name) }) }
+                    items(st.rooms.filter { !it.isZone }) { r -> FilterChip(r.id in gids, {
+                        val old = auto(gids)
+                        gids = if (r.id in gids) gids - r.id else gids + r.id
+                        if (name.isEmpty() || name == old) name = auto(gids).take(32)
+                    }, { Text(r.name) }) }
                 }
                 OutlinedTextField(name, { name = it }, label = { Text(tr("Name")) }, singleLine = true)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -368,24 +457,32 @@ private fun AddRoomDialog(st: HueState, onDismiss: () -> Unit, onAdd: (String, D
             }
         },
         confirmButton = {
-            TextButton({ onAdd(name.ifBlank { tr("Room") }, num(w)!!.coerceIn(0.5, 30.0), num(h)!!.coerceIn(0.5, 30.0), (num(ch) ?: 2.5).coerceIn(1.8, 6.0), gid) },
+            TextButton({ onAdd(name.ifBlank { tr("Room") }, num(w)!!.coerceIn(0.5, 30.0), num(h)!!.coerceIn(0.5, 30.0), (num(ch) ?: 2.5).coerceIn(1.8, 6.0), gids) },
                 enabled = num(w) != null && num(h) != null) { Text(tr("Add")) }
         },
         dismissButton = { TextButton(onDismiss) { Text(tr("Cancel")) } })
 }
 
 @Composable
-private fun RoomMenu(store: HueStore, home: HomeStore, r: PlanRoom, st: HueState, onDismiss: () -> Unit) {
+private fun RoomMenu(store: HueStore, home: HomeStore, r: PlanRoom, st: HueState, onShape: () -> Unit, onDismiss: () -> Unit) {
     var confirmDelete by remember { mutableStateOf(false) }
     AlertDialog(onDismissRequest = onDismiss, title = { Text(r.name) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(tr("Link it to a Hue room"), fontSize = 13.sp)
+                var cur by remember { mutableStateOf(r.allGids) }
+                Text(tr("Which Hue rooms is this? Choose several if e.g. the living room and kitchen share a room."), fontSize = 13.sp)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(st.rooms) { h -> FilterChip(r.gid == h.id, { home.linkRoom(r.id, h.id) ; onDismiss() }, { Text(h.name) }) }
+                    items(st.rooms.filter { !it.isZone }) { h -> FilterChip(h.id in cur, {
+                        val old = cur.mapNotNull { g -> st.rooms.firstOrNull { it.id == g }?.name }.joinToString(" / ")
+                        cur = if (h.id in cur) cur - h.id else cur + h.id
+                        home.linkRoom(r.id, cur)
+                        if (r.name.isEmpty() || r.name == old) home.updateRoom(r.id) { it.copy(name = cur.mapNotNull { g -> st.rooms.firstOrNull { x -> x.id == g }?.name }.joinToString(" / ").take(32)) }
+                        home.keepLampsInRooms(st)
+                    }, { Text(h.name) }) }
                 }
-                val hr = st.rooms.firstOrNull { it.id == r.gid }
-                if (hr != null) TextButton({ home.spreadLamps(hr, r.id, st); onDismiss() }) { Text(tr("Put the lamps in the room")) }
+                val hrs = cur.mapNotNull { g -> st.rooms.firstOrNull { it.id == g } }
+                if (hrs.isNotEmpty()) TextButton({ hrs.forEach { home.spreadLamps(it, r.id, st) }; onDismiss() }) { Text(tr("Put the lamps in the room")) }
+                TextButton({ onShape(); onDismiss() }) { Text(tr("Change the shape (corners)")) }
                 TextButton({ confirmDelete = true }) { Text(tr("Delete room"), color = Color(0xFFFF8A80)) }
             }
         },

@@ -394,3 +394,16 @@
 "No mail app found. The address %@ is copied – paste it into your email." = "Fant ikke noe e-postprogram. Adressen %@ er kopiert – lim den inn i e-posten din.";
 "Opens an email to the developer with the app version and phone filled in. Nothing is sent until you press Send." = "Åpner en e-post til utvikleren med appversjon og telefon fylt inn. Ingenting sendes før du trykker Send.";
 "Language" = "Språk";
+
+/* Romform og flere Hue-rom */
+"L shape" = "L-form";
+"Rectangle" = "Rektangel";
+"Remove corner" = "Fjern hjørne";
+"Draw a room" = "Tegn et rom";
+"Hue rooms" = "Hue-rom";
+"Change the shape (corners)" = "Endre formen (hjørnene)";
+"Drag a corner, tap + in the middle of a wall to add one, and hold a corner to remove it." = "Dra et hjørne, trykk på + midt på en vegg for å lage et nytt, og hold på et hjørne for å fjerne det.";
+"Drag a corner, or press + in the middle of a wall to add a corner." = "Dra et hjørne, eller trykk på + midt på en vegg for å lage et nytt hjørne.";
+"Tap a room to change its shape or which Hue rooms it is." = "Trykk på et rom for å endre formen eller hvilke Hue-rom det er.";
+"Which Hue rooms is this? Choose several if e.g. the living room and kitchen share a room." = "Hvilke Hue-rom er dette? Velg flere hvis f.eks. stue og kjøkken er i samme rom.";
+"Choose several if e.g. the living room and kitchen share a room. The lights in these Hue rooms stay inside this room on the plan." = "Velg flere hvis f.eks. stue og kjøkken er i samme rom. Lampene i disse Hue-rommene holder seg inne i dette rommet på planen.";

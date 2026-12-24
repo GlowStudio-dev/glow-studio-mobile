@@ -394,3 +394,16 @@
 "No mail app found. The address %@ is copied – paste it into your email." = "Почтовое приложение не найдено. Адрес %@ скопирован – вставьте его в письмо.";
 "Opens an email to the developer with the app version and phone filled in. Nothing is sent until you press Send." = "Открывает письмо разработчику с уже указанными версией приложения и телефоном. Ничего не отправится, пока вы не нажмёте «Отправить».";
 "Language" = "Язык";
+
+/* Romform og flere Hue-rom */
+"L shape" = "Г-образная";
+"Rectangle" = "Прямоугольник";
+"Remove corner" = "Удалить угол";
+"Draw a room" = "Нарисовать комнату";
+"Hue rooms" = "Комнаты Hue";
+"Change the shape (corners)" = "Изменить форму (углы)";
+"Drag a corner, tap + in the middle of a wall to add one, and hold a corner to remove it." = "Тяните угол, нажмите + посередине стены, чтобы добавить угол, и удерживайте угол, чтобы удалить его.";
+"Drag a corner, or press + in the middle of a wall to add a corner." = "Тяните угол или нажмите + посередине стены, чтобы добавить угол.";
+"Tap a room to change its shape or which Hue rooms it is." = "Нажмите на комнату, чтобы изменить форму или комнаты Hue.";
+"Which Hue rooms is this? Choose several if e.g. the living room and kitchen share a room." = "Какие это комнаты Hue? Выберите несколько, если, например, гостиная и кухня – одно помещение.";
+"Choose several if e.g. the living room and kitchen share a room. The lights in these Hue rooms stay inside this room on the plan." = "Выберите несколько, если, например, гостиная и кухня – одно помещение. Лампы этих комнат Hue остаются внутри этой комнаты на плане.";

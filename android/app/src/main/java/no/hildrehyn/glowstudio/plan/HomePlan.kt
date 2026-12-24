@@ -17,7 +17,40 @@ import kotlin.math.sqrt
 /** Samme format som «Min bolig» i PC- og iPhone-appen (home_plan.json), så planen kan flyttes mellom dem. */
 data class Furniture(val type: String, val x: Double, val y: Double, val w: Double, val d: Double, val h: Double, val rot: Double = 0.0)
 data class PlanRoom(val id: String = newId(), val name: String, val gid: String? = null, val x: Double, val y: Double, val w: Double, val h: Double,
-                    val outdoor: Boolean = false, val poly: List<Pair<Double, Double>>? = null, val height: Double? = null, val extra: JSONObject = JSONObject())
+                    val outdoor: Boolean = false, val poly: List<Pair<Double, Double>>? = null, val height: Double? = null, val extra: JSONObject = JSONObject(),
+                    val gids: List<String>? = null) {
+    /** Hue-rommene rommet hører til (flere hvis f.eks. stue og kjøkken er i samme rom). */
+    val allGids: List<String> get() = gids?.filter { it.isNotEmpty() }?.takeIf { it.isNotEmpty() } ?: listOfNotNull(gid)
+
+    fun withGids(list: List<String>): PlanRoom { val o = list.filter { it.isNotEmpty() }.distinct(); return copy(gid = o.firstOrNull(), gids = o.takeIf { it.size > 1 }) }
+
+    /** Hjørnene: egen form eller rektangelet. */
+    val points: List<Pair<Double, Double>> get() = poly?.takeIf { it.size >= 3 } ?: listOf(x to y, x + w to y, x + w to y + h, x to y + h)
+
+    fun withPoints(pts: List<Pair<Double, Double>>): PlanRoom {
+        val r = pts.map { (a, b) -> Math.round(a * 1000) / 1000.0 to Math.round(b * 1000) / 1000.0 }
+        val xs = r.map { it.first }; val ys = r.map { it.second }
+        return copy(poly = r, x = xs.min(), y = ys.min(), w = max(0.5, xs.max() - xs.min()), h = max(0.5, ys.max() - ys.min()))
+    }
+
+    fun contains(px: Double, py: Double): Boolean {
+        if (px < x || px > x + w || py < y || py > y + h) return false
+        val p = poly?.takeIf { it.size >= 3 } ?: return true
+        var inside = false; var j = p.size - 1
+        for (i in p.indices) {
+            val (xi, yi) = p[i]; val (xj, yj) = p[j]
+            if ((yi > py) != (yj > py) && px < (xj - xi) * (py - yi) / (if (yj - yi == 0.0) 1e-9 else yj - yi) + xi) inside = !inside
+            j = i
+        }
+        return inside
+    }
+
+    /** L-form: et hjørne skjæres bort. */
+    fun lShape(): PlanRoom {
+        val cw = max(0.5, Math.round(w / 3 * 10) / 10.0); val ch = max(0.5, Math.round(h / 3 * 10) / 10.0)
+        return withPoints(listOf(x to y, x + w - cw to y, x + w - cw to y + ch, x + w to y + ch, x + w to y + h, x to y + h))
+    }
+}
 data class PlanLamp(val lid: String, val x: Double, val y: Double, val z: Double? = null)
 data class Wall(val x1: Double, val y1: Double, val x2: Double, val y2: Double, val kind: String = "wall", val tex: String? = null)
 data class Floor(val id: String = newId(), val name: String, val rooms: List<PlanRoom> = emptyList(), val lamps: List<PlanLamp> = emptyList(),
@@ -48,9 +81,10 @@ object PlanJson {
                 f.optString("id", newId()), f.optString("name"),
                 f.optJSONArray("rooms").list().map { r ->
                     val poly = r.optJSONArray("poly")?.let { a -> (0 until a.length()).mapNotNull { i -> a.optJSONArray(i)?.let { it.optDouble(0) to it.optDouble(1) } } }
+                    val gids = r.optJSONArray("gids")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotEmpty() } }
                     PlanRoom(r.optString("id", newId()), r.optString("name"), r.optString("gid").ifEmpty { null }, r.optDouble("x"), r.optDouble("y"),
                         r.optDouble("w"), r.optDouble("h"), r.optBoolean("outdoor"), poly, r.optDouble("height").takeIf { !it.isNaN() },
-                        r.strip("id", "name", "gid", "x", "y", "w", "h", "outdoor", "poly", "height"))
+                        r.strip("id", "name", "gid", "gids", "x", "y", "w", "h", "outdoor", "poly", "height"), gids?.takeIf { it.size > 1 })
                 },
                 f.optJSONArray("lamps").list().map { PlanLamp(it.optString("lid"), it.optDouble("x"), it.optDouble("y"), it.optDouble("z").takeIf { z -> !z.isNaN() }) },
                 f.optJSONArray("walls")?.let { a -> (0 until a.length()).mapNotNull { i -> a.optJSONArray(i)?.let {
@@ -69,6 +103,7 @@ object PlanJson {
             fo.put("rooms", JSONArray(f.rooms.map { r ->
                 JSONObject(r.extra.toString()).put("id", r.id).put("name", r.name).put("x", r.x).put("y", r.y).put("w", r.w).put("h", r.h).also {
                     if (r.gid != null) it.put("gid", r.gid)
+                    r.gids?.takeIf { g -> g.size > 1 }?.let { g -> it.put("gids", JSONArray(g)) }
                     if (r.outdoor) it.put("outdoor", true)
                     if (r.height != null) it.put("height", r.height)
                     r.poly?.let { pl -> it.put("poly", JSONArray(pl.map { (a, b) -> JSONArray(listOf(a, b)) })) }
@@ -158,12 +193,12 @@ class HomeStore(ctx: Context) {
     }
 
     /** Nytt rom ved siden av det som finnes: målt med målebånd (bredde × lengde i meter). */
-    fun addRoom(name: String, w: Double, h: Double, height: Double, gid: String?) = updateFloor { f ->
+    fun addRoom(name: String, w: Double, h: Double, height: Double, gids: List<String>) = updateFloor { f ->
         val b = f.bounds
         val x = if (f.rooms.isEmpty() && f.walls.isEmpty()) 0.0 else b[2]
         val y = if (f.rooms.isEmpty() && f.walls.isEmpty()) 0.0 else b[1]
         val walls = listOf(Wall(x, y, x + w, y), Wall(x + w, y, x + w, y + h), Wall(x + w, y + h, x, y + h), Wall(x, y + h, x, y))
-        f.copy(rooms = f.rooms + PlanRoom(name = name, gid = gid, x = x, y = y, w = w, h = h, height = height), walls = f.walls + walls)
+        f.copy(rooms = f.rooms + PlanRoom(name = name, x = x, y = y, w = w, h = h, height = height).withGids(gids), walls = f.walls + walls)
     }
 
     fun removeRoom(id: String) = updateFloor { f ->
@@ -173,7 +208,44 @@ class HomeStore(ctx: Context) {
             walls = f.walls.filterNot { inside(it.x1, it.y1) && inside(it.x2, it.y2) && f.rooms.none { o -> o.id != r.id && o.x <= it.x1 && it.x1 <= o.x + o.w && o.y <= it.y1 && it.y1 <= o.y + o.h } })
     }
 
-    fun linkRoom(id: String, gid: String?) = updateFloor { f -> f.copy(rooms = f.rooms.map { if (it.id == id) it.copy(gid = gid) else it }) }
+    fun linkRoom(id: String, gids: List<String>) = updateFloor { f -> f.copy(rooms = f.rooms.map { if (it.id == id) it.withGids(gids) else it }) }
+
+    fun updateRoom(id: String, change: (PlanRoom) -> PlanRoom) = updateFloor { f -> f.copy(rooms = f.rooms.map { if (it.id == id) change(it) else it }) }
+
+    /** Holder lampene inne i et tegnet rom som hører til Hue-rommet de er i (stue-lamper i stua osv.).
+     *  Er ingen tegnede rom koblet til Hue-rommet, får lampen stå fritt. */
+    fun keepInRoom(f: Floor, x: Double, y: Double, gids: List<String>): Pair<Double, Double>? {
+        val rooms = f.rooms.filter { r -> r.allGids.any { it in gids } }
+        if (rooms.isEmpty() || rooms.any { it.contains(x, y) }) return null
+        return rooms.map { r ->
+            val m = minOf(0.25, r.w / 4, r.h / 4)
+            var nx = x.coerceIn(r.x + m, r.x + r.w - m); var ny = y.coerceIn(r.y + m, r.y + r.h - m)
+            if (!r.contains(nx, ny)) {
+                val pts = r.points; val cx = pts.sumOf { it.first } / pts.size; val cy = pts.sumOf { it.second } / pts.size
+                val hit = (1..20).map { it / 20.0 }.map { t -> nx + (cx - nx) * t to ny + (cy - ny) * t }.firstOrNull { (a, b) -> r.contains(a, b) }
+                nx = hit?.first ?: cx; ny = hit?.second ?: cy
+            }
+            Triple((nx - x) * (nx - x) + (ny - y) * (ny - y), nx, ny)
+        }.minBy { it.first }.let { it.second to it.third }
+    }
+
+    fun lampGids(st: HueState): Map<String, List<String>> {
+        val out = mutableMapOf<String, MutableList<String>>()
+        st.rooms.filter { !it.isZone }.forEach { r -> r.lightIds.forEach { out.getOrPut(it) { mutableListOf() }.add(r.id) } }
+        return out
+    }
+
+    /** Flytter lamper som står utenfor rommet sitt inn igjen (alle etasjer). */
+    fun keepLampsInRooms(st: HueState): Int {
+        val lg = lampGids(st)
+        if (lg.isEmpty()) return 0
+        var n = 0
+        val fl = plan.value.floors.map { f ->
+            f.copy(lamps = f.lamps.map { l -> keepInRoom(f, l.x, l.y, lg[l.lid] ?: emptyList())?.let { (x, y) -> n++; l.copy(x = x, y = y) } ?: l })
+        }
+        if (n > 0) { plan.value = plan.value.copy(floors = fl); save() }
+        return n
+    }
 
     /** Lys i samme armatur (f.eks. Ensis: ett opp og ett ned) står på samme sted. */
     fun siblings(lid: String, st: HueState): List<String> {
@@ -199,8 +271,9 @@ class HomeStore(ctx: Context) {
     }
 
     /** Flytter en lampe (meter; z = høyde over gulvet). Lys i samme armatur følger med. */
-    fun moveLamp(lid: String, x: Double, y: Double, z: Double?, st: HueState) = updateFloor { f ->
+    fun moveLamp(lid: String, x0: Double, y0: Double, z: Double?, st: HueState) = updateFloor { f ->
         val old = f.lamps.firstOrNull { it.lid == lid } ?: return@updateFloor f
+        val (x, y) = keepInRoom(f, x0, y0, lampGids(st)[lid] ?: emptyList()) ?: (x0 to y0)
         val nz = z ?: old.z
         val group = siblings(lid, st).toSet()
         val moved = f.lamps.map { if (it.lid in group) it.copy(x = x, y = y, z = nz) else it }
@@ -210,5 +283,5 @@ class HomeStore(ctx: Context) {
 
     fun removeLamp(lid: String, st: HueState) = updateFloor { f -> val g = siblings(lid, st).toSet(); f.copy(lamps = f.lamps.filterNot { it.lid in g }) }
 
-    fun roomAt(x: Double, y: Double) = floor?.rooms?.lastOrNull { x >= it.x && x <= it.x + it.w && y >= it.y && y <= it.y + it.h }
+    fun roomAt(x: Double, y: Double) = floor?.rooms?.lastOrNull { it.contains(x, y) }
 }

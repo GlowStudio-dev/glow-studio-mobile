@@ -70,7 +70,7 @@ object Render3D {
         val walkAlpha = if (cam.walking) 1f else 0.62f
 
         // Lys per rom (gjennomsnitt av lampene som står i rommet)
-        fun roomOf(x: Double, y: Double) = floor.rooms.lastOrNull { x >= it.x && x <= it.x + it.w && y >= it.y && y <= it.y + it.h }
+        fun roomOf(x: Double, y: Double) = floor.rooms.lastOrNull { it.contains(x, y) } ?: floor.rooms.lastOrNull { x >= it.x && x <= it.x + it.w && y >= it.y && y <= it.y + it.h }
         val roomLight = floor.rooms.associate { r ->
             val ls = floor.lamps.filter { roomOf(it.x, it.y)?.id == r.id }.map { lightColorOf(st, it.lid) }.filter { it.second > 0 }
             r.id to if (ls.isEmpty()) null else ColorMath.blend(ls.map { it.first }) to ls.map { it.second }.average().toFloat()

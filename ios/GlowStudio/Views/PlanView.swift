@@ -14,8 +14,12 @@ struct PlanView: View {
     @State private var selected3D: String?
     @State private var walking = UserDefaults.standard.bool(forKey: "GlowWalk")
     @State private var walkInput = WalkInput()
+    @State private var selectedRoom: String?          // rommet som viser hjørnene i redigering
+    @State private var lastCorner: Int?
+    @State private var linking: String?               // rom som kobles til Hue-rom
+    @State private var addingRoom = false
 
-    enum DragTarget { case lamp(String, CGSize), room(String, CGSize) }
+    enum DragTarget { case lamp(String, CGSize), room(String, CGSize), corner(String, Int) }
 
     var body: some View {
         NavigationStack {
@@ -74,6 +78,7 @@ struct PlanView: View {
                     .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(.white.opacity(0.1)))
                     .overlay(alignment: .top) { modeSwitch }
                     .padding(.horizontal)
+                    if editing && !show3D { roomTools(f) }
                     unplaced(f)
                 } else {
                     empty
@@ -87,11 +92,12 @@ struct PlanView: View {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     if home.floor != nil {
                         if !show3D {
-                            Button { editing.toggle() } label: { Image(systemName: editing ? "checkmark.circle.fill" : "pencil") }
+                            Button { editing.toggle(); if !editing { selectedRoom = nil } } label: { Image(systemName: editing ? "checkmark.circle.fill" : "pencil") }
                         }
                     }
                     Menu {
                         Button { startScan() } label: { Label(String(localized: "Scan a room"), systemImage: "viewfinder") }
+                        Button { addingRoom = true } label: { Label(String(localized: "Draw a room"), systemImage: "square.dashed") }
                         Divider()
                         Button { Task { await sync.send(home: home) } } label: { Label(String(localized: "Send to PC"), systemImage: "arrow.up.circle") }
                         Button { Task { await sync.fetch(home: home) } } label: { Label(String(localized: "Fetch from PC"), systemImage: "arrow.down.circle") }
@@ -99,6 +105,22 @@ struct PlanView: View {
                 }
             }
             .fullScreenCover(isPresented: $scanning) { ScanRoomView() }
+            .sheet(isPresented: $addingRoom) {
+                RoomLinkSheet(title: String(localized: "Draw a room"), name: String(localized: "Room"), selected: []) { name, gids in
+                    home.addRoom(name: name, gids: gids, hue: hue)
+                    editing = true
+                    selectedRoom = home.floor?.rooms.last?.id
+                }
+            }
+            .sheet(item: Binding(get: { linking.map { IDBox(id: $0) } }, set: { linking = $0?.id })) { box in
+                if let r = home.floor?.rooms.first(where: { $0.id == box.id }) {
+                    RoomLinkSheet(title: r.name, name: r.name, selected: r.allGids) { name, gids in
+                        updateRoom(r.id) { $0.name = name; $0.setGids(gids) }
+                        home.keepLampsInRooms(hue: hue)
+                    }
+                }
+            }
+            .onAppear { home.keepLampsInRooms(hue: hue) }
             .fullScreenCover(isPresented: $measuring) { MeasureRoomView() }
         }
     }
@@ -234,7 +256,7 @@ struct PlanView: View {
             let c = m.pt(l.x, l.y)
             let rad = m.scale * CGFloat(2.6 + 1.6 * light.brightness / 100)
             var g = ctx
-            if let room = f.rooms.last(where: { $0.rect.contains(CGPoint(x: CGFloat(l.x), y: CGFloat(l.y))) }) { g.clip(to: roomPath(room, m)) }
+            if let room = f.rooms.last(where: { $0.contains(l.x, l.y) }) { g.clip(to: roomPath(room, m)) }
             g.blendMode = .plusLighter
             g.fill(Path(ellipseIn: CGRect(x: c.x - rad, y: c.y - rad, width: rad * 2, height: rad * 2)),
                    with: .radialGradient(Gradient(colors: [light.color.opacity(0.12 + 0.28 * light.brightness / 100), light.color.opacity(0)]),
@@ -266,6 +288,28 @@ struct PlanView: View {
                        style: StrokeStyle(lineWidth: scanned ? 1 : 3, dash: scanned || r.outdoor == true ? [5, 4] : []))
             ctx.draw(Text(r.name).font(.caption.bold()).foregroundColor(.white), at: m.pt(r.x, r.y) + CGSize(width: 8, height: 8), anchor: .topLeading)
         }
+        if editing, let sr = f.rooms.first(where: { $0.id == selectedRoom }) {     // valgt rom: hjørner og «+» på veggene
+            let pts = sr.points.map { m.pt($0[0], $0[1]) }
+            ctx.stroke(roomPath(sr, m), with: .color(Theme.accent), lineWidth: 2.5)
+            for i in pts.indices {
+                let a = pts[i], b = pts[(i + 1) % pts.count]
+                guard hypot(b.x - a.x, b.y - a.y) > 48 else { continue }
+                let mid = CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2)
+                let c = Path(ellipseIn: CGRect(x: mid.x - 10, y: mid.y - 10, width: 20, height: 20))
+                ctx.fill(c, with: .color(Color(white: 0.1).opacity(0.9)))
+                ctx.stroke(c, with: .color(Theme.accent), lineWidth: 1.5)
+                var plus = Path()
+                plus.move(to: CGPoint(x: mid.x - 5, y: mid.y)); plus.addLine(to: CGPoint(x: mid.x + 5, y: mid.y))
+                plus.move(to: CGPoint(x: mid.x, y: mid.y - 5)); plus.addLine(to: CGPoint(x: mid.x, y: mid.y + 5))
+                ctx.stroke(plus, with: .color(.white), lineWidth: 2)
+            }
+            for (i, c) in pts.enumerated() {
+                let r: CGFloat = lastCorner == i ? 11 : 9
+                let dot = Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2))
+                ctx.fill(dot, with: .color(Theme.accent))
+                ctx.stroke(dot, with: .color(.white), lineWidth: 2)
+            }
+        }
         for l in f.lamps {
             let c = m.pt(l.x, l.y)
             let light = hue.lights[l.lid]
@@ -283,7 +327,24 @@ struct PlanView: View {
             .onChanged { v in
                 if drag == nil {
                     let p = m.meters(v.startLocation)
-                    if let l = f.lamps.last(where: { hypot(m.pt($0.x, $0.y).x - v.startLocation.x, m.pt($0.x, $0.y).y - v.startLocation.y) < 16 }) {
+                    if editing, let sr = f.rooms.first(where: { $0.id == selectedRoom }) {
+                        let pts = sr.points.map { m.pt($0[0], $0[1]) }
+                        if let i = pts.firstIndex(where: { hypot($0.x - v.startLocation.x, $0.y - v.startLocation.y) < 22 }) {
+                            drag = .corner(sr.id, i); lastCorner = i
+                        } else if let i = pts.indices.first(where: { i in
+                            let a = pts[i], b = pts[(i + 1) % pts.count]
+                            return hypot(b.x - a.x, b.y - a.y) > 48 && hypot((a.x + b.x) / 2 - v.startLocation.x, (a.y + b.y) / 2 - v.startLocation.y) < 20
+                        }) {
+                            var pp = sr.points
+                            let a = pp[i], b = pp[(i + 1) % pp.count]
+                            pp.insert([((a[0] + b[0]) / 2 * 10).rounded() / 10, ((a[1] + b[1]) / 2 * 10).rounded() / 10], at: i + 1)
+                            updateRoom(sr.id) { $0.setPoints(pp) }
+                            drag = .corner(sr.id, i + 1); lastCorner = i + 1
+                            Haptics.tap()
+                        }
+                    }
+                    if drag != nil {
+                    } else if let l = f.lamps.last(where: { hypot(m.pt($0.x, $0.y).x - v.startLocation.x, m.pt($0.x, $0.y).y - v.startLocation.y) < 16 }) {
                         drag = .lamp(l.lid, CGSize(width: Double(p.x) - l.x, height: Double(p.y) - l.y))
                     } else if let r = home.roomAt(p) {
                         drag = .room(r.id, CGSize(width: Double(p.x) - r.x, height: Double(p.y) - r.y))
@@ -299,11 +360,21 @@ struct PlanView: View {
                     switch d {
                     case .lamp(let lid, _): hue.toggleLight(lid)
                     case .room(let rid, _):
-                        if let r = home.floor?.rooms.first(where: { $0.id == rid }), let gid = r.gid,
-                           let hr = hue.rooms.first(where: { $0.id == gid }) { hue.setRoom(hr, on: !hue.roomOn(hr)) }
+                        if editing {                                   // velg rommet for å vise hjørnene
+                            selectedRoom = selectedRoom == rid ? nil : rid
+                            lastCorner = nil
+                        } else if let r = home.floor?.rooms.first(where: { $0.id == rid }) {
+                            let hrs = r.allGids.compactMap { g in hue.rooms.first { $0.id == g } }
+                            let on = hrs.contains { hue.roomOn($0) }           // stue + kjøkken i samme rom: av og på sammen
+                            for hr in hrs { hue.setRoom(hr, on: !on) }
+                        }
+                    case .corner: home.save()
                     }
+                } else if drag == nil {
+                    if editing { selectedRoom = nil; lastCorner = nil }     // trykk utenfor rommene
                 } else if editing {
                     home.save()
+                    home.keepLampsInRooms(hue: hue)
                 }
             }
     }
@@ -313,10 +384,18 @@ struct PlanView: View {
         switch d {
         case .lamp(let lid, let off):
             let group = Set(home.siblings(of: lid, hue: hue))         // Ensis o.l.: opp- og ned-lyset følger hverandre
+            var nx = Double(p.x - off.width), ny = Double(p.y - off.height)
+            if let k = HomeStore.keepInRoom(f, x: nx, y: ny, gids: HomeStore.lampGids(hue)[lid] ?? []) { nx = k.0; ny = k.1 }   // stue-lamper blir i stua
             for i in f.lamps.indices where group.contains(f.lamps[i].lid) {
-                f.lamps[i].x = Double(p.x - off.width)
-                f.lamps[i].y = Double(p.y - off.height)
+                f.lamps[i].x = nx
+                f.lamps[i].y = ny
             }
+        case .corner(let rid, let ci):
+            guard let i = f.rooms.firstIndex(where: { $0.id == rid }) else { return }
+            var pts = f.rooms[i].points
+            guard pts.indices.contains(ci) else { return }
+            pts[ci] = [(Double(p.x) * 10).rounded() / 10, (Double(p.y) * 10).rounded() / 10]
+            f.rooms[i].setPoints(pts)
         case .room(let rid, let off):
             guard let i = f.rooms.firstIndex(where: { $0.id == rid }) else { return }
             let nx = Double(p.x - off.width) * 2, ny = Double(p.y - off.height) * 2
@@ -326,7 +405,10 @@ struct PlanView: View {
             let old = f.rooms[i].rect
             f.rooms[i].x += dx; f.rooms[i].y += dy
             f.rooms[i].poly = f.rooms[i].poly?.map { [$0[0] + dx, $0[1] + dy] }
-            for j in f.lamps.indices where old.contains(CGPoint(x: CGFloat(f.lamps[j].x), y: CGFloat(f.lamps[j].y))) {
+            let oldRoom = f.rooms[i]
+            for j in f.lamps.indices where old.contains(CGPoint(x: CGFloat(f.lamps[j].x), y: CGFloat(f.lamps[j].y)))
+                && (oldRoom.poly == nil || PlanRoom(name: "", x: oldRoom.x - dx, y: oldRoom.y - dy, w: oldRoom.w, h: oldRoom.h,
+                                                    poly: oldRoom.poly?.map { [$0[0] - dx, $0[1] - dy] }).contains(f.lamps[j].x, f.lamps[j].y)) {
                 f.lamps[j].x += dx; f.lamps[j].y += dy
             }
             if f.rooms[i].model != nil, var walls = f.walls {     // skannede vegger følger rommet sitt
@@ -337,6 +419,44 @@ struct PlanView: View {
             }
         }
         home.plan.floors[home.floorIndex] = f
+    }
+
+    private func updateRoom(_ rid: String, _ change: (inout PlanRoom) -> Void) {
+        guard home.plan.floors.indices.contains(home.floorIndex),
+              let i = home.plan.floors[home.floorIndex].rooms.firstIndex(where: { $0.id == rid }) else { return }
+        change(&home.plan.floors[home.floorIndex].rooms[i])
+        home.save()
+    }
+
+    /// Verktøy for rommet som er valgt i redigering: hjørner, form og hvilke Hue-rom det er.
+    @ViewBuilder private func roomTools(_ f: Floor) -> some View {
+        if let r = f.rooms.first(where: { $0.id == selectedRoom }) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    Button { linking = r.id } label: {
+                        Label(r.allGids.isEmpty ? String(localized: "Hue rooms") :
+                              r.allGids.compactMap { g in hue.rooms.first { $0.id == g }?.name }.joined(separator: " + "), systemImage: "link")
+                    }
+                    Button { updateRoom(r.id) { $0.makeL() }; lastCorner = nil } label: { Label(String(localized: "L shape"), systemImage: "square.split.bottomrightquarter") }
+                    if r.poly != nil {
+                        Button { updateRoom(r.id) { $0.poly = nil }; lastCorner = nil } label: { Label(String(localized: "Rectangle"), systemImage: "rectangle") }
+                    }
+                    if let c = lastCorner, r.points.count > 3 {
+                        Button(role: .destructive) {
+                            var pts = r.points; pts.remove(at: min(c, pts.count - 1))
+                            updateRoom(r.id) { $0.setPoints(pts) }; lastCorner = nil
+                            home.keepLampsInRooms(hue: hue)
+                        } label: { Label(String(localized: "Remove corner"), systemImage: "minus.circle") }
+                    }
+                }
+                .buttonStyle(.bordered).font(.caption).padding(.horizontal)
+            }
+            Text(String(localized: "Drag a corner, or press + in the middle of a wall to add a corner."))
+                .font(.caption2).foregroundStyle(.secondary).padding(.horizontal)
+        } else {
+            Text(String(localized: "Tap a room to change its shape or which Hue rooms it is."))
+                .font(.caption2).foregroundStyle(.secondary).padding(.horizontal)
+        }
     }
 
     @ViewBuilder private func unplaced(_ f: Floor) -> some View {
@@ -384,4 +504,59 @@ struct PlanMap {
 
 extension CGPoint {
     static func + (a: CGPoint, b: CGSize) -> CGPoint { CGPoint(x: a.x + b.width, y: a.y + b.height) }
+}
+
+
+struct IDBox: Identifiable { let id: String }
+
+/// Navn og hvilke Hue-rom et tegnet rom er – flere kan velges (f.eks. stue og kjøkken i samme rom).
+struct RoomLinkSheet: View {
+    @EnvironmentObject var hue: HueStore
+    @Environment(\.dismiss) private var dismiss
+    let title: String
+    @State var name: String
+    @State var selected: [String]
+    var onSave: (String, [String]) -> Void
+    @State private var autoName = ""
+
+    init(title: String, name: String, selected: [String], onSave: @escaping (String, [String]) -> Void) {
+        self.title = title
+        _name = State(initialValue: name)
+        _selected = State(initialValue: selected)
+        self.onSave = onSave
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField(String(localized: "Name"), text: $name)
+                Section {
+                    ForEach(hue.rooms.filter { !$0.isZone }) { r in
+                        Button {
+                            let auto = selected.compactMap { g in hue.rooms.first { $0.id == g }?.name }.joined(separator: " / ")
+                            if let i = selected.firstIndex(of: r.id) { selected.remove(at: i) } else { selected.append(r.id) }
+                            if name.isEmpty || name == auto || name == String(localized: "Room") || name == title && auto.isEmpty {
+                                name = selected.compactMap { g in hue.rooms.first { $0.id == g }?.name }.joined(separator: " / ")
+                            }
+                        } label: {
+                            HStack {
+                                Text(r.name).foregroundStyle(.primary)
+                                Spacer()
+                                if selected.contains(r.id) { Image(systemName: "checkmark").foregroundStyle(Theme.accent) }
+                            }
+                        }
+                    }
+                } header: { Text(String(localized: "Hue rooms")) }
+                footer: { Text(String(localized: "Choose several if e.g. the living room and kitchen share a room. The lights in these Hue rooms stay inside this room on the plan.")) }
+            }
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(String(localized: "Cancel")) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(String(localized: "Save")) { onSave(String(name.prefix(32)).isEmpty ? String(localized: "Room") : String(name.prefix(32)), selected); dismiss() }
+                }
+            }
+        }
+    }
 }

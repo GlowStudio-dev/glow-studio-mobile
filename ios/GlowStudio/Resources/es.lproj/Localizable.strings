@@ -394,3 +394,16 @@
 "No mail app found. The address %@ is copied – paste it into your email." = "No se encontró ninguna app de correo. La dirección %@ se ha copiado: pégala en tu correo.";
 "Opens an email to the developer with the app version and phone filled in. Nothing is sent until you press Send." = "Abre un correo al desarrollador con la versión de la app y el teléfono ya rellenados. No se envía nada hasta que pulses Enviar.";
 "Language" = "Idioma";
+
+/* Romform og flere Hue-rom */
+"L shape" = "Forma de L";
+"Rectangle" = "Rectángulo";
+"Remove corner" = "Quitar esquina";
+"Draw a room" = "Dibujar una sala";
+"Hue rooms" = "Salas Hue";
+"Change the shape (corners)" = "Cambiar la forma (esquinas)";
+"Drag a corner, tap + in the middle of a wall to add one, and hold a corner to remove it." = "Arrastra una esquina, toca + en el centro de una pared para añadir una y mantén pulsada una esquina para quitarla.";
+"Drag a corner, or press + in the middle of a wall to add a corner." = "Arrastra una esquina o toca + en el centro de una pared para añadir una esquina.";
+"Tap a room to change its shape or which Hue rooms it is." = "Toca una sala para cambiar su forma o sus salas Hue.";
+"Which Hue rooms is this? Choose several if e.g. the living room and kitchen share a room." = "¿Qué salas Hue son? Elige varias si, por ejemplo, el salón y la cocina comparten espacio.";
+"Choose several if e.g. the living room and kitchen share a room. The lights in these Hue rooms stay inside this room on the plan." = "Elige varias si, por ejemplo, el salón y la cocina comparten espacio. Las luces de estas salas Hue se quedan dentro de esta sala en el plano.";

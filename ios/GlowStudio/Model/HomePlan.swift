@@ -31,6 +31,7 @@ struct PlanRoom: Codable, Equatable, Identifiable {
     var id: String = PlanID.new()
     var name: String
     var gid: String?
+    var gids: [String]?           // flere Hue-rom i samme rom (f.eks. stue og kjøkken); gid er alltid det første
     var x: Double
     var y: Double
     var w: Double
@@ -42,11 +43,59 @@ struct PlanRoom: Codable, Equatable, Identifiable {
     var floorTex: String?         // bilde av gulvet (tekstur)
 
     enum CodingKeys: String, CodingKey {
-        case id, name, gid, x, y, w, h, outdoor, poly, height, model
+        case id, name, gid, gids, x, y, w, h, outdoor, poly, height, model
         case floorTex = "floor_tex"
     }
 
     var rect: CGRect { CGRect(x: CGFloat(x), y: CGFloat(y), width: CGFloat(w), height: CGFloat(h)) }
+
+    /// Hue-rommene rommet hører til.
+    var allGids: [String] {
+        let g = (gids ?? []).filter { !$0.isEmpty }
+        if !g.isEmpty { return g }
+        return gid.map { [$0] } ?? []
+    }
+
+    mutating func setGids(_ list: [String]) {
+        var out: [String] = []
+        for g in list where !g.isEmpty && !out.contains(g) { out.append(g) }
+        gid = out.first
+        gids = out.count > 1 ? out : nil
+    }
+
+    /// Hjørnene: egen form (poly) eller rektangelet.
+    var points: [[Double]] {
+        if let p = poly, p.count >= 3 { return p }
+        return [[x, y], [x + w, y], [x + w, y + h], [x, y + h]]
+    }
+
+    /// Gir rommet en egen form og oppdaterer rammen rundt den.
+    mutating func setPoints(_ pts: [[Double]]) {
+        let r = pts.map { [($0[0] * 1000).rounded() / 1000, ($0[1] * 1000).rounded() / 1000] }
+        poly = r
+        let xs = r.map { $0[0] }, ys = r.map { $0[1] }
+        x = xs.min() ?? x; y = ys.min() ?? y
+        w = max(0.5, (xs.max() ?? x) - x); h = max(0.5, (ys.max() ?? y) - y)
+    }
+
+    func contains(_ px: Double, _ py: Double) -> Bool {
+        guard px >= x, px <= x + w, py >= y, py <= y + h else { return false }
+        guard let p = poly, p.count >= 3 else { return true }
+        var inside = false
+        var j = p.count - 1
+        for i in p.indices {
+            let (xi, yi, xj, yj) = (p[i][0], p[i][1], p[j][0], p[j][1])
+            if (yi > py) != (yj > py) && px < (xj - xi) * (py - yi) / ((yj - yi) == 0 ? 1e-9 : (yj - yi)) + xi { inside.toggle() }
+            j = i
+        }
+        return inside
+    }
+
+    /// Gjør rommet om til en L (et hjørne skjæres bort).
+    mutating func makeL() {
+        let cw = max(0.5, (w / 3 * 10).rounded() / 10), ch = max(0.5, (h / 3 * 10).rounded() / 10)
+        setPoints([[x, y], [x + w - cw, y], [x + w - cw, y + ch], [x + w, y + ch], [x + w, y + h], [x, y + h]])
+    }
 }
 
 struct PlanLamp: Codable, Equatable, Identifiable {
@@ -224,7 +273,71 @@ extension HomeStore {
         save()
     }
 
-    func roomAt(_ p: CGPoint) -> PlanRoom? { floor?.rooms.last { $0.rect.contains(p) } }
+    func roomAt(_ p: CGPoint) -> PlanRoom? { floor?.rooms.last { $0.contains(Double(p.x), Double(p.y)) } }
+
+    /// Holder en lampe inne i et tegnet rom som hører til Hue-rommet lampen er i (stue-lamper i stua osv.).
+    /// Er ingen tegnede rom koblet til Hue-rommet, får lampen stå fritt.
+    static func keepInRoom(_ f: Floor, x: Double, y: Double, gids: [String]) -> (Double, Double)? {
+        let rooms = f.rooms.filter { !Set($0.allGids).isDisjoint(with: gids) }
+        guard !rooms.isEmpty, !rooms.contains(where: { $0.contains(x, y) }) else { return nil }
+        var best: (Double, Double, Double)?
+        for r in rooms {
+            let m = min(0.25, r.w / 4, r.h / 4)
+            var nx = min(max(x, r.x + m), r.x + r.w - m), ny = min(max(y, r.y + m), r.y + r.h - m)
+            if !r.contains(nx, ny) {
+                let pts = r.points
+                let cx = pts.map { $0[0] }.reduce(0, +) / Double(pts.count), cy = pts.map { $0[1] }.reduce(0, +) / Double(pts.count)
+                var found = false
+                for k in 1...20 {
+                    let t = Double(k) / 20
+                    let px = nx + (cx - nx) * t, py = ny + (cy - ny) * t
+                    if r.contains(px, py) { nx = px; ny = py; found = true; break }
+                }
+                if !found { nx = cx; ny = cy }
+            }
+            let d = (nx - x) * (nx - x) + (ny - y) * (ny - y)
+            if best == nil || d < best!.0 { best = (d, nx, ny) }
+        }
+        return best.map { ($0.1, $0.2) }
+    }
+
+    /// {lampe: Hue-rom} – bare ekte rom, ikke soner.
+    static func lampGids(_ hue: HueStore) -> [String: [String]] {
+        var out: [String: [String]] = [:]
+        for r in hue.rooms where !r.isZone { for l in r.lightIds { out[l, default: []].append(r.id) } }
+        return out
+    }
+
+    /// Flytter lamper som står utenfor rommet sitt inn igjen (alle etasjer). Returnerer antall flyttet.
+    @discardableResult
+    func keepLampsInRooms(hue: HueStore) -> Int {
+        let lg = Self.lampGids(hue)
+        guard !lg.isEmpty else { return 0 }
+        var n = 0
+        for fi in plan.floors.indices {
+            for li in plan.floors[fi].lamps.indices {
+                let l = plan.floors[fi].lamps[li]
+                if let (nx, ny) = Self.keepInRoom(plan.floors[fi], x: l.x, y: l.y, gids: lg[l.lid] ?? []) {
+                    plan.floors[fi].lamps[li].x = nx; plan.floors[fi].lamps[li].y = ny; n += 1
+                }
+            }
+        }
+        if n > 0 { save() }
+        return n
+    }
+
+    /// Nytt rom tegnet for hånd, koblet til ett eller flere Hue-rom; lampene deres som ikke er plassert, legges inn.
+    func addRoom(name: String, gids: [String], hue: HueStore) {
+        ensureFloor()
+        var f = plan.floors[floorIndex]
+        let b = f.rooms.isEmpty && (f.walls ?? []).isEmpty ? CGRect(x: 0, y: 0, width: 0, height: 0) : f.bounds
+        var r = PlanRoom(name: name, x: f.rooms.isEmpty ? 0 : Double(b.maxX) + 0.5, y: f.rooms.isEmpty ? 0 : Double(b.minY), w: 4, h: 3, height: 2.5)
+        r.setGids(gids)
+        f.rooms.append(r)
+        plan.floors[floorIndex] = f
+        save()
+        for g in gids { if let hr = hue.rooms.first(where: { $0.id == g }) { spreadLamps(of: hr, inRoom: r.id) } }
+    }
 
     /// Lamper som sitter i samme armatur (f.eks. Ensis: ett lys opp og ett ned) flyttes sammen.
     func siblings(of lid: String, hue: HueStore) -> [String] {
