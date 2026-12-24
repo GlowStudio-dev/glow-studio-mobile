@@ -136,8 +136,7 @@ struct RoomCard: View {
             .background {
                 // Glow-kort: mørkt glass, med lyset som en myk glød fra hjørnet – fargene «lekker» inn i kortet
                 ZStack {
-                    Rectangle().fill(.ultraThinMaterial)
-                    Color.black.opacity(0.25)
+                    Color(white: 0.11).opacity(0.82)   // fast glass – ingen levende uskarphet, jevn scrolling
                     if on {
                         RadialGradient(colors: [(cols.first ?? blend).opacity(0.55), .clear], center: .topLeading, startRadius: 4, endRadius: 260)
                         RadialGradient(colors: [(cols.last ?? blend).opacity(0.35), .clear], center: .bottomTrailing, startRadius: 4, endRadius: 220)
@@ -151,7 +150,6 @@ struct RoomCard: View {
                                                                     startPoint: .topLeading, endPoint: .bottomTrailing))
                                      : AnyShapeStyle(Color.white.opacity(0.1)), lineWidth: on ? 1.5 : 1)
             )
-            .shadow(color: on ? blend.opacity(0.3) : .clear, radius: 16, y: 6)
             .animation(.easeInOut(duration: 0.35), value: on)
         }
         .buttonStyle(PressableStyle())
@@ -177,7 +175,7 @@ struct SceneBubble: View {
                 .overlay(Circle().fill(RadialGradient(colors: [.white.opacity(0.25), .clear], center: .topLeading, startRadius: 2, endRadius: 40)))
                 .frame(width: 58, height: 58)
                 .overlay(Circle().strokeBorder(.white, lineWidth: active ? 3 : 0).padding(-5))
-                .shadow(color: (cols.first ?? .clear).opacity(0.45), radius: 8, y: 3)
+
             Text(scene.name)
                 .font(.footnote.weight(.semibold))
                 .multilineTextAlignment(.center)

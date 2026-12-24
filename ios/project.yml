@@ -23,6 +23,7 @@ targets:
       path: GlowStudio/Info.plist
       properties:
         CFBundleDisplayName: Glow Studio
+        CADisableMinimumFrameDurationOnPhone: true
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSRequiresIPhoneOS: true

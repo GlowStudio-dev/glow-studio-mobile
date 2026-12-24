@@ -66,8 +66,10 @@ struct GlassCard: ViewModifier {
     func body(content: Content) -> some View {
         content
             .background {
+                // Fast, halvgjennomsiktig glass i stedet for levende uskarphet: ser nesten likt ut over den
+                // uskarpe bakgrunnen, men koster nesten ingenting når man scroller (120 Hz).
                 RoundedRectangle(cornerRadius: corner, style: .continuous)
-                    .fill(.ultraThinMaterial)
+                    .fill(Color(white: 0.16).opacity(0.62))
                     .overlay {
                         if let tint {
                             RoundedRectangle(cornerRadius: corner, style: .continuous).fill(tint)
@@ -131,7 +133,7 @@ struct LightGlyph: View {
             .foregroundStyle(on ? Color.black.opacity(0.75) : .white.opacity(0.85))
             .frame(width: size, height: size)
             .background(Circle().fill(on ? AnyShapeStyle(color.gradient) : AnyShapeStyle(Color.white.opacity(0.14))))
-            .shadow(color: on ? color.opacity(0.7) : .clear, radius: 10)
+            .background(Circle().fill(RadialGradient(colors: [color.opacity(on ? 0.5 : 0), .clear], center: .center, startRadius: size * 0.3, endRadius: size * 0.75)).padding(-size * 0.25))
     }
 }
 
