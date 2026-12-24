@@ -14,6 +14,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -88,7 +89,7 @@ fun App(store: HueStore, startTab: String?, startRoom: String?, startLight: Stri
         bottomBar = {
             if (route in tabs.map { it.first } + "scenes") NavigationBar(containerColor = Color(0xF0101118)) {
                 tabs.forEach { (r, icon, label) ->
-                    NavigationBarItem(selected = route == r, icon = { Icon(icon, null) }, label = { Text(tr(label)) },
+                    NavigationBarItem(selected = route == r, icon = { Icon(icon, null) }, label = { Text(tr(label), maxLines = 1, softWrap = false, fontSize = 10.5.sp, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
                         onClick = { nav.navigate(r) { popUpTo("home") { saveState = true }; launchSingleTop = true; restoreState = true } })
                 }
             }
