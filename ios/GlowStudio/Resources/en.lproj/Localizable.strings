@@ -548,3 +548,5 @@
 "Quick scan – walls, doors and furniture (about 1 min)" = "Quick scan – walls, doors and furniture (about 1 min)";
 "Thorough scan – the real room with real colours (3–5 min)" = "Thorough scan – the real room with real colours (3–5 min)";
 "The thorough scan first does the quick scan, then you walk around once more so the 3D view shows your actual furniture, curtains and colours." = "The thorough scan first does the quick scan, then you walk around once more so the 3D view shows your actual furniture, curtains and colours.";
+"The Bridge doesn't accept commands for these lights right now. Try again in a moment, or use streaming mode." = "The Bridge doesn't accept commands for these lights right now. Try again in a moment, or use streaming mode.";
+"The colours couldn't start rolling: " = "The colours couldn't start rolling: ";

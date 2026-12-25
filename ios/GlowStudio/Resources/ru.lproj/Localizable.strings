@@ -744,3 +744,5 @@
 "Quick scan – walls, doors and furniture (about 1 min)" = "Быстрое сканирование – стены, двери и мебель (около 1 мин)";
 "Thorough scan – the real room with real colours (3–5 min)" = "Подробное сканирование – настоящая комната с настоящими цветами (3–5 мин)";
 "The thorough scan first does the quick scan, then you walk around once more so the 3D view shows your actual furniture, curtains and colours." = "Сначала выполняется быстрое сканирование, затем вы обходите комнату ещё раз, чтобы 3D показывал вашу настоящую мебель, шторы и цвета.";
+"The Bridge doesn't accept commands for these lights right now. Try again in a moment, or use streaming mode." = "Bridge сейчас не принимает команды для этих ламп. Попробуйте чуть позже или используйте стриминг.";
+"The colours couldn't start rolling: " = "Не удалось запустить смену цветов: ";

@@ -662,11 +662,29 @@ extension HueStore {
         SceneUsage.mark(s.id)
         if demo { return }
         guard let c = client else { return }
-        if play, let raw = await rawScene(s.id), ((raw["palette"] as? [String: Any])?["color"] as? [Any] ?? []).isEmpty {
-            let pal = Self.palette(fromActions: raw)
-            if !pal.isEmpty { try? await c.put("scene", s.id, ["palette": ["color": pal, "dimming": [], "color_temperature": []]]) }
+        LiveFx.shared.interrupt()                       // en levende effekt i samme rom ville overskrevet fargene
+        do {
+            if play, let raw = await rawScene(s.id) {
+                // Fargene som ruller (paletten) må finnes på Bridgen. Mangler den, lages den fra scenens egne farger.
+                var body: [String: Any] = [:]
+                let have = ((raw["palette"] as? [String: Any])?["color"] as? [Any] ?? []).count
+                if have < 2 {
+                    let pal = Self.palette(fromActions: raw)
+                    if pal.count >= 2 {
+                        let avg = pal.compactMap { (($0["dimming"] as? [String: Any])?["brightness"] as? Double) }
+                        let b = avg.isEmpty ? 70 : avg.reduce(0, +) / Double(avg.count)
+                        body["palette"] = ["color": pal, "dimming": [["brightness": max(1, b)]], "color_temperature": []] as [String: Any]
+                    }
+                }
+                // Farten 0 betyr at fargene står stille – da så det ut som play ikke gjorde noe
+                if ((raw["speed"] as? Double) ?? 0) < 0.05 { body["speed"] = 0.6 }
+                if !body.isEmpty { try await c.put("scene", s.id, body) }
+            }
+            try await c.put("scene", s.id, ["recall": ["action": play ? "dynamic_palette" : "active"]])
+        } catch {
+            if let i = scenes.firstIndex(where: { $0.id == s.id }) { scenes[i].dynamic = false }
+            self.error = String(localized: "The colours couldn't start rolling: ") + error.localizedDescription
         }
-        try? await c.put("scene", s.id, ["recall": ["action": play ? "dynamic_palette" : "active"]])
     }
 
     static func palette(fromActions raw: [String: Any]) -> [[String: Any]] {

@@ -744,3 +744,5 @@
 "Quick scan – walls, doors and furniture (about 1 min)" = "Escaneamento rápido – paredes, portas e móveis (cerca de 1 min)";
 "Thorough scan – the real room with real colours (3–5 min)" = "Escaneamento completo – o cômodo real com cores reais (3–5 min)";
 "The thorough scan first does the quick scan, then you walk around once more so the 3D view shows your actual furniture, curtains and colours." = "O escaneamento completo faz primeiro o rápido e depois você dá mais uma volta para a visão 3D mostrar seus móveis, cortinas e cores reais.";
+"The Bridge doesn't accept commands for these lights right now. Try again in a moment, or use streaming mode." = "A Bridge não está aceitando comandos para essas luzes agora. Tente de novo em instantes ou use o modo streaming.";
+"The colours couldn't start rolling: " = "As cores não puderam começar: ";

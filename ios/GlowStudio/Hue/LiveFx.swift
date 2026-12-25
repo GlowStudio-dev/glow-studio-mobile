@@ -18,6 +18,7 @@ final class LiveFx: ObservableObject {
     private var gen = 0               // hvilken kjøring dette er
     private var noRestoreGen = -1     // kjøringen som ble avbrutt av deg (skal ikke sette lysene tilbake)
     private var stoppedGen = -1       // kjøringer til og med denne skal stoppe (uten Task.cancel, så tilbakestillingen får gå ferdig)
+    private var doneGen = -1          // siste kjøring som er helt ferdig (lampene sluppet og satt tilbake)
 
     private func alive(_ g: Int) -> Bool { gen == g && stoppedGen < g }
     /// Venter, men våkner med en gang effekten stoppes.
@@ -172,13 +173,30 @@ final class LiveFx: ObservableObject {
         running = Running(room: room.id, effect: effect)
         self.mode = mode
         self.speed = speed
+        let prevGen = gen
         gen += 1
         let myGen = gen
+        _ = prev
         task = Task { [weak self] in
+            defer { if (self?.doneGen ?? 0) < myGen { self?.doneGen = myGen } }
             // Bytter du fra strømmemodus til slow (eller omvendt): vent til den forrige har sluppet lampene og satt dem
-            // tilbake – ellers ignorerer Bridgen de nye kommandoene, og slow så ut til å ikke virke.
-            if let prev { await prev.value; try? await Task.sleep(nanoseconds: 300_000_000) }
+            // tilbake – men høyst 3 sekunder, så en treg Bridge aldri gjør at den nye effekten aldri starter.
+            let deadline = Date().addingTimeInterval(3)
+            while (self?.doneGen ?? myGen) < prevGen && Date() < deadline { try? await Task.sleep(nanoseconds: 100_000_000) }
             guard self?.alive(myGen) == true else { return }
+            // Slow: en strømmeøkt som henger igjen (f.eks. etter at appen ble lukket) gjør at Bridgen overser vanlige
+            // kommandoer til lampene – stopp den først.
+            if mode == "slow", let c = hue.client, !hue.demo {
+                let ids = Set(room.lightIds)
+                for conf in (try? await c.get("entertainment_configuration")) ?? [] {
+                    guard (conf["status"] as? String) == "active", let cid = conf["id"] as? String else { continue }
+                    let locs = ((conf["light_services"] as? [[String: Any]]) ?? []).compactMap { $0["rid"] as? String }
+                    if locs.isEmpty || !ids.isDisjoint(with: locs) {
+                        try? await c.put("entertainment_configuration", cid, ["action": "stop"])
+                        try? await Task.sleep(nanoseconds: 400_000_000)
+                    }
+                }
+            }
             let lights = pick()
             let sides: [Int?]? = cfg.isEmpty ? nil : lights.enumerated().map { i, l in
                 switch cfg[l.id] { case .a: return 0; case .b: return 1; default: return i % 2 }
@@ -221,7 +239,7 @@ final class LiveFx: ObservableObject {
                 if self?.gen == myGen { self?.running = nil; self?.interruptWaitNs = 600_000_000 }
                 return
             }
-            var step = 0
+            var step = 0, fails = 0, sent = 0
             while self?.alive(myGen) == true && Date() < until {
                 let t0 = Date()
                 let period = Self.interval(self?.speed ?? speed)
@@ -231,7 +249,11 @@ final class LiveFx: ObservableObject {
                     let hard = effect == "Strobe" || effect == "Police"
                     var body: [String: Any] = ["on": ["on": true], "dimming": ["brightness": bri], "dynamics": ["duration": hard ? 0 : Int(period * 1000)]]
                     if l.hasColor { let (x, y) = Generator.xy(hex); body["color"] = ["xy": ["x": x, "y": y]] }
-                    await hue.writeLight(l.id, body, color: Color(hex: hex), brightness: Double(bri), on: true)
+                    let ok = await hue.writeLight(l.id, body, color: Color(hex: hex), brightness: Double(bri), on: true)
+                    sent += 1; if !ok { fails += 1 }
+                    if sent == 6 && fails == sent {
+                        hue.error = String(localized: "The Bridge doesn't accept commands for these lights right now. Try again in a moment, or use streaming mode.")
+                    }
                     // Hjemme: ca. 10 kommandoer i sekundet (det Bridge tåler). Borte via Philips' sky: forsiktigere.
                     try? await Task.sleep(nanoseconds: hue.away ? 400_000_000 : 100_000_000)
                 }
@@ -274,11 +296,13 @@ private extension UIColor {
 
 extension HueStore {
     /// Skriver én lampe direkte (levende effekter) og viser endringen i appen med en gang.
-    func writeLight(_ id: String, _ body: [String: Any], color: Color, brightness: Double, on: Bool) async {
+    @discardableResult
+    func writeLight(_ id: String, _ body: [String: Any], color: Color, brightness: Double, on: Bool) async -> Bool {
         lights[id]?.on = on
         lights[id]?.brightness = brightness
         lights[id]?.color = color
-        if demo { return }
-        try? await client?.put("light", id, body)
+        if demo { return true }
+        guard let c = client else { return false }
+        do { try await c.put("light", id, body); return true } catch { return false }
     }
 }

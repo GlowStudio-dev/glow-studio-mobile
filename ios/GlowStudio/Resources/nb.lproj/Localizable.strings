@@ -744,3 +744,5 @@
 "Quick scan – walls, doors and furniture (about 1 min)" = "Enkel scanning – vegger, dører og møbler (ca. 1 min)";
 "Thorough scan – the real room with real colours (3–5 min)" = "Grundig scanning – det ekte rommet med ekte farger (3–5 min)";
 "The thorough scan first does the quick scan, then you walk around once more so the 3D view shows your actual furniture, curtains and colours." = "Den grundige scanningen tar først den enkle, så går du rundt en gang til, slik at 3D-visningen viser de ekte møblene, gardinene og fargene dine.";
+"The Bridge doesn't accept commands for these lights right now. Try again in a moment, or use streaming mode." = "Bridgen tar ikke imot kommandoer til disse lampene akkurat nå. Prøv igjen om litt, eller bruk strømmemodus.";
+"The colours couldn't start rolling: " = "Fargene kunne ikke begynne å rulle: ";
