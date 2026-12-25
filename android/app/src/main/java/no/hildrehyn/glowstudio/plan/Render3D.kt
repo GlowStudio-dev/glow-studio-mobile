@@ -81,7 +81,8 @@ object Render3D {
     }
 
     /** Tegner hele etasjen. Returnerer skjermposisjonen til hver lampe (for trykk og dra). */
-    fun draw(ds: DrawScope, floor: Floor, st: HueState, cam: Camera3D, selected: String?): Map<String, Offset> {
+    fun draw(ds: DrawScope, floor: Floor, st: HueState, cam: Camera3D, selected: String?, overlay: Boolean = false): Map<String, Offset> {
+        // overlay: skjermkortet (GLPlanView) tegner rommet – her bare trykkflater, navn og valgt lampe
         val w = ds.size.width; val h = ds.size.height
         val pr = Proj(cam.eyePos(), cam.dir(), w, h)
         val hitmap = mutableMapOf<String, Offset>()
@@ -102,6 +103,7 @@ object Render3D {
         val surf = mutableListOf<Pair<List<Offset>, Surface3D>>()
         /** Tegner et bilde på en firkant med perspektiv (bare når hele firkanten er foran kameraet). */
         fun texQuad(q: List<V3>, bmp: android.graphics.Bitmap, alpha: Float) {
+            if (overlay) return
             val cs = q.map(pr::cam); if (cs.any { it.z <= NEAR }) return
             val sc = cs.map(pr::screen)
             val src = floatArrayOf(0f, bmp.height.toFloat(), bmp.width.toFloat(), bmp.height.toFloat(), bmp.width.toFloat(), 0f, 0f, 0f)
@@ -111,6 +113,7 @@ object Render3D {
             ds.drawContext.canvas.nativeCanvas.drawBitmap(bmp, m, paint)
         }
         fun poly(pts: List<V3>, color: Color, stroke: Color? = null) {
+            if (overlay) return
             val cs = clip(pts.map(pr::cam)); if (cs.size < 3) return
             val path = Path().apply { cs.forEachIndexed { i, c -> val s = pr.screen(c); if (i == 0) moveTo(s.x, s.y) else lineTo(s.x, s.y) }; close() }
             ds.drawPath(path, color)
@@ -129,6 +132,7 @@ object Render3D {
         }
         // 2) lyskjegler på gulvet
         for (l in floor.lamps) {
+            if (overlay) break
             val (c, a) = lightColorOf(st, l.lid); if (a <= 0f) continue
             val cc = pr.cam(V3(l.x, l.y, 0.01)); if (cc.z < NEAR) continue
             val s = pr.screen(cc); val rad = (1.8 / cc.z * pr.focal).toFloat()
@@ -192,6 +196,11 @@ object Render3D {
                 val s = pr.screen(cc)
                 hitmap[it.lid] = s
                 val rad = (it.radius / cc.z * pr.focal).toFloat().coerceIn(3f, 400f)
+                val dot = (0.07 / cc.z * pr.focal).toFloat().coerceIn(3f, 18f)
+                if (overlay) {
+                    if (it.lid == selected) ds.drawCircle(Color.White, dot + 6f, s, style = androidx.compose.ui.graphics.drawscope.Stroke(3f))
+                    continue
+                }
                 if (it.alpha > 0f) {
                     // Ensis og spotter: lyset går opp eller ned
                     if (it.beam != LampStyle.Beam.OMNI) {
@@ -215,7 +224,6 @@ object Render3D {
                         }
                     } else ds.drawCircle(Brush.radialGradient(listOf(it.color.copy(alpha = 0.9f * it.alpha), it.color.copy(alpha = 0f)), s, rad * 1.6f), rad * 1.6f, s)
                 }
-                val dot = (0.07 / cc.z * pr.focal).toFloat().coerceIn(3f, 18f)
                 ds.drawCircle(if (it.alpha > 0f) Color.White else Color(0xFF8A8D9A), dot, s)
                 if (it.lid == selected) ds.drawCircle(Color.White, dot + 6f, s, style = androidx.compose.ui.graphics.drawscope.Stroke(3f))
             }

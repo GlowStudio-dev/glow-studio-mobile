@@ -398,6 +398,11 @@ private fun Plan3D(store: HueStore, home: HomeStore, floor: Floor, st: HueState,
             }
         }
     }
+    // Ekte 3D på skjermkortet når telefonen har OpenGL ES 3 (nesten alle) – ellers den tegnede visningen
+    val ctx3d = androidx.compose.ui.platform.LocalContext.current
+    val useGl = remember { GLPlanView.supported(ctx3d) }
+    var glView by remember { mutableStateOf<GLPlanView?>(null) }
+    if (useGl) androidx.compose.ui.viewinterop.AndroidView(factory = { GLPlanView(it).also { v -> glView = v } }, modifier = Modifier.fillMaxSize())
     Canvas(Modifier.fillMaxSize()
         .pointerInput(walking) {
             detectTransformGestures { _, pan, zoom, _ ->
@@ -419,7 +424,12 @@ private fun Plan3D(store: HueStore, home: HomeStore, floor: Floor, st: HueState,
             }
         }) {
         frame.let { }
-        hits = Render3D.draw(this, floor, st, cam, selected)
+        hits = Render3D.draw(this, floor, st, cam, selected, overlay = useGl && glView != null)
+        glView?.show(floor, cam, floor.lamps.map { l ->
+            val (c, pw) = Render3D.lightColorOf(st, l.lid)
+            val ceil = floor.rooms.firstOrNull { it.contains(l.x, l.y) }?.height ?: 2.5
+            PlanRenderer.LampLight(l.x, l.y, l.z ?: LampStyle.height(st.lights[l.lid]?.archetype ?: "", ceil), c, pw)
+        }, home.texDir)
     }
 }
 
