@@ -746,3 +746,4 @@
 "The thorough scan first does the quick scan, then you walk around once more so the 3D view shows your actual furniture, curtains and colours." = "Der gründliche Scan macht zuerst den schnellen Scan, dann gehst du noch einmal herum, damit die 3D-Ansicht deine echten Möbel, Vorhänge und Farben zeigt.";
 "The Bridge doesn't accept commands for these lights right now. Try again in a moment, or use streaming mode." = "Die Bridge nimmt gerade keine Befehle für diese Lampen an. Versuche es gleich noch einmal oder nutze den Streaming-Modus.";
 "The colours couldn't start rolling: " = "Die Farben konnten nicht starten: ";
+"Motion sensor" = "Bewegungsmelder";

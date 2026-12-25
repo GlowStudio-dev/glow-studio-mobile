@@ -746,3 +746,4 @@
 "The thorough scan first does the quick scan, then you walk around once more so the 3D view shows your actual furniture, curtains and colours." = "Den grundige scanningen tar først den enkle, så går du rundt en gang til, slik at 3D-visningen viser de ekte møblene, gardinene og fargene dine.";
 "The Bridge doesn't accept commands for these lights right now. Try again in a moment, or use streaming mode." = "Bridgen tar ikke imot kommandoer til disse lampene akkurat nå. Prøv igjen om litt, eller bruk strømmemodus.";
 "The colours couldn't start rolling: " = "Fargene kunne ikke begynne å rulle: ";
+"Motion sensor" = "Bevegelsessensor";

@@ -221,7 +221,9 @@ enum Extras {
         instances.compactMap { inst in
             guard let id = inst["id"] as? String, !known.contains(id) else { return nil }
             let cfg = inst["configuration"] as? [String: Any] ?? [:]
-            if cfg["device"] != nil || cfg["source"] != nil || cfg["motion_sensor"] != nil { return nil }
+            // brytere har egen side; sensorer som styrer lys (f.eks. utelys bare fra solnedgang til soloppgang) vises her
+            if cfg["buttons"] != nil || (cfg["device"] != nil && cfg["motion_sensor"] == nil && cfg["source"] == nil && cfg["when"] == nil && cfg["when_extended"] == nil) { return nil }
+            let sensor = cfg["motion_sensor"] != nil || cfg["source"] != nil || cfg["settings"] != nil
             let sid = inst["script_id"] as? String
             let script = scripts.first { $0["id"] as? String == sid }
             let sname = ((script?["metadata"] as? [String: Any])?["name"] as? String) ?? ""
@@ -240,10 +242,10 @@ enum Extras {
             let rd = (when["recurrence_days"] as? [String]) ?? []
             let days = Set(rd.compactMap { weekdays.firstIndex(of: $0) })
             let isSun = ["sunset", "sunrise"].contains(start["type"] as? String ?? "") || ["sunset", "sunrise"].contains(end["type"] as? String ?? "")
-            let icon = isSun ? "sunset.fill" : lname.contains("natural") ? "sun.max.fill" : lname.contains("home") ? "house.fill"
+            let icon = sensor ? "sensor.fill" : isSun ? "sunset.fill" : lname.contains("natural") ? "sun.max.fill" : lname.contains("home") ? "house.fill"
                 : iname.lowercased().contains("tilstede") || lname.contains("presence") ? "person.fill.questionmark" : "sparkles"
             return HueAutomation(id: id, name: iname.isEmpty ? (scriptName(sname) ?? String(localized: "Hue automation")) : iname,
-                                 kind: scriptName(sname), enabled: inst["enabled"] as? Bool ?? true, group: groups.first,
+                                 kind: scriptName(sname) ?? (sensor ? String(localized: "Motion sensor") : nil), enabled: inst["enabled"] as? Bool ?? true, group: groups.first,
                                  groups: max(1, groups.count), when: text, days: days.isEmpty ? Set(0..<7) : days, icon: icon,
                                  refs: { var r: [String: Set<String>] = [:]; references(cfg, into: &r); return r }())
         }
@@ -308,13 +310,35 @@ extension HueStore {
             return [Extras.HueAutomation(id: "demo-ute", name: String(localized: "Outdoor lights"), kind: String(localized: "Scene at a set time"),
                                          enabled: true, group: rooms.first?.id, when: String(localized: "Sunset") + " −15 min")]
         }
-        guard let c = client, let inst = try? await c.get("behavior_instance") else { return [] }
+        guard let c = client else { return [] }
+        let inst = (try? await c.get("behavior_instance")) ?? []
         let scripts = (try? await c.get("behavior_script")) ?? []
-        return Extras.hueAutomations(instances: inst, scripts: scripts, known: [])
+        // tidsplaner og rutiner som allerede vises i lista over (vekking, leggetid, tidtaker …)
+        let known = Set((await loadSchedules()).filter { $0.api == "v2" }.map(\.id))
+        var out = Extras.hueAutomations(instances: inst, scripts: scripts, known: known)
+        // eldre rutiner fra Hue-appen ligger som v1-tidsplaner (f.eks. «Utelys» ved solnedgang)
+        if let obj = try? await c.v1("GET", "/schedules") as? [String: Any] {
+            for (id, raw) in obj {
+                guard let r = raw as? [String: Any], let name = r["name"] as? String else { continue }
+                let desc = (r["description"] as? String) ?? ""
+                if desc.hasPrefix(GlowSchedule.tag) || desc == Extras.vacationTag || desc.lowercased().contains("glow") { continue }
+                if Extras.isInternal("", name) { continue }
+                let lt = (r["localtime"] as? String) ?? ""
+                var when = ""
+                if let t = lt.range(of: #"T(\d{2}):(\d{2})"#, options: .regularExpression) { when = String(lt[t].dropFirst().prefix(5)) }
+                out.append(Extras.HueAutomation(id: "v1:" + id, name: name, kind: String(localized: "Schedule"),
+                                                enabled: (r["status"] as? String) != "disabled", group: nil, when: when, icon: "clock.fill"))
+            }
+        }
+        return out
     }
 
     func setHueAutomation(_ id: String, enabled: Bool) async {
         guard !demo, let c = client else { return }
+        if id.hasPrefix("v1:") {
+            _ = try? await c.v1("PUT", "/schedules/\(id.dropFirst(3))", body: ["status": enabled ? "enabled" : "disabled"])
+            return
+        }
         try? await c.put("behavior_instance", id, ["enabled": enabled])
     }
 

@@ -550,3 +550,4 @@
 "The thorough scan first does the quick scan, then you walk around once more so the 3D view shows your actual furniture, curtains and colours." = "The thorough scan first does the quick scan, then you walk around once more so the 3D view shows your actual furniture, curtains and colours.";
 "The Bridge doesn't accept commands for these lights right now. Try again in a moment, or use streaming mode." = "The Bridge doesn't accept commands for these lights right now. Try again in a moment, or use streaming mode.";
 "The colours couldn't start rolling: " = "The colours couldn't start rolling: ";
+"Motion sensor" = "Motion sensor";
