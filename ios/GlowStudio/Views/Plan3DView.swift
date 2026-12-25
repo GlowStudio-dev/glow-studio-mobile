@@ -214,6 +214,10 @@ struct Plan3DView: UIViewRepresentable {
             let cam = SCNNode()
             cam.camera = SCNCamera()
             cam.camera?.fieldOfView = 50
+            cam.camera?.wantsHDR = true                              // lyset gløder litt, som på ekte
+            cam.camera?.wantsExposureAdaptation = false
+            cam.camera?.bloomIntensity = 0.35
+            cam.camera?.bloomThreshold = 0.85
             cam.position = SCNVector3(cx + span * 0.3, span * 1.45, cz + span * 1.05)
             cam.look(at: SCNVector3(cx, 0, cz))
             root.addChildNode(cam)
@@ -313,18 +317,92 @@ struct Plan3DView: UIViewRepresentable {
             return n
         }
 
+        /// Møbler som ligner på ekte (sofa med sete, rygg og armlener, seng med madrass og puter, bord med ben …),
+        /// i målene RoomPlan fant. Ukjente ting blir en enkel boks.
         private func furnitureNode(_ m: Furniture) -> SCNNode {
-            let colors: [String: UIColor] = ["sofa": UIColor(red: 0.42, green: 0.45, blue: 0.55, alpha: 1),
-                                             "bed": UIColor(red: 0.85, green: 0.82, blue: 0.76, alpha: 1),
-                                             "table": UIColor(red: 0.55, green: 0.42, blue: 0.3, alpha: 1),
-                                             "chair": UIColor(red: 0.5, green: 0.4, blue: 0.32, alpha: 1),
-                                             "television": UIColor(white: 0.08, alpha: 1),
-                                             "storage": UIColor(red: 0.7, green: 0.66, blue: 0.6, alpha: 1)]
-            let box = SCNBox(width: CGFloat(max(0.05, m.w)), height: CGFloat(max(0.05, m.h)), length: CGFloat(max(0.05, m.d)), chamferRadius: 0.03)
-            box.materials = [material(colors[m.type] ?? UIColor(white: 0.6, alpha: 1), rough: 0.8)]
-            let n = SCNNode(geometry: box)
-            n.position = SCNVector3(Float(m.x), Float(m.h / 2), Float(m.y))
+            let W = Float(max(0.05, m.w)), D = Float(max(0.05, m.d)), H = Float(max(0.05, m.h))
+            let n = SCNNode()
+            n.position = SCNVector3(Float(m.x), 0, Float(m.y))
             n.eulerAngles.y = -Float(m.rot)
+            func part(_ w: Float, _ h: Float, _ d: Float, _ x: Float, _ y: Float, _ z: Float, _ c: UIColor, rough: CGFloat = 0.8, r: CGFloat = 0.02) {
+                let g = SCNBox(width: CGFloat(max(0.01, w)), height: CGFloat(max(0.01, h)), length: CGFloat(max(0.01, d)), chamferRadius: min(r, CGFloat(min(w, h, d)) / 2))
+                g.materials = [material(c, rough: rough)]
+                let p = SCNNode(geometry: g)
+                p.position = SCNVector3(x, y, z)
+                p.castsShadow = true
+                n.addChildNode(p)
+            }
+            func legs(_ w: Float, _ d: Float, _ h: Float, _ c: UIColor, t: Float = 0.04) {
+                for sx: Float in [-1, 1] { for sz: Float in [-1, 1] { part(t, h, t, sx * (w / 2 - t), h / 2, sz * (d / 2 - t), c) } }
+            }
+            let wood = UIColor(red: 0.55, green: 0.42, blue: 0.3, alpha: 1)
+            let fabric = UIColor(red: 0.42, green: 0.45, blue: 0.55, alpha: 1)
+            let white = UIColor(white: 0.9, alpha: 1)
+            let steel = UIColor(white: 0.75, alpha: 1)
+            switch m.type {
+            case "sofa":
+                let seatH = min(0.45, H * 0.55)
+                part(W, seatH * 0.6, D, 0, seatH * 0.3, 0, fabric, rough: 0.95, r: 0.04)                     // underdel
+                part(W - 0.3, seatH * 0.4, D * 0.75, 0, seatH * 0.8, D * 0.1, fabric.withAlphaComponent(1), rough: 0.95, r: 0.06)   // sete
+                part(W, H - seatH * 0.6, 0.2, 0, seatH * 0.6 + (H - seatH * 0.6) / 2, -D / 2 + 0.1, fabric, rough: 0.95, r: 0.06)   // rygg
+                for sx: Float in [-1, 1] { part(0.16, seatH + 0.15, D, sx * (W / 2 - 0.08), (seatH + 0.15) / 2, 0, fabric, rough: 0.95, r: 0.06) }
+            case "bed":
+                part(W, 0.3, D, 0, 0.15, 0, wood)                                                                   // ramme
+                part(W - 0.06, 0.22, D - 0.06, 0, 0.41, 0, white, rough: 0.95, r: 0.06)                             // madrass
+                part(W - 0.04, 0.05, D * 0.6, 0, 0.53, D * 0.18, UIColor(red: 0.78, green: 0.8, blue: 0.86, alpha: 1), rough: 0.95, r: 0.03)  // dyne
+                let pillows = W > 1.2 ? 2 : 1
+                for i in 0..<pillows {
+                    let px = pillows == 1 ? 0 : (Float(i) - 0.5) * W / 2
+                    part(min(0.6, W / Float(pillows) - 0.1), 0.12, 0.35, px, 0.58, -D / 2 + 0.3, white, rough: 0.95, r: 0.05)
+                }
+                part(W, max(0.5, H - 0.3), 0.06, 0, max(0.5, H - 0.3) / 2 + 0.3, -D / 2 + 0.03, wood)                 // hodegavl
+            case "table":
+                part(W, 0.04, D, 0, H - 0.02, 0, wood, rough: 0.6)
+                legs(W, D, H - 0.04, wood)
+            case "chair":
+                let seat = min(0.46, H * 0.55)
+                part(W, 0.05, D, 0, seat, 0, wood, rough: 0.6)
+                legs(W, D, seat, wood, t: 0.035)
+                part(W, H - seat, 0.04, 0, seat + (H - seat) / 2, -D / 2 + 0.02, wood, rough: 0.6)
+            case "television":
+                part(W, H, max(0.03, min(0.06, D)), 0, H / 2 + 0.0, 0, UIColor(white: 0.05, alpha: 1), rough: 0.25)
+                part(W - 0.04, H - 0.04, 0.005, 0, H / 2, min(0.03, D / 2) + 0.003, UIColor(red: 0.05, green: 0.07, blue: 0.12, alpha: 1), rough: 0.1)
+            case "storage":
+                part(W, H, D, 0, H / 2, 0, UIColor(red: 0.7, green: 0.66, blue: 0.6, alpha: 1))
+                let doors = max(1, Int((W / 0.5).rounded()))
+                for i in 1..<doors { part(0.006, H - 0.04, 0.006, -W / 2 + W * Float(i) / Float(doors), H / 2, D / 2 + 0.003, UIColor(white: 0.35, alpha: 1)) }
+            case "refrigerator":
+                part(W, H, D, 0, H / 2, 0, steel, rough: 0.3)
+                part(0.03, 0.35, 0.03, W / 2 - 0.08, H * 0.6, D / 2 + 0.02, UIColor(white: 0.4, alpha: 1))
+            case "stove", "oven", "dishwasher", "washerDryer":
+                part(W, H, D, 0, H / 2, 0, m.type == "washerDryer" ? white : steel, rough: 0.35)
+                if m.type == "stove" { for i in 0..<4 { part(0.18, 0.01, 0.18, (Float(i % 2) - 0.5) * W / 2, H + 0.005, (Float(i / 2) - 0.5) * D / 2, UIColor(white: 0.1, alpha: 1)) } }
+                if m.type == "washerDryer" {
+                    let door = SCNCylinder(radius: CGFloat(min(W, H) * 0.3), height: 0.02)
+                    door.materials = [material(UIColor(white: 0.2, alpha: 1), rough: 0.2)]
+                    let dn = SCNNode(geometry: door); dn.eulerAngles.x = .pi / 2; dn.position = SCNVector3(0, H * 0.45, D / 2 + 0.01); n.addChildNode(dn)
+                }
+            case "sink":
+                part(W, H, D, 0, H / 2, 0, white)
+                part(W * 0.7, 0.02, D * 0.6, 0, H + 0.001, 0, steel, rough: 0.25)
+            case "toilet":
+                part(W * 0.8, 0.4, D * 0.6, 0, 0.2, D * 0.15, white, rough: 0.2, r: 0.08)
+                part(W, max(0.3, H - 0.4), 0.18, 0, 0.4 + max(0.3, H - 0.4) / 2, -D / 2 + 0.09, white, rough: 0.2, r: 0.04)
+            case "bathtub":
+                part(W, H, D, 0, H / 2, 0, white, rough: 0.2, r: 0.08)
+                part(W - 0.12, 0.01, D - 0.12, 0, H + 0.001, 0, UIColor(red: 0.75, green: 0.85, blue: 0.95, alpha: 1), rough: 0.1)
+            case "fireplace":
+                part(W, H, D, 0, H / 2, 0, UIColor(white: 0.3, alpha: 1), rough: 0.9)
+                part(W * 0.6, H * 0.45, 0.02, 0, H * 0.3, D / 2 + 0.005, UIColor(red: 0.08, green: 0.04, blue: 0.02, alpha: 1))
+            case "stairs":
+                let steps = max(3, Int((H / 0.18).rounded()))
+                for i in 0..<steps {
+                    let sh = H * Float(i + 1) / Float(steps)
+                    part(W, sh, D / Float(steps), 0, sh / 2, -D / 2 + D * (Float(i) + 0.5) / Float(steps), wood)
+                }
+            default:
+                part(W, H, D, 0, H / 2, 0, UIColor(white: 0.6, alpha: 1))
+            }
             return n
         }
 
@@ -342,6 +420,8 @@ struct Plan3DView: UIViewRepresentable {
                 root.addChildNode(n)
                 lampNodes[l.lid] = n
             }
+            // skygger er tunge å regne ut: bare når det er få lamper, så visningen holder seg rask
+            if lampNodes.count > 10 { for n in lampNodes.values { n.childNode(withName: "light", recursively: false)?.light?.castsShadow = false } }
             addLabels()
             lastLook = [:]
             updateLights()
@@ -424,6 +504,11 @@ struct Plan3DView: UIViewRepresentable {
             light.attenuationStartDistance = 0.2
             light.attenuationEndDistance = 4.5
             light.attenuationFalloffExponent = 2
+            light.castsShadow = LampStyle.beam(a) != .omni           // myke skygger fra møbler, som på ekte
+            light.shadowMode = .deferred
+            light.shadowRadius = 6
+            light.shadowSampleCount = 8
+            light.shadowColor = UIColor(white: 0, alpha: 0.55)
             switch LampStyle.beam(a) {
             case .omni: light.type = .omni
             case .down:
