@@ -53,7 +53,19 @@ object SceneSync {
         return true
     }
 
-    fun plan(scenes: List<JSONObject>, snapshot: Map<String, String>, lastUsed: Map<String, Long> = emptyMap()): List<Change> {
+    /** Tilpasser en innstilling til lampa (har farge, har hvittone). Gradient og effekter tas bort. */
+    fun fit(action: JSONObject, cap: Pair<Boolean, Boolean>?): JSONObject {
+        val a = JSONObject()
+        for (k in listOf("on", "dimming", "color", "color_temperature")) action.opt(k)?.let { a.put(k, it) }
+        if (cap == null) return a
+        if (a.has("color") && !cap.first) { a.remove("color"); if (cap.second) a.put("color_temperature", json("mirek" to 370)) }
+        if (a.has("color_temperature") && !cap.second) a.remove("color_temperature")
+        return a
+    }
+
+    /** Lamper som bare finnes i én av scenene får fargene fra kilden etter tur, så scenene ser like ut i alle rom. */
+    fun plan(scenes: List<JSONObject>, snapshot: Map<String, String>, lastUsed: Map<String, Long> = emptyMap(),
+             caps: Map<String, Pair<Boolean, Boolean>> = emptyMap()): List<Change> {
         val out = mutableListOf<Change>()
         val groups = scenes.groupBy { fold(it.optJSONObject("metadata")?.optString("name") ?: "") }.filterKeys { it.isNotEmpty() }
         for (group in groups.values) {
@@ -63,11 +75,16 @@ object SceneSync {
             val pool = changed.ifEmpty { group }
             val src = pool.maxWith(compareBy<JSONObject>({ acts[it.optString("id")]?.size ?: 0 }, { lastUsed[it.optString("id")] ?: 0L }))
             val sid = src.optString("id"); val sa = acts[sid] ?: continue
+            val order = sa.keys.sorted().mapNotNull { sa[it] }
             for (t in group) {
                 val tid = t.optString("id"); if (tid == sid) continue
                 val ta = acts[tid]?.toMutableMap() ?: continue
                 var diff = false
-                for ((lid, a) in ta.toMap()) { val s = sa[lid]; if (s != null && !same(a, s)) { ta[lid] = s; diff = true } }
+                val own = ta.keys.filter { it !in sa }.sorted()
+                for ((lid, a) in ta.toMap()) {
+                    val want = sa[lid] ?: if (order.isNotEmpty() && lid in own) fit(order[own.indexOf(lid) % order.size], caps[lid]) else continue
+                    if (!same(a, want)) { ta[lid] = want; diff = true }
+                }
                 val body = JSONObject()
                 val pal = src.optJSONObject("palette")
                 if (pal != null && canon(pal) != canon(t.optJSONObject("palette") ?: JSONObject())) {

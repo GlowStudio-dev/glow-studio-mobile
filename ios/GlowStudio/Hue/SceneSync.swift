@@ -43,7 +43,20 @@ enum SceneSync {
 
     struct Change { let id: String; let body: [String: Any] }
 
-    static func plan(_ scenes: [[String: Any]], snapshot: [String: String], lastUsed: [String: Double] = [:]) -> [Change] {
+    /// Tilpasser en innstilling til lampa (har farge, har hvittone). Gradient og effekter tas bort.
+    static func fit(_ action: [String: Any], _ cap: (Bool, Bool)?) -> [String: Any] {
+        var a = action.filter { ["on", "dimming", "color", "color_temperature"].contains($0.key) }
+        guard let c = cap else { return a }
+        let (hasColor, hasCT) = c
+        if a["color"] != nil && !hasColor { a["color"] = nil; if hasCT { a["color_temperature"] = ["mirek": 370] } }
+        if a["color_temperature"] != nil && !hasCT { a["color_temperature"] = nil }
+        return a
+    }
+
+    /// Lamper som bare finnes i én av scenene (f.eks. «Fest» i stua og på kjøkkenet), får fargene fra kilden etter tur,
+    /// så scenene ser like ut i alle rom – samme regel som PC og Android.
+    static func plan(_ scenes: [[String: Any]], snapshot: [String: String], lastUsed: [String: Double] = [:],
+                     caps: [String: (Bool, Bool)] = [:]) -> [Change] {
         var groups: [String: [[String: Any]]] = [:]
         for s in scenes {
             let n = fold(((s["metadata"] as? [String: Any])?["name"] as? String) ?? "")
@@ -62,10 +75,18 @@ enum SceneSync {
                 let na = acts[ia]?.count ?? 0, nb = acts[ib]?.count ?? 0
                 return na != nb ? na < nb : (lastUsed[ia] ?? 0) < (lastUsed[ib] ?? 0)
             }), let sid = src["id"] as? String, let sa = acts[sid] else { continue }
+            let order = sa.keys.sorted().compactMap { sa[$0] }
             for t in group {
                 guard let tid = t["id"] as? String, tid != sid, var ta = acts[tid] else { continue }
                 var diff = false
-                for (lid, a) in ta { if let s = sa[lid], !same(a, s) { ta[lid] = s; diff = true } }
+                let own = ta.keys.filter { sa[$0] == nil }.sorted()
+                for (lid, a) in ta {
+                    let want: [String: Any]
+                    if let s = sa[lid] { want = s }
+                    else if !order.isEmpty, let i = own.firstIndex(of: lid) { want = fit(order[i % order.count], caps[lid]) }
+                    else { continue }
+                    if !same(a, want) { ta[lid] = want; diff = true }
+                }
                 var body: [String: Any] = [:]
                 if let pal = src["palette"] as? [String: Any], !NSDictionary(dictionary: pal).isEqual(t["palette"] as? [String: Any] ?? [:]) {
                     body["palette"] = pal
@@ -86,7 +107,8 @@ extension HueStore {
         guard !demo, let c = client, UserDefaults.standard.object(forKey: "GlowKeepAlike") as? Bool ?? true, !alikeBusy else { return }
         let snap = UserDefaults.standard.dictionary(forKey: "GlowAlikeSnap") as? [String: String] ?? [:]
         let used = Dictionary(uniqueKeysWithValues: scenes.map { ($0.id, $0.lastUsed) })
-        let todo = SceneSync.plan(raw, snapshot: snap, lastUsed: used)
+        let caps = lights.mapValues { ($0.hasColor, $0.hasCT) }
+        let todo = SceneSync.plan(raw, snapshot: snap, lastUsed: used, caps: caps)
         func save(_ list: [[String: Any]]) {
             var m: [String: String] = [:]
             for s in list { if let id = s["id"] as? String { m[id] = SceneSync.fingerprint(s) } }

@@ -617,7 +617,8 @@ class HueStore(app: Application) : AndroidViewModel(app) {
         val snap = runCatching { JSONObject(alike.getString("snap", "{}") ?: "{}") }.getOrDefault(JSONObject())
         val snapshot = snap.keys().asSequence().associateWith { snap.optString(it) }
         val used = state.value.scenes.associate { it.id to it.lastUsed }
-        val todo = SceneSync.plan(raw, snapshot, used)
+        val caps = state.value.lights.mapValues { (_, l) -> l.hasColor to l.hasCT }
+        val todo = SceneSync.plan(raw, snapshot, used, caps)
         fun save(list: List<JSONObject>) {
             val o = JSONObject(); list.forEach { o.put(it.optString("id"), SceneSync.fingerprint(it)) }
             alike.edit().putString("snap", o.toString()).apply()
