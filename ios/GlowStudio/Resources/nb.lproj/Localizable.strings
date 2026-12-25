@@ -734,3 +734,13 @@
 "🌙 Slow" = "🌙 Slow";
 "Colour %lld" = "Farge %lld";
 "Add colour" = "Legg til farge";
+
+/* Grundig scanning */
+"Thorough scan" = "Grundig scanning";
+"Walk slowly around the room once more and point the phone at everything – furniture, curtains, floor and ceiling. The more you cover, the more real the room looks in 3D." = "Gå sakte rundt i rommet en gang til og pek telefonen mot alt – møbler, gardiner, gulv og tak. Jo mer du får med, jo mer ekte ser rommet ut i 3D.";
+"Making real colours …" = "Lager ekte farger …";
+"Real rooms (thorough scan)" = "Ekte rom (grundig scanning)";
+"How do you want to scan?" = "Hvordan vil du scanne?";
+"Quick scan – walls, doors and furniture (about 1 min)" = "Enkel scanning – vegger, dører og møbler (ca. 1 min)";
+"Thorough scan – the real room with real colours (3–5 min)" = "Grundig scanning – det ekte rommet med ekte farger (3–5 min)";
+"The thorough scan first does the quick scan, then you walk around once more so the 3D view shows your actual furniture, curtains and colours." = "Den grundige scanningen tar først den enkle, så går du rundt en gang til, slik at 3D-visningen viser de ekte møblene, gardinene og fargene dine.";

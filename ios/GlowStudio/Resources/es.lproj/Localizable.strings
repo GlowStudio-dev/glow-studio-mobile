@@ -734,3 +734,13 @@
 "🌙 Slow" = "🌙 Lento";
 "Colour %lld" = "Color %lld";
 "Add colour" = "Añadir color";
+
+/* Grundig scanning */
+"Thorough scan" = "Escaneo completo";
+"Walk slowly around the room once more and point the phone at everything – furniture, curtains, floor and ceiling. The more you cover, the more real the room looks in 3D." = "Recorre despacio la habitación otra vez y apunta el móvil a todo: muebles, cortinas, suelo y techo. Cuanto más cubras, más real se verá en 3D.";
+"Making real colours …" = "Creando colores reales …";
+"Real rooms (thorough scan)" = "Habitaciones reales (escaneo completo)";
+"How do you want to scan?" = "¿Cómo quieres escanear?";
+"Quick scan – walls, doors and furniture (about 1 min)" = "Escaneo rápido: paredes, puertas y muebles (aprox. 1 min)";
+"Thorough scan – the real room with real colours (3–5 min)" = "Escaneo completo: la habitación real con colores reales (3–5 min)";
+"The thorough scan first does the quick scan, then you walk around once more so the 3D view shows your actual furniture, curtains and colours." = "El escaneo completo hace primero el rápido y luego das otra vuelta para que la vista 3D muestre tus muebles, cortinas y colores reales.";

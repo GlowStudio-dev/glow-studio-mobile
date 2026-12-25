@@ -12,6 +12,9 @@ struct PlanView: View {
     @State private var confirmDeleteHome = false
     @State private var confirmDeleteRoom: String?
     @State private var scanning = false
+    @State private var scanDeep = false               // grundig scanning (ekte 3D-nett med farger)
+    @State private var scanChoice = false
+    @AppStorage("GlowRealRooms") private var realRooms = true
     @State private var measuring = false
     @State private var drag: DragTarget?
     @State private var show3D = UserDefaults.standard.bool(forKey: "GlowPlan3D")
@@ -44,6 +47,7 @@ struct PlanView: View {
                             Plan3DView(floor: f, selected: $selected3D, walking: $walking, input: walkInput,
                                        preview: previewScene.map { hue.sceneLook($0) },
                                        onSurface: { s in photoTarget = s; surfaceMenu = true })
+                                .id(realRooms)
                                 .overlay(alignment: .topLeading) { if !walking { scenePreviewControl } }
                                 .overlay(alignment: .bottom) {
                                     if walking {
@@ -118,6 +122,9 @@ struct PlanView: View {
                     Menu {
                         Button { startScan() } label: { Label(String(localized: "Scan a room"), systemImage: "viewfinder") }
                         Button { addingRoom = true } label: { Label(String(localized: "Draw a room"), systemImage: "square.dashed") }
+                        if home.plan.floors.contains(where: { $0.rooms.contains { $0.mesh != nil } }) {
+                            Toggle(isOn: $realRooms) { Label(String(localized: "Real rooms (thorough scan)"), systemImage: "camera.metering.matrix") }
+                        }
                         Divider()
                         Button { Task { await sync.send(home: home) } } label: { Label(String(localized: "Send to PC"), systemImage: "arrow.up.circle") }
                         Button { Task { await sync.fetch(home: home) } } label: { Label(String(localized: "Fetch from PC"), systemImage: "arrow.down.circle") }
@@ -143,7 +150,16 @@ struct PlanView: View {
                 }
                 Button(String(localized: "Cancel"), role: .cancel) { confirmDeleteRoom = nil }
             }
-            .fullScreenCover(isPresented: $scanning) { ScanRoomView() }
+            .fullScreenCover(isPresented: $scanning) { ScanRoomView(deep: scanDeep) }
+            .confirmationDialog(String(localized: "How do you want to scan?"), isPresented: $scanChoice, titleVisibility: .visible) {
+                Button(String(localized: "Quick scan – walls, doors and furniture (about 1 min)")) { scanDeep = false; scanning = true }
+                if DeepScanner.supported {
+                    Button(String(localized: "Thorough scan – the real room with real colours (3–5 min)")) { scanDeep = true; scanning = true }
+                }
+                Button(String(localized: "Cancel"), role: .cancel) {}
+            } message: {
+                Text(String(localized: "The thorough scan first does the quick scan, then you walk around once more so the 3D view shows your actual furniture, curtains and colours."))
+            }
             .confirmationDialog(photoTargetTitle, isPresented: $surfaceMenu, titleVisibility: .visible) {
                 Button(String(localized: "Choose photo …")) { pickPhoto = true }
                 Button(String(localized: "Remove photo"), role: .destructive) {
@@ -318,7 +334,7 @@ struct PlanView: View {
     }
 
     private func startScan() {
-        if hasLiDAR { scanning = true } else { measuring = true }
+        if hasLiDAR { scanChoice = true } else { measuring = true }
     }
 
     private var empty: some View {

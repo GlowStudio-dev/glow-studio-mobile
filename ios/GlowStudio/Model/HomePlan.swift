@@ -41,10 +41,13 @@ struct PlanRoom: Codable, Equatable, Identifiable {
     var height: Double?
     var model: String?
     var floorTex: String?         // bilde av gulvet (tekstur)
+    var mesh: String?             // grundig scanning: ekte 3D-nett med farger (fil i scans-mappen)
+    var meshRef: [Double]?        // rommets x/y da det ble scannet – nettet flyttes like mye som rommet
 
     enum CodingKeys: String, CodingKey {
-        case id, name, gid, gids, x, y, w, h, outdoor, poly, height, model
+        case id, name, gid, gids, x, y, w, h, outdoor, poly, height, model, mesh
         case floorTex = "floor_tex"
+        case meshRef = "mesh_ref"
     }
 
     var rect: CGRect { CGRect(x: CGFloat(x), y: CGFloat(y), width: CGFloat(w), height: CGFloat(h)) }

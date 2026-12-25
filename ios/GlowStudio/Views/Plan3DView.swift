@@ -215,14 +215,32 @@ struct Plan3DView: UIViewRepresentable {
             let cx = Float(b.midX), cz = Float(b.midY)
             let span = Float(max(b.width, b.height, 4))
             surfaces = [:]
-            for r in f.rooms {
+            // Rom med grundig scanning vises som ekte 3D-nett med farger (kan slås av: «Ekte rom»)
+            let real = UserDefaults.standard.object(forKey: "GlowRealRooms") as? Bool ?? true
+            var meshRects: [CGRect] = []
+            var meshIds = Set<String>()
+            if real {
+                for r in f.rooms {
+                    guard let file = r.mesh, let ref = r.meshRef, ref.count >= 2,
+                          let g = DeepScanner.geometry(HomeStore.scans.appendingPathComponent(file)) else { continue }
+                    let n = SCNNode(geometry: g)
+                    n.position = SCNVector3(Float(r.x - ref[0]), 0, Float(r.y - ref[1]))
+                    n.name = "surface:floor:\(r.id)"
+                    surfaces[n.name!] = .floor(r.id)
+                    root.addChildNode(n)
+                    meshRects.append(r.rect.insetBy(dx: -0.3, dy: -0.3))
+                    meshIds.insert(r.id)
+                }
+            }
+            func inMesh(_ x: Double, _ y: Double) -> Bool { meshRects.contains { $0.contains(CGPoint(x: x, y: y)) } }
+            for r in f.rooms where !meshIds.contains(r.id) {
                 let fn = floorNode(r)
                 fn.name = "surface:floor:\(r.id)"
                 surfaces[fn.name!] = .floor(r.id)
                 root.addChildNode(fn)
                 if r.outdoor != true { root.addChildNode(ceilingNode(r)) }
             }
-            for w in wallSegments(f) {
+            for w in wallSegments(f) where !inMesh((w.x1 + w.x2) / 2, (w.y1 + w.y2) / 2) {
                 guard let n = wallNode(w) else { continue }
                 if w.kind == "wall" {
                     n.name = "surface:wall:\(w.x1),\(w.y1),\(w.x2),\(w.y2)"
@@ -230,7 +248,7 @@ struct Plan3DView: UIViewRepresentable {
                 }
                 root.addChildNode(n)
             }
-            for m in f.furniture ?? [] { root.addChildNode(furnitureNode(m)) }
+            for m in f.furniture ?? [] where !inMesh(m.x, m.y) { root.addChildNode(furnitureNode(m)) }   // ekte møbler i nettet
             placeLamps()
             let amb = SCNNode()
             amb.light = SCNLight()

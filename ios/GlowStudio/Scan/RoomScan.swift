@@ -63,6 +63,12 @@ enum PlanBuilder {
         return Wall(c.x - d.x * half, c.y - d.y * half, c.x + d.x * half, c.y + d.y * half, kind)
     }
 
+    /// Gulvhøyden i scanningen (ARKit-koordinater).
+    static func floorY(_ room: CapturedRoom) -> Float {
+        if let fl = room.floors.first { return fl.transform.columns.3.y }
+        return room.walls.map { $0.transform.columns.3.y - $0.dimensions.y / 2 }.min() ?? 0
+    }
+
     static func convert(_ room: CapturedRoom, name: String, gid: String?, textures: TextureCapture? = nil) -> ScannedRoom {
         let folder = HomeStore.scans
         let stamp = Int(Date().timeIntervalSince1970)
@@ -141,6 +147,7 @@ enum PlanBuilder {
 
 /// Fullskjerm: scann rommet, gi det navn og koble det til et Hue-rom.
 struct ScanRoomView: View {
+    var deep = false                       // grundig scanning: ekte 3D-nett med farger etter den enkle scanningen
     @EnvironmentObject var hue: HueStore
     @EnvironmentObject var home: HomeStore
     @EnvironmentObject var sync: SyncStore
@@ -152,11 +159,17 @@ struct ScanRoomView: View {
     @State private var gid: String?
     @State private var pointing = false
     @State private var pointed: [PlanLamp] = []
+    @StateObject private var deepScan = DeepScanner()
+    @State private var deepStep = false
+    @State private var meshFile: String?
 
     var body: some View {
         ZStack(alignment: .bottom) {
             RoomScanRepresentable(controller: controller).ignoresSafeArea()
-            if pointing, let gid, let r = hue.rooms.first(where: { $0.id == gid }) {
+            if deepStep {
+                DeepScanView(session: controller.arSession).ignoresSafeArea()
+                deepPanel
+            } else if pointing, let gid, let r = hue.rooms.first(where: { $0.id == gid }) {
                 LampPointer(session: controller.arSession, lights: hue.lightsIn(r)) { lamps in
                     pointed = lamps
                     pointing = false
@@ -182,11 +195,48 @@ struct ScanRoomView: View {
                 DispatchQueue.main.async {
                     processing = false
                     captured = room
-                    if room == nil { dismiss() }
+                    if room == nil { dismiss(); return }
+                    if deep && DeepScanner.supported {                 // fortsett rett i den grundige delen
+                        deepScan.start(controller.arSession)
+                        deepStep = true
+                    }
                 }
             }
         }
         .keepScreenAwake()
+    }
+
+    /// Steg 2 i grundig scanning: gå sakte rundt og pek på alt – møbler, gardiner, gulv og tak.
+    private var deepPanel: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(String(localized: "Thorough scan")).font(.headline)
+            Text(String(localized: "Walk slowly around the room once more and point the phone at everything – furniture, curtains, floor and ceiling. The more you cover, the more real the room looks in 3D."))
+                .font(.caption).foregroundStyle(.secondary)
+            HStack(spacing: 14) {
+                Label("\(deepScan.shotCount)", systemImage: "camera")
+                Label("\(deepScan.faceCount / 1000)k", systemImage: "cube.transparent")
+            }
+            .font(.subheadline.monospacedDigit())
+            HStack {
+                Button(String(localized: "Skip")) { deepScan.stop(); deepStep = false }.buttonStyle(.bordered)
+                Spacer()
+                Button {
+                    guard let room = captured else { return }
+                    Task {
+                        meshFile = await deepScan.finish(floorY: PlanBuilder.floorY(room), name: name, into: HomeStore.scans)
+                        deepStep = false
+                        Haptics.success()
+                    }
+                } label: {
+                    if deepScan.working { ProgressView(); Text(String(localized: "Making real colours …")) }
+                    else { Text(String(localized: "Done")) }
+                }
+                .buttonStyle(.borderedProminent).disabled(deepScan.working || deepScan.shotCount < 3)
+            }
+        }
+        .padding()
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20))
+        .padding()
     }
 
     private var saveSheet: some View {
@@ -223,6 +273,10 @@ struct ScanRoomView: View {
         var scanned = PlanBuilder.convert(room, name: name.isEmpty ? String(localized: "Room") : name, gid: gid,
                                           textures: controller.textures)
         scanned.lamps = pointed
+        if let meshFile {
+            scanned.room.mesh = meshFile
+            scanned.room.meshRef = [scanned.room.x, scanned.room.y]
+        }
         let file = "scan-\(Int(Date().timeIntervalSince1970)).usdz"
         if (try? room.export(to: HomeStore.scans.appendingPathComponent(file))) != nil {
             scanned.room.model = file

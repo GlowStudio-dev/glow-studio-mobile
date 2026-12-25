@@ -167,7 +167,7 @@ extension HomePlan {
         var out: [String] = []
         for f in floors {
             if let m = f.model { out.append(m) }
-            for r in f.rooms { out += [r.model, r.floorTex].compactMap { $0 } }
+            for r in f.rooms { out += [r.model, r.floorTex, r.mesh].compactMap { $0 } }
             for w in f.walls ?? [] { if let t = w.tex { out.append(t) } }
         }
         return Array(Set(out)).sorted()
