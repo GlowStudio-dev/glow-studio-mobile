@@ -306,7 +306,13 @@ class HueStore(app: Application) : AndroidViewModel(app) {
                     return Room(o.optString("id"), meta.optString("name"), meta.optString("archetype"), gl, ids, zone, o.optString("id_v1").ifEmpty { null })
                 }
                 val rooms = r.await().map { parse(it, false) }.sortedBy { it.name } + z.await().map { parse(it, true) }.sortedBy { it.name }
-                val lights = l.await().associate { it.optString("id") to parseLight(it) }
+                // Hue-appen gir navnet til enheten; lyset beholder ofte fabrikknavnet. Enheter med ett lys bruker enhetens navn.
+                val devName = d.await().mapNotNull { dv ->
+                    val ls = byDevice[dv.optString("id")] ?: emptyList()
+                    val n = dv.optJSONObject("metadata")?.optString("name").orEmpty()
+                    if (ls.size == 1 && n.isNotEmpty()) ls[0] to n else null
+                }.toMap()
+                val lights = l.await().associate { it.optString("id") to parseLight(it).let { pl -> devName[pl.id]?.let { n -> pl.copy(name = n) } ?: pl } }
                 val gOn = mutableMapOf<String, Boolean>(); val gBri = mutableMapOf<String, Double>()
                 for (x in g.await()) {
                     gOn[x.optString("id")] = x.optJSONObject("on")?.optBoolean("on") == true

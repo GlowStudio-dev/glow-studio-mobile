@@ -342,6 +342,14 @@ final class HueStore: ObservableObject {
                 let svc = (dev["services"] as? [[String: Any]] ?? []).filter { $0["rtype"] as? String == "light" }
                 lightOfDevice[id] = svc.compactMap { $0["rid"] as? String }
             }
+            // Hue-appen gir navnet til enheten; lyset beholder ofte fabrikknavnet («Extended color light 18»).
+            // Enheter med ett lys bruker enhetens navn – likt med Hue-appen og Windows.
+            var devName: [String: String] = [:]
+            for dev in devices {
+                guard let id = dev["id"] as? String, (lightOfDevice[id] ?? []).count == 1, let lid = lightOfDevice[id]?.first,
+                      let n = (dev["metadata"] as? [String: Any])?["name"] as? String, !n.isEmpty else { continue }
+                devName[lid] = n
+            }
             func parseGroup(_ g: [String: Any], zone: Bool) -> HueRoom {
                 let meta = g["metadata"] as? [String: Any] ?? [:]
                 let children = g["children"] as? [[String: Any]] ?? []
@@ -371,7 +379,7 @@ final class HueStore: ObservableObject {
                 let ct = l["color_temperature"] as? [String: Any]
                 let sch = ct?["mirek_schema"] as? [String: Any]
                 let fx = l["effects"] as? [String: Any]
-                ls[id] = HueLight(id: id, name: (l["metadata"] as? [String: Any])?["name"] as? String ?? "", on: on, brightness: bri, color: col,
+                ls[id] = HueLight(id: id, name: devName[id] ?? (l["metadata"] as? [String: Any])?["name"] as? String ?? "", on: on, brightness: bri, color: col,
                                   hasColor: l["color"] != nil, hasCT: ct != nil,
                                   mirek: (sch?["mirek_minimum"] as? Double ?? 153)...(sch?["mirek_maximum"] as? Double ?? 500),
                                   effects: fx?["effect_values"] as? [String] ?? [], effect: fx?["status"] as? String ?? "no_effect",
