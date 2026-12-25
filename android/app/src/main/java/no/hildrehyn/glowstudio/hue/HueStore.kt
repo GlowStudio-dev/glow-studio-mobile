@@ -620,7 +620,9 @@ class HueStore(app: Application) : AndroidViewModel(app) {
         val c = client ?: return
         if (demo.value || !keepAlike.value || alikeBusy || raw.isEmpty()) return
         // bremse: høyst én runde i minuttet, så to apper aldri kan rette på hverandre i ring
-        if (System.currentTimeMillis() - alike.getLong("last", 0L) < 60_000) return
+        val last = alike.getLong("last", 0L); val now = System.currentTimeMillis()
+        val mine = SceneSaveMark.at > last && now - SceneSaveMark.at < 60_000     // du lagret nettopp en scene her: med en gang
+        if (!mine && now - last < 60_000) return
         val snap = runCatching { JSONObject(alike.getString("snap", "{}") ?: "{}") }.getOrDefault(JSONObject())
         val snapshot = snap.keys().asSequence().associateWith { snap.optString(it) }
         val used = state.value.scenes.associate { it.id to it.lastUsed }
@@ -634,7 +636,8 @@ class HueStore(app: Application) : AndroidViewModel(app) {
         alikeBusy = true
         alike.edit().putLong("last", System.currentTimeMillis()).apply()
         try {
-            for (ch in todo) runCatching { c.put("scene", ch.id, ch.body) }
+            SceneSaveMark.syncing = true
+            try { for (ch in todo) runCatching { c.put("scene", ch.id, ch.body) } } finally { SceneSaveMark.syncing = false }
             runCatching { c.get("scene") }.getOrNull()?.let { save(it) }
             setLink(Link(tr0("%lld scenes with the same name were made alike.").replace("%lld", todo.size.toString())), 3000)
             refresh()
@@ -714,7 +717,7 @@ class HueStore(app: Application) : AndroidViewModel(app) {
         val body = json("metadata" to json("name" to name.take(32)), "group" to json("rid" to r.id, "rtype" to if (r.isZone) "zone" else "room"), "actions" to actions)
         viewModelScope.launch {
             val ok = runCatching { c.post("scene", body) }.isSuccess
-            refresh(); done(ok)
+            done(ok); refresh()      // svar med en gang – oppdater etterpå
         }
     }
 
@@ -747,7 +750,7 @@ class HueStore(app: Application) : AndroidViewModel(app) {
         val c = client ?: return done(false)
         viewModelScope.launch {
             val ok = runCatching { c.put("scene", s.id, json("actions" to currentActions(r, c))) }.isSuccess
-            refresh(); done(ok)
+            done(ok); refresh()      // svar med en gang – oppdater etterpå
         }
     }
 
@@ -760,7 +763,7 @@ class HueStore(app: Application) : AndroidViewModel(app) {
                 c.post("scene", json("metadata" to json("name" to name.take(32)),
                     "group" to json("rid" to r.id, "rtype" to if (r.isZone) "zone" else "room"), "actions" to currentActions(r, c)))
             }.isSuccess
-            refresh(); done(ok)
+            done(ok); refresh()      // svar med en gang – oppdater etterpå
         }
     }
 

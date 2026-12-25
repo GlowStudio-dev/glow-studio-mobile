@@ -140,7 +140,7 @@ extension HueStore {
         var body: [String: Any] = ["actions": acts]
         if !clean.isEmpty { body["metadata"] = ["name": clean] }
         try await c.put("scene", s.id, body)
-        await refresh()
+        Task { await refresh() }      // svar med en gang – oppdater i bakgrunnen
     }
 
     // rom og soner

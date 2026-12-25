@@ -113,7 +113,10 @@ extension HueStore {
         guard !demo, let c = client, UserDefaults.standard.object(forKey: "GlowKeepAlike") as? Bool ?? true, !alikeBusy else { return }
         // bremse: høyst én runde i minuttet, så to apper aldri kan rette på hverandre i ring
         let last = UserDefaults.standard.double(forKey: "GlowAlikeLast")
-        if Date().timeIntervalSince1970 - last < 60 { return }
+        let now = Date().timeIntervalSince1970
+        let saved = UserDefaults.standard.double(forKey: "GlowSceneSavedAt")
+        let mine = saved > last && now - saved < 60          // du lagret nettopp en scene her: gjør de like med en gang
+        if !mine && now - last < 60 { return }
         let snap = UserDefaults.standard.dictionary(forKey: "GlowAlikeSnap") as? [String: String] ?? [:]
         let used = Dictionary(uniqueKeysWithValues: scenes.map { ($0.id, $0.lastUsed) })
         let caps = lights.mapValues { ($0.hasColor, $0.hasCT) }
@@ -127,7 +130,9 @@ extension HueStore {
         alikeBusy = true
         defer { alikeBusy = false }
         UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "GlowAlikeLast")
+        UserDefaults.standard.set(true, forKey: "GlowAlikeSyncing")
         for ch in todo { try? await c.put("scene", ch.id, ch.body) }
+        UserDefaults.standard.set(false, forKey: "GlowAlikeSyncing")
         if let fresh = try? await c.get("scene") { save(fresh) }
         setLink(String(localized: "\(todo.count) scenes with the same name were made alike."), hideAfter: 3)
         await refresh()

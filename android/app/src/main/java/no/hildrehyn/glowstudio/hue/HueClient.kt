@@ -111,10 +111,11 @@ class HueClient(var info: BridgeInfo, private val onPinned: (String) -> Unit = {
         return (0 until a.length()).map { a.getJSONObject(it) }
     }
 
-    suspend fun put(type: String, id: String, body: JSONObject) { request("PUT", "/clip/v2/resource/$type/$id", body) }
+    suspend fun put(type: String, id: String, body: JSONObject) { request("PUT", "/clip/v2/resource/$type/$id", body); SceneSaveMark.mark(type, body) }
 
     suspend fun post(type: String, body: JSONObject): String {
         val o = JSONObject(request("POST", "/clip/v2/resource/$type", body))
+        SceneSaveMark.mark(type, body)
         return o.optJSONArray("data")?.optJSONObject(0)?.optString("rid") ?: ""
     }
 
@@ -152,3 +153,12 @@ class HueClient(var info: BridgeInfo, private val onPinned: (String) -> Unit = {
 }
 
 fun json(vararg pairs: Pair<String, Any?>): JSONObject = JSONObject().apply { for ((k, v) in pairs) put(k, v) }
+
+/** Når du lagrer en scene her, skal scenene med samme navn bli like med en gang (ikke etter opptil ett minutt). */
+object SceneSaveMark {
+    @Volatile var at = 0L
+    @Volatile var syncing = false
+    fun mark(type: String, body: JSONObject) {
+        if (type == "scene" && !body.has("recall") && !syncing) at = System.currentTimeMillis()
+    }
+}

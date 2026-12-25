@@ -54,7 +54,7 @@ extension HueStore {
                                    "group": ["rid": room.id, "rtype": room.isZone ? "zone" : "room"], "actions": actions]
         let id = try await c.post("scene", body)
         if activate && !id.isEmpty { try? await c.put("scene", id, ["recall": ["action": "active"]]) }
-        await refresh()
+        Task { await refresh() }      // svar med en gang – oppdater i bakgrunnen
         return id
     }
 
@@ -86,7 +86,7 @@ extension HueStore {
         guard let c = client else { throw HueError.notConnected }
         let actions = try await currentActions(room, client: c)
         try await c.put("scene", s.id, ["actions": actions])
-        await refresh()
+        Task { await refresh() }      // svar med en gang – oppdater i bakgrunnen
     }
 
     /// Lagrer slik lampene står nå som en ny scene i rommet.
@@ -104,7 +104,7 @@ extension HueStore {
                                    "group": ["rid": room.id, "rtype": room.isZone ? "zone" : "room"],
                                    "actions": try await currentActions(room, client: c)]
         let id = try await c.post("scene", body)
-        await refresh()
+        Task { await refresh() }      // svar med en gang – oppdater i bakgrunnen
         return id
     }
 

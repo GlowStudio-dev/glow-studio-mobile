@@ -136,7 +136,7 @@ fun HueStore.saveSceneEdit(s: Scene, name: String, lamps: Map<String, SceneLamp>
     }
     viewModelScope.launch {
         val ok = runCatching { c.put("scene", s.id, json("metadata" to json("name" to clean), "actions" to acts)) }.isSuccess
-        refresh(); done(ok)
+        done(ok); refresh()      // svar med en gang – oppdater etterpå
     }
 }
 
@@ -178,7 +178,7 @@ fun HueStore.moveLight(id: String, target: String?, done: (Boolean) -> Unit) {
                 c.put("room", target, json("children" to JSONArray(kids)))
             }
         }.isSuccess
-        refresh(); done(ok)
+        done(ok); refresh()      // svar med en gang – oppdater etterpå
     }
 }
 
@@ -196,7 +196,7 @@ fun HueStore.setInZone(id: String, zone: String, member: Boolean, done: (Boolean
             require(kids.isNotEmpty())
             c.put("zone", zone, json("children" to JSONArray(kids)))
         }.isSuccess
-        refresh(); done(ok)
+        done(ok); refresh()      // svar med en gang – oppdater etterpå
     }
 }
 
@@ -225,7 +225,7 @@ fun HueStore.createGroup(zone: Boolean, name: String, archetype: String, lightId
             }
             c.post(if (zone) "zone" else "room", json("type" to if (zone) "zone" else "room", "metadata" to json("name" to clean, "archetype" to archetype), "children" to kids))
         }.isSuccess
-        refresh(); done(ok)
+        done(ok); refresh()      // svar med en gang – oppdater etterpå
     }
 }
 

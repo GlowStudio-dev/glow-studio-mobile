@@ -137,11 +137,19 @@ final class HueClient: NSObject, URLSessionDelegate {
 
     func put(_ type: String, _ id: String, _ body: [String: Any]) async throws {
         _ = try await request("PUT", "/clip/v2/resource/\(type)/\(id)", body: body)
+        Self.markSceneSaved(type, body)
+    }
+
+    /// Når du lagrer en scene her, skal scenene med samme navn bli like med en gang (ikke etter opptil ett minutt).
+    static func markSceneSaved(_ type: String, _ body: [String: Any]) {
+        guard type == "scene", body["recall"] == nil, !UserDefaults.standard.bool(forKey: "GlowAlikeSyncing") else { return }
+        UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "GlowSceneSavedAt")
     }
 
     @discardableResult
     func post(_ type: String, _ body: [String: Any]) async throws -> String {
         let obj = try await request("POST", "/clip/v2/resource/\(type)", body: body) as? [String: Any]
+        Self.markSceneSaved(type, body)
         if let errs = obj?["errors"] as? [[String: Any]], let e = errs.first?["description"] as? String { throw HueError.bad(e) }
         return ((obj?["data"] as? [[String: Any]])?.first?["rid"] as? String) ?? ""
     }

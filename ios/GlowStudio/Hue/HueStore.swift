@@ -74,6 +74,7 @@ enum SceneUsage {
 
 @MainActor
 final class HueStore: ObservableObject {
+    private var refreshAgain = false
     @Published var bridge: BridgeInfo?
     @Published var demo = false
     @Published var rooms: [HueRoom] = []
@@ -317,10 +318,15 @@ final class HueStore: ObservableObject {
     }
 
     func refresh() async {
-        guard let c = client, !refreshing else { return }       // to henting samtidig (oppstart + «appen er aktiv») gjorde appen treg
+        guard let c = client else { return }
+        // to henting samtidig gjorde appen treg – men en lagring midt i en henting må likevel vises: ta én runde til etterpå
+        if refreshing { refreshAgain = true; return }
         refreshing = true
         loading = true
-        defer { refreshing = false; loading = false; hasLoaded = true }
+        defer {
+            refreshing = false; loading = false; hasLoaded = true
+            if refreshAgain { refreshAgain = false; Task { await refresh() } }
+        }
         await chooseRoute()
         do {
             async let r = c.get("room")
