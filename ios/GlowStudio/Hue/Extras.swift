@@ -462,10 +462,13 @@ extension HueStore {
         lights[id]?.name = clean
         if demo { return }
         guard let c = client, let l = lights[id] else { throw HueError.notConnected }
-        try await c.put("light", id, ["metadata": ["name": clean]])
-        if !l.device.isEmpty && lights.values.filter({ $0.device == l.device }).count <= 1 {
-            try await c.put("device", l.device, ["metadata": ["name": clean]])
-        }
+        // Navnet eies av enheten (slik Hue-appen gjør det). Nyere Bridger godtar ikke lenger navn på selve lampen,
+        // så enheten først – og lampen bare som ekstra (eller alene for armaturer med flere lys, f.eks. Ensis opp/ned).
+        let single = !l.device.isEmpty && lights.values.filter({ $0.device == l.device }).count <= 1
+        var devOk = false
+        if single { devOk = (try? await c.put("device", l.device, ["metadata": ["name": clean]])) != nil }
+        do { try await c.put("light", id, ["metadata": ["name": clean]]) }
+        catch { if !devOk { throw error } }
     }
 
     /// Rommet (ikke sone) som lampen hører til.

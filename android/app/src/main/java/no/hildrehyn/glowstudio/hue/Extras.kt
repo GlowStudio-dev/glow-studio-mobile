@@ -412,10 +412,11 @@ fun HueStore.renameLight(id: String, name: String, done: (Boolean) -> Unit) {
     if (demo.value) return done(true)
     val c = client ?: return done(false)
     viewModelScope.launch {
-        done(runCatching {
-            c.put("light", id, json("metadata" to json("name" to clean)))
-            if (l.device.isNotEmpty() && st.lights.values.count { it.device == l.device } <= 1) c.put("device", l.device, json("metadata" to json("name" to clean)))
-        }.isSuccess)
+        // Navnet eies av enheten (slik Hue-appen gjør det); nyere Bridger godtar ikke navn på selve lampen
+        val single = l.device.isNotEmpty() && st.lights.values.count { it.device == l.device } <= 1
+        val devOk = single && runCatching { c.put("device", l.device, json("metadata" to json("name" to clean))) }.isSuccess
+        val lightOk = runCatching { c.put("light", id, json("metadata" to json("name" to clean))) }.isSuccess
+        done(devOk || lightOk)
     }
 }
 
