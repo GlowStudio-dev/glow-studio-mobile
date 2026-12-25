@@ -76,7 +76,7 @@ enum AutoScenes {
     }
 
     /// Scenehandlinger per lampe. Hvite scener bruker ekte hvittone der lampen kan det.
-    static func actions(_ it: Item, lights: [HueLight], group: String, store: HueStore) -> [[String: Any]] {
+    @MainActor static func actions(_ it: Item, lights: [HueLight], group: String, store: HueStore) -> [[String: Any]] {
         if it.white {
             return lights.map { l in
                 var a: [String: Any] = ["on": ["on": true], "dimming": ["brightness": it.bri]]
