@@ -248,34 +248,51 @@ struct LiveEffectsRow: View {
         if active && fx.mode == mode { fx.stop() } else { fx.start(hue, room: room, effect: e.id, speed: speed, mode: mode) }
     }
 
+    private func modeButton(_ icon: String, _ title: String, on: Bool, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Text(icon)
+                Text(title).lineLimit(1).minimumScaleFactor(0.7)
+                if on { Image(systemName: "stop.fill").font(.system(size: 9, weight: .bold)) }
+            }
+            .font(.caption.weight(on ? .bold : .semibold)).frame(maxWidth: .infinity).padding(.vertical, 7)
+            .background(on ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(.ultraThinMaterial), in: Capsule())
+            .overlay(Capsule().stroke(on ? Color.white.opacity(0.9) : Color.white.opacity(0.12), lineWidth: on ? 2 : 1))
+            .foregroundStyle(on ? .white : .primary)
+            .shadow(color: on ? Theme.accent.opacity(0.6) : .clear, radius: 6)
+        }
+        .accessibilityLabel(title + (on ? ", " + String(localized: "On") : ""))
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(alignment: .top, spacing: 10) {
                 ForEach(LiveFx.effects, id: \.id) { e in
                     let active = fx.running?.room == room.id && fx.running?.effect == e.id
+                    let onStream = active && fx.mode == "stream", onSlow = active && fx.mode == "slow"
                     VStack(spacing: 6) {
-                        Button { run(e, "stream") } label: {
+                        Button { run(e, active ? fx.mode : "stream") } label: {
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(LocalizedStringKey(e.id)).font(.headline).foregroundStyle(.white)
-                                Text(active ? String(localized: "Running – tap to stop") : NSLocalizedString(e.desc, comment: ""))
-                                    .font(.caption2).foregroundStyle(.white.opacity(0.85)).lineLimit(3).multilineTextAlignment(.leading)
+                                HStack(spacing: 6) {
+                                    Text(LocalizedStringKey(e.id)).font(.headline).foregroundStyle(.white)
+                                    if active { Image(systemName: onSlow ? "moon.fill" : "bolt.fill").font(.caption).foregroundStyle(.white) }
+                                }
+                                Text(onSlow ? String(localized: "Slow – tap to stop") : onStream ? String(localized: "Streaming – tap to stop")
+                                     : NSLocalizedString(e.desc, comment: ""))
+                                    .font(.caption2.weight(active ? .semibold : .regular)).foregroundStyle(.white.opacity(0.9))
+                                    .lineLimit(3).multilineTextAlignment(.leading)
                             }
                             .padding(12).frame(width: 160, height: 96, alignment: .topLeading)
-                            .background(LinearGradient(colors: [Color(hex: e.a).opacity(active ? 0.8 : 0.45), Color(hex: e.b).opacity(active ? 0.8 : 0.45)],
+                            .background(LinearGradient(colors: [Color(hex: e.a).opacity(active ? 0.85 : 0.4), Color(hex: e.b).opacity(active ? 0.85 : 0.4)],
                                                        startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 18))
-                            .overlay(RoundedRectangle(cornerRadius: 18).stroke(active ? Color.white.opacity(0.8) : .clear, lineWidth: 2))
+                            .overlay(RoundedRectangle(cornerRadius: 18).stroke(active ? Color.white.opacity(0.9) : .clear, lineWidth: 2))
                         }
                         .buttonStyle(PressableStyle())
+                        // bare modusen som er på er fylt – den andre er nøytral, så du ser med en gang hva som går
                         HStack(spacing: 6) {
-                            Button { run(e, "stream") } label: {
-                                Text("⚡ Streaming").font(.caption.weight(.semibold)).frame(maxWidth: .infinity).padding(.vertical, 6)
-                                    .background(Theme.accent.opacity(0.85), in: Capsule()).foregroundStyle(.white)
-                            }
-                            Button { run(e, "slow") } label: {
-                                Text("🌙 Slow").font(.caption.weight(.semibold)).frame(maxWidth: .infinity).padding(.vertical, 6)
-                                    .background(.ultraThinMaterial, in: Capsule())
-                            }
+                            modeButton("⚡", String(localized: "Streaming"), on: onStream) { run(e, "stream") }
+                            modeButton("🌙", "Slow", on: onSlow) { run(e, "slow") }
                         }
                         .buttonStyle(.plain).frame(width: 160)
                     }
@@ -297,6 +314,8 @@ struct LiveEffectsRow: View {
             Label(String(localized: "Streaming mode – as fast as music sync"), systemImage: "bolt.fill")
                 .font(.caption).foregroundStyle(.secondary)
         }
+        Text(String(localized: "When you stop, the lights go back to the scene you had before."))
+            .font(.caption).foregroundStyle(.secondary)
         }
         .sheet(isPresented: $pickLamps) { LiveLampsSheet(room: room).environmentObject(hue) }
     }

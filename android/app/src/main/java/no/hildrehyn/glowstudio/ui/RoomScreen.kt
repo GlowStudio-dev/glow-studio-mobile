@@ -1,6 +1,7 @@
 package no.hildrehyn.glowstudio.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -134,22 +135,33 @@ fun RoomScreen(store: HueStore, roomId: String, openLight: String? = null, openM
                         items(LiveFx.effects.size) { i ->
                             val fx = LiveFx.effects[i]
                             val active = fxRunning == (r.id to fx.id)
+                            val fxMode by LiveFx.mode.collectAsState()
+                            val onStream = active && fxMode == "stream"; val onSlow = active && fxMode == "slow"
                             Column(Modifier.width(150.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Column(Modifier.fillMaxWidth().height(96.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp))
-                                    .background(Brush.linearGradient(listOf(ColorMath.hex(fx.a).copy(alpha = if (active) .75f else .4f), ColorMath.hex(fx.b).copy(alpha = if (active) .75f else .4f))))
-                                    .clickable { runFx(fx.id, "stream", active) }.padding(12.dp)) {
-                                    Text(tr(fx.id), fontWeight = FontWeight.Bold)
-                                    Text(if (active) tr("Running – tap to stop") else tr(fx.desc), fontSize = 11.sp, color = Color.White.copy(alpha = .8f), maxLines = 3, overflow = TextOverflow.Ellipsis)
+                                val cardShape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
+                                Column(Modifier.fillMaxWidth().height(96.dp).clip(cardShape)
+                                    .background(Brush.linearGradient(listOf(ColorMath.hex(fx.a).copy(alpha = if (active) .85f else .4f), ColorMath.hex(fx.b).copy(alpha = if (active) .85f else .4f))))
+                                    .then(if (active) Modifier.border(2.dp, Color.White.copy(alpha = .9f), cardShape) else Modifier)
+                                    .clickable { runFx(fx.id, if (active) fxMode else "stream", active) }.padding(12.dp)) {
+                                    Text((if (onSlow) "🌙 " else if (onStream) "⚡ " else "") + tr(fx.id), fontWeight = FontWeight.Bold)
+                                    Text(if (onSlow) tr("Slow – tap to stop") else if (onStream) tr("Streaming – tap to stop") else tr(fx.desc),
+                                        fontSize = 11.sp, color = Color.White.copy(alpha = .9f), fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                                        maxLines = 3, overflow = TextOverflow.Ellipsis)
+                                }
+                                // bare modusen som er på er fylt – den andre er nøytral, så du ser med en gang hva som går
+                                @Composable fun ModeBtn(icon: String, title: String, on: Boolean, mode: String, mod: Modifier) {
+                                    val pill = androidx.compose.foundation.shape.RoundedCornerShape(50)
+                                    Box(mod.clip(pill).background(if (on) Glow.accent else Color.White.copy(alpha = .10f))
+                                        .border(if (on) 2.dp else 1.dp, Color.White.copy(alpha = if (on) .9f else .12f), pill)
+                                        .clickable { runFx(fx.id, mode, active) }.padding(vertical = 7.dp), contentAlignment = Alignment.Center) {
+                                        Text("$icon ${title}" + if (on) "  ■" else "", fontSize = 11.sp,
+                                            fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1,
+                                            color = if (on) Color.White else Color.White.copy(alpha = .8f))
+                                    }
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Box(Modifier.weight(1f).clip(androidx.compose.foundation.shape.RoundedCornerShape(50)).background(Glow.accent.copy(alpha = .85f))
-                                        .clickable { runFx(fx.id, "stream", active) }.padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
-                                        Text(tr("⚡ Streaming"), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                                    }
-                                    Box(Modifier.weight(1f).clip(androidx.compose.foundation.shape.RoundedCornerShape(50)).background(Color.White.copy(alpha = .12f))
-                                        .clickable { runFx(fx.id, "slow", active) }.padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
-                                        Text(tr("🌙 Slow"), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                                    }
+                                    ModeBtn("⚡", tr("Streaming"), onStream, "stream", Modifier.weight(1f))
+                                    ModeBtn("🌙", "Slow", onSlow, "slow", Modifier.weight(1f))
                                 }
                             }
                         }
@@ -171,7 +183,7 @@ fun RoomScreen(store: HueStore, roomId: String, openLight: String? = null, openM
                     if (fxStreaming && fxRun?.first == r.id)
                         Text("⚡ " + tr("Streaming mode – as fast as music sync"), fontSize = 12.sp, color = Color.White.copy(alpha = 0.7f),
                             modifier = Modifier.padding(horizontal = 4.dp))
-                    Text(tr("Effects run from the phone while the app is open and stop by themselves after 30 minutes. The lights go back to how they were."),
+                    Text(tr("Effects run from the phone while the app is open and stop by themselves after 30 minutes. The lights go back to how they were.") + " " + tr("When you stop, the lights go back to the scene you had before."),
                         fontSize = 12.sp, color = Color.White.copy(alpha = 0.55f), modifier = Modifier.padding(horizontal = 4.dp))
                     Text("⚠ " + tr("Effects and music sync can flash. Do not use if you or others are sensitive to flashing light (photosensitive epilepsy)."),
                         fontSize = 11.sp, color = Color(0xFFFFB74D), modifier = Modifier.padding(horizontal = 4.dp))

@@ -41,6 +41,9 @@ object LiveFx {
     val speed = MutableStateFlow(75.0)
     private var gen = 0
     private var noRestoreGen = -1
+    /** Slik rommet var før effekten startet: scenen som var på (settes på igjen), ellers hver lampe. */
+    private data class Before(val room: String, val scene: String?, val dynamic: Boolean, val lights: Map<String, Light>)
+    private var before: Before? = null
 
     private fun mix(a: String, b: String, t0: Double): String {
         val t = t0.coerceIn(0.0, 1.0)
@@ -143,9 +146,17 @@ object LiveFx {
     fun start(store: HueStore, scope: CoroutineScope, r: Room, effect: String, speed: Double = 75.0, intensity: Double = 65.0, minutes: Int = 30,
               mode: String = "stream", cfg: Map<String, String> = emptyMap()) {
         val prev = job
+        // bytter du modus i samme rom: ikke sett lysene tilbake imellom, og husk hvordan rommet var før første start
+        val switching = running.value?.first == r.id && prev?.isActive == true
+        if (switching) noRestoreGen = gen
         stop()
         fun pick() = store.state.value.lightsIn(r).filter { cfg[it.id] != "off" }.sortedBy { it.name.lowercase() }
         if (pick().isEmpty()) return
+        if (!(switching && before?.room == r.id)) {
+            val st = store.state.value
+            val sc = st.scenes.filter { it.group == r.id && it.active }.maxByOrNull { it.lastUsed }
+            before = Before(r.id, sc?.id, sc?.dynamic ?: false, st.lightsIn(r).associateBy { it.id })
+        }
         running.value = r.id to effect
         this.mode.value = mode
         this.speed.value = speed
@@ -192,13 +203,7 @@ object LiveFx {
                         stream.close()
                         streaming.value = false
                         delay(800)                             // la Bridge slippe lampene
-                        if (noRestoreGen != myGen) for (l in prior.values) {
-                            val body = JSONObject().put("on", JSONObject().put("on", l.on))
-                            if (l.on) body.put("dimming", JSONObject().put("brightness", maxOf(1.0, l.brightness)))
-                            if (l.hasColor) { val (x, y) = ColorMath.hexToXy(ColorMath.toHex(l.color)); body.put("color", JSONObject().put("xy", JSONObject().put("x", x).put("y", y))) }
-                            runCatching { store.writeLight(l.id, body, l.color, l.brightness, l.on) }
-                            delay(120)
-                        }
+                        restore(store, myGen, prior)
                         if (gen == myGen) { running.value = null; interruptWaitMs = 600 }
                     }
                 }
@@ -224,13 +229,7 @@ object LiveFx {
             } finally {
                 withContext(NonCancellable) {
                     // Ikke sett tilbake når du selv har valgt en scene eller slått av imens
-                    if (noRestoreGen != myGen) for (l in prior.values) {
-                        val body = JSONObject().put("on", JSONObject().put("on", l.on))
-                        if (l.on) body.put("dimming", JSONObject().put("brightness", maxOf(1.0, l.brightness)))
-                        if (l.hasColor) { val (x, y) = ColorMath.hexToXy(ColorMath.toHex(l.color)); body.put("color", JSONObject().put("xy", JSONObject().put("x", x).put("y", y))) }
-                        runCatching { store.writeLight(l.id, body, l.color, l.brightness, l.on) }
-                        delay(200)
-                    }
+                    restore(store, myGen, prior)
                     if (gen == myGen) running.value = null
                 }
             }
@@ -238,6 +237,25 @@ object LiveFx {
     }
 
     fun stop() { job?.cancel(); running.value = null }
+
+    /** Tilbake til scenen som var på før effekten (også dynamisk), ellers hver lampe slik den var. */
+    private suspend fun restore(store: HueStore, myGen: Int, prior: Map<String, Light>) {
+        if (noRestoreGen == myGen) return
+        val b = before
+        if (gen == myGen) before = null
+        val c = store.client
+        if (b?.scene != null && c != null && !store.demo.value) {
+            val ok = runCatching { c.put("scene", b.scene, JSONObject().put("recall", JSONObject().put("action", if (b.dynamic) "dynamic_palette" else "active"))) }.isSuccess
+            if (ok) { delay(400); runCatching { store.refresh() }; return }
+        }
+        for (l in (b?.lights?.values ?: prior.values)) {
+            val body = JSONObject().put("on", JSONObject().put("on", l.on))
+            if (l.on) body.put("dimming", JSONObject().put("brightness", maxOf(1.0, l.brightness)))
+            if (l.hasColor) { val (x, y) = ColorMath.hexToXy(ColorMath.toHex(l.color)); body.put("color", JSONObject().put("xy", JSONObject().put("x", x).put("y", y))) }
+            runCatching { store.writeLight(l.id, body, l.color, l.brightness, l.on) }
+            delay(150)
+        }
+    }
 
     /** Du valgte en scene eller slo av lyset mens effekten gikk: stopp uten å sette lysene tilbake. True hvis en gikk. */
     fun interrupt(): Boolean {

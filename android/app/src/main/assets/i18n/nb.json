@@ -754,5 +754,9 @@
 "Light strip": "Lysstripe",
 "Light bar": "Lysbar",
 "Portable lamp": "Bærbar lampe",
-"Planned light": "Planlagt lampe"
+"Planned light": "Planlagt lampe",
+"Slow – tap to stop": "Slow – trykk for å stoppe",
+"Streaming – tap to stop": "Strømmemodus – trykk for å stoppe",
+"When you stop, the lights go back to the scene you had before.": "Når du stopper, går lysene tilbake til scenen du hadde før.",
+"Streaming": "Strøm"
 }

@@ -754,5 +754,9 @@
 "Light strip": "Светодиодная лента",
 "Light bar": "Световая панель",
 "Portable lamp": "Переносная лампа",
-"Planned light": "Запланированная лампа"
+"Planned light": "Запланированная лампа",
+"Slow – tap to stop": "Slow — нажмите, чтобы остановить",
+"Streaming – tap to stop": "Стриминг — нажмите, чтобы остановить",
+"When you stop, the lights go back to the scene you had before.": "После остановки свет вернётся к прежней сцене.",
+"Streaming": "Стриминг"
 }

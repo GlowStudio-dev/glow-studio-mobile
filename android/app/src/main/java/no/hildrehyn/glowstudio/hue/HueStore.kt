@@ -32,7 +32,8 @@ data class Light(
 )
 
 data class Scene(val id: String, val name: String, val group: String, val colors: List<Color>, val lastUsed: Long = 0, val idV1: String? = null,
-                 val dynamic: Boolean = false)      // fargene ruller (dynamisk modus) akkurat nå
+                 val dynamic: Boolean = false,      // fargene ruller (dynamisk modus) akkurat nå
+                 val active: Boolean = false)       // scenen er på akkurat nå (statisk eller dynamisk)
 
 /** Sist brukte scener først, så alfabetisk. */
 fun List<Scene>.byLastUsed() = sortedWith(compareByDescending<Scene> { it.lastUsed }.thenBy { it.name.lowercase() })
@@ -330,7 +331,8 @@ class HueStore(app: Application) : AndroidViewModel(app) {
                     val bridgeUsed = runCatching { java.time.Instant.parse(x.optJSONObject("status")?.optString("last_recall") ?: "").toEpochMilli() }.getOrDefault(0L)
                     Scene(sid, x.optJSONObject("metadata")?.optString("name") ?: "", grp, cols.ifEmpty { listOf(Color(0xFFFFA040)) },
                         max(bridgeUsed, usage.getLong(sid, 0L)), x.optString("id_v1").ifEmpty { null },
-                        x.optJSONObject("status")?.optString("active") == "dynamic_palette")
+                        x.optJSONObject("status")?.optString("active") == "dynamic_palette",
+                        x.optJSONObject("status")?.optString("active") in setOf("static", "dynamic_palette"))
                 }.byName()
                 sceneActions = s.await().associate { x ->
                     x.optString("id") to (x.optJSONArray("actions") ?: JSONArray()).objs().mapNotNull { a ->

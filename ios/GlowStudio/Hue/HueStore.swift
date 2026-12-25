@@ -44,6 +44,7 @@ struct HueScene: Identifiable, Hashable {
     var idV1: String?
     var lastUsed: Double = 0
     var dynamic = false          // fargene ruller (dynamisk modus) akkurat nå
+    var active = false           // scenen er på akkurat nå (statisk eller dynamisk)
 }
 
 /// Sist brukte scener først: tidspunkt fra Bridge (status.last_recall, gjelder også Philips Hue-appen) eller fra denne appen.
@@ -416,7 +417,8 @@ final class HueStore: ObservableObject {
                 let bridgeUsed = SceneUsage.parse((s["status"] as? [String: Any])?["last_recall"] as? String)
                 return HueScene(id: id, name: name, groupId: grp, colors: cols.isEmpty ? [.orange] : cols, idV1: s["id_v1"] as? String,
                                 lastUsed: max(bridgeUsed, used[id] ?? 0),
-                                dynamic: ((s["status"] as? [String: Any])?["active"] as? String) == "dynamic_palette")
+                                dynamic: ((s["status"] as? [String: Any])?["active"] as? String) == "dynamic_palette",
+                                active: ["static", "dynamic_palette"].contains(((s["status"] as? [String: Any])?["active"] as? String) ?? ""))
             }
             self.scenes = SceneUsage.sort(self.scenes)
             var acts: [String: [String: [String: Any]]] = [:]

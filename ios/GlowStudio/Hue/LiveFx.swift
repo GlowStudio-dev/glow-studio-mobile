@@ -19,6 +19,8 @@ final class LiveFx: ObservableObject {
     private var noRestoreGen = -1     // kjøringen som ble avbrutt av deg (skal ikke sette lysene tilbake)
     private var stoppedGen = -1       // kjøringer til og med denne skal stoppe (uten Task.cancel, så tilbakestillingen får gå ferdig)
     private var doneGen = -1          // siste kjøring som er helt ferdig (lampene sluppet og satt tilbake)
+    /// Slik rommet var før effekten startet: scenen som var på (settes på igjen), ellers hver lampe.
+    private var before: (room: String, scene: String?, dynamic: Bool, lights: [HueLight])?
 
     private func alive(_ g: Int) -> Bool { gen == g && stoppedGen < g }
     /// Venter, men våkner med en gang effekten stoppes.
@@ -162,6 +164,9 @@ final class LiveFx: ObservableObject {
     /// mode: "stream" = strømmemodus (raskt, faller tilbake til vanlig om det ikke går) · "slow" = rolige overganger
     func start(_ hue: HueStore, room: HueRoom, effect: String, speed: Double = 75, intensity: Double = 65, minutes: Double = 30, mode: String = "stream") {
         let prev = task
+        // bytter du modus i samme rom: ikke sett lysene tilbake imellom, og husk hvordan rommet var før første start
+        let switching = running?.room == room.id && alive(gen)
+        if switching { noRestoreGen = gen }
         stop()
         let cfg = Self.sides(room: room.id)
         func pick() -> [HueLight] {
@@ -170,6 +175,10 @@ final class LiveFx: ObservableObject {
                 .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         }
         guard !pick().isEmpty else { return }
+        if !(switching && before?.room == room.id) {
+            let sc = hue.scenes.filter { $0.groupId == room.id && $0.active }.max { $0.lastUsed < $1.lastUsed }
+            before = (room.id, sc?.id, sc?.dynamic ?? false, room.lightIds.compactMap { hue.lights[$0] })
+        }
         running = Running(room: room.id, effect: effect)
         self.mode = mode
         self.speed = speed
@@ -227,15 +236,7 @@ final class LiveFx: ObservableObject {
                 await stream.close()
                 self?.streaming = false
                 try? await Task.sleep(nanoseconds: 800_000_000)          // la Bridge slippe lampene
-                if self?.noRestoreGen != myGen {
-                    for l in lights {
-                        var body: [String: Any] = ["on": ["on": l.on]]
-                        if l.on { body["dimming"] = ["brightness": max(1, l.brightness)] }
-                        if l.hasColor { let (x, y) = Generator.xy(l.color.hexString); body["color"] = ["xy": ["x": x, "y": y]] }
-                        await hue.writeLight(l.id, body, color: l.color, brightness: l.brightness, on: l.on)
-                        try? await Task.sleep(nanoseconds: 120_000_000)
-                    }
-                }
+                await self?.restore(hue, myGen)
                 if self?.gen == myGen { self?.running = nil; self?.interruptWaitNs = 600_000_000 }
                 return
             }
@@ -262,18 +263,31 @@ final class LiveFx: ObservableObject {
                 if wait > 0 { await self?.nap(wait, myGen) }
             }
             // Sett lysene tilbake slik de var – men ikke når du selv har valgt en scene eller slått av imens
-            for l in lights where self?.noRestoreGen != myGen {
-                var body: [String: Any] = ["on": ["on": l.on]]
-                if l.on { body["dimming"] = ["brightness": max(1, l.brightness)] }
-                if l.hasColor { let (x, y) = Generator.xy(l.color.hexString); body["color"] = ["xy": ["x": x, "y": y]] }
-                await hue.writeLight(l.id, body, color: l.color, brightness: l.brightness, on: l.on)
-                try? await Task.sleep(nanoseconds: 200_000_000)
-            }
+            await self?.restore(hue, myGen)
             if self?.gen == myGen { self?.running = nil }
         }
     }
 
     func stop() { stoppedGen = gen; running = nil }
+
+    /// Tilbake til scenen som var på før effekten (også dynamisk), ellers hver lampe slik den var.
+    private func restore(_ hue: HueStore, _ myGen: Int) async {
+        guard noRestoreGen != myGen, let b = before else { return }
+        if gen == myGen { before = nil }
+        if let sid = b.scene, let c = hue.client, !hue.demo {
+            if (try? await c.put("scene", sid, ["recall": ["action": b.dynamic ? "dynamic_palette" : "active"]])) != nil {
+                await hue.refresh()
+                return
+            }
+        }
+        for l in b.lights {
+            var body: [String: Any] = ["on": ["on": l.on]]
+            if l.on { body["dimming"] = ["brightness": max(1, l.brightness)] }
+            if l.hasColor { let (x, y) = Generator.xy(l.color.hexString); body["color"] = ["xy": ["x": x, "y": y]] }
+            await hue.writeLight(l.id, body, color: l.color, brightness: l.brightness, on: l.on)
+            try? await Task.sleep(nanoseconds: 150_000_000)
+        }
+    }
 
     /// Du valgte en scene eller slo av lyset mens effekten gikk: stopp uten å sette lysene tilbake. True hvis en gikk.
     @discardableResult

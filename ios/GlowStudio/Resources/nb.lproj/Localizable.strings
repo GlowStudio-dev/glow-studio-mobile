@@ -763,3 +763,8 @@
 "Planned lights …" = "Planlagte lamper …";
 "Planned lights" = "Planlagte lamper";
 "Planned lights don't exist on the Bridge. Use them to see how new lights would look in your home – or if you don't have Hue yet." = "Planlagte lamper finnes ikke på Bridgen. Bruk dem til å se hvordan nye lamper vil se ut i boligen – eller hvis du ikke har Hue ennå.";
+
+"Slow – tap to stop" = "Slow – trykk for å stoppe";
+"Streaming – tap to stop" = "Strømmemodus – trykk for å stoppe";
+"When you stop, the lights go back to the scene you had before." = "Når du stopper, går lysene tilbake til scenen du hadde før.";
+"Streaming" = "Strøm";

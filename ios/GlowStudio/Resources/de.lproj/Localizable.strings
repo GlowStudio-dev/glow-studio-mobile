@@ -763,3 +763,8 @@
 "Planned lights …" = "Geplante Lampen …";
 "Planned lights" = "Geplante Lampen";
 "Planned lights don't exist on the Bridge. Use them to see how new lights would look in your home – or if you don't have Hue yet." = "Geplante Lampen gibt es nicht auf der Bridge. So siehst du, wie neue Lampen bei dir aussehen würden – oder wenn du noch kein Hue hast.";
+
+"Slow – tap to stop" = "Slow – tippen zum Stoppen";
+"Streaming – tap to stop" = "Streaming – tippen zum Stoppen";
+"When you stop, the lights go back to the scene you had before." = "Beim Stoppen kehren die Lampen zur vorherigen Szene zurück.";
+"Streaming" = "Streaming";
