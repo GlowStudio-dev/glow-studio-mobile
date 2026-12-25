@@ -55,6 +55,7 @@ fun RoomScreen(store: HueStore, roomId: String, openLight: String? = null, openM
     var askNewScene by remember { mutableStateOf(false) }
     var newSceneName by remember { mutableStateOf("") }
     var sceneNote by remember { mutableStateOf<String?>(null) }
+    var sceneMenu by remember { mutableStateOf<Scene?>(null) }
     androidx.activity.compose.BackHandler(enabled = selecting) { selecting = false; selected = emptySet() }
 
     GlowBackground(lights.filter { it.on }.map { it.color }) {
@@ -86,7 +87,7 @@ fun RoomScreen(store: HueStore, roomId: String, openLight: String? = null, openM
                 if (scenes.isNotEmpty()) {
                     val last = st.activeSceneId(r)
                     item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle(tr("My scenes")) }
-                    items(scenes, key = { it.id }) { s -> SceneBubble(s, on && s.id == last, { Haptics.success(view); store.recall(s) }) }
+                    items(scenes, key = { it.id }) { s -> SceneBubble(s, on && s.id == last, { Haptics.success(view); store.recall(s) }) { Haptics.tap(view); sceneMenu = s } }
                     // Endret noen lamper etter at du valgte scenen? Lagre det inn i scenen, eller som en ny.
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -226,6 +227,7 @@ fun RoomScreen(store: HueStore, roomId: String, openLight: String? = null, openM
             if (name.isNotEmpty()) store.saveCurrentAsScene(r, name) { ok -> sceneNote = if (ok) tr("Saved «%@».", name) else tr("Could not save") }
         }, enabled = newSceneName.isNotBlank()) { Text(tr("Save")) } },
         dismissButton = { TextButton({ askNewScene = false }) { Text(tr("Cancel")) } })
+    sceneMenu?.let { s -> SceneActionsSheet(store, s, { sceneMenu = null }) { sceneNote = it } }
     if (music) MusicSheet(store, r) { music = false }
     if (showPro) ProDialog { showPro = false }
 }

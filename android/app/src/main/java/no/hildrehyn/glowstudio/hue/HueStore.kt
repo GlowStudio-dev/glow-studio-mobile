@@ -95,6 +95,12 @@ class HueStore(app: Application) : AndroidViewModel(app) {
     val savedBridges = MutableStateFlow(loadBridges())
     /** Brukeren legger til en Bridge til – den gamle er husket og kan velges igjen. */
     val adding = MutableStateFlow(false)
+    // scener med samme navn holdes like (må stå før init)
+    private var rawScenes: List<JSONObject> = emptyList()
+    private var alikeBusy = false
+    private val alike: SharedPreferences = app.getSharedPreferences("glow_scene_alike", Context.MODE_PRIVATE)
+    /** Av/på i Innstillinger (standard på) – som på PC-en og iPhone. */
+    val keepAlike = MutableStateFlow(alike.getBoolean("on", true))
 
     init {
         val ip = prefs.getString("ip", null)
@@ -325,7 +331,9 @@ class HueStore(app: Application) : AndroidViewModel(app) {
                 }
                 state.value = HueState(rooms, lights, gOn, gBri, scenes, null)
                 sceneConflicts.value = findConflicts(scenes)
+                rawScenes = s.await()
             }
+            viewModelScope.launch { keepScenesAlike(rawScenes) }
             if (link.value != null) {
                 val name = savedBridges.value.firstOrNull { it.ip == currentBridgeIp }?.title ?: "Hue Bridge"
                 setLink(Link(if (away.value) tr0("Connected to %@ via Philips Hue (away from home)").replace("%@", name)
@@ -595,6 +603,34 @@ class HueStore(app: Application) : AndroidViewModel(app) {
             if (!differs) null
             else SceneConflict(list[0].name, list, list.maxWith(compareBy<Scene>({ sceneActions[it.id]?.size ?: 0 }, { it.lastUsed })))
         }.sortedBy { it.name.lowercase() }
+
+    // ------------------------------------------------------------ scener med samme navn holdes like
+    fun setKeepAlike(on: Boolean) {
+        keepAlike.value = on; alike.edit().putBoolean("on", on).apply()
+        if (on) viewModelScope.launch { refresh() }
+    }
+
+    /** Kjøres etter hver oppdatering: gjør scener med samme navn like og lagrer det på Bridgen. */
+    private suspend fun keepScenesAlike(raw: List<JSONObject>) {
+        val c = client ?: return
+        if (demo.value || !keepAlike.value || alikeBusy || raw.isEmpty()) return
+        val snap = runCatching { JSONObject(alike.getString("snap", "{}") ?: "{}") }.getOrDefault(JSONObject())
+        val snapshot = snap.keys().asSequence().associateWith { snap.optString(it) }
+        val used = state.value.scenes.associate { it.id to it.lastUsed }
+        val todo = SceneSync.plan(raw, snapshot, used)
+        fun save(list: List<JSONObject>) {
+            val o = JSONObject(); list.forEach { o.put(it.optString("id"), SceneSync.fingerprint(it)) }
+            alike.edit().putString("snap", o.toString()).apply()
+        }
+        if (todo.isEmpty()) { save(raw); return }
+        alikeBusy = true
+        try {
+            for (ch in todo) runCatching { c.put("scene", ch.id, ch.body) }
+            runCatching { c.get("scene") }.getOrNull()?.let { save(it) }
+            setLink(Link(tr0("%lld scenes with the same name were made alike.").replace("%lld", todo.size.toString())), 3000)
+            refresh()
+        } finally { alikeBusy = false }
+    }
 
     fun otherScenes(s: Scene) = state.value.scenes.filter { it.id != s.id && fold(it.name) == fold(s.name) }
 

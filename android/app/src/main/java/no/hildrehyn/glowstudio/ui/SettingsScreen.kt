@@ -25,7 +25,7 @@ import no.hildrehyn.glowstudio.hue.MAX_BRIDGES
 import no.hildrehyn.glowstudio.tr
 
 @Composable
-fun SettingsScreen(store: HueStore, onDevices: () -> Unit = {}, onAreas: () -> Unit = {}, onWizard: () -> Unit = {}) {
+fun SettingsScreen(store: HueStore, onDevices: () -> Unit = {}, onAreas: () -> Unit = {}, onWizard: () -> Unit = {}, onLights: () -> Unit = {}) {
     val ctx = LocalContext.current
     val demo by store.demo.collectAsState()
     val st by store.state.collectAsState()
@@ -46,12 +46,14 @@ fun SettingsScreen(store: HueStore, onDevices: () -> Unit = {}, onAreas: () -> U
                 SRow(Icons.Rounded.AutoAwesome, "Glow Studio Pro", if (isPro) tr("Active") else tr("Unlock everything"),
                     tint = Color(0xFFFFC773)) { showPro = true }
             }
+            Group(tr("Appearance")) { AppearanceCard(store) }
             Group(tr("Hue Bridge")) {
                 val cur = saved.firstOrNull { it.ip == store.client?.info?.ip }
                 SRow(Icons.Rounded.Router, if (demo) tr("Demo mode") else (cur?.title ?: store.client?.info?.ip ?: "–"),
                     (if (!demo) (store.client?.info?.ip ?: "") + " · " else "") + tr("%lld lights", st.lights.size))
                 SRow(Icons.Rounded.Lightbulb, tr("Devices"), tr("%lld lights", st.lights.size), onClick = onDevices)
                 SRow(Icons.Rounded.Tv, tr("Entertainment areas"), onClick = onAreas)
+                SRow(Icons.Rounded.GridView, tr("Lights and rooms"), tr("Rename, room and zones"), onClick = onLights)
                 SRow(Icons.Rounded.AutoFixHigh, tr("Light wizard"), onClick = onWizard)
                 SRow(Icons.Rounded.Refresh, tr("Refresh")) { scope.launch { store.refresh() } }
                 SRow(Icons.Rounded.LinkOff, if (demo) tr("Leave demo mode") else tr("Forget this Bridge"), tint = Color(0xFFFF8A80)) {

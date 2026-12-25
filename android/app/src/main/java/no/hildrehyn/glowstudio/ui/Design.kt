@@ -37,14 +37,15 @@ import android.view.HapticFeedbackConstants
 
 /** Felles utseende: samme Glow Studio-stil som iPhone-appen, med Androids egne vaner (Material 3). */
 object Glow {
-    val accent = Color(0xFF8C78FF)
+    /** Aksentfargen kan velges under Innstillinger → Utseende (som på PC-en). */
+    var accent by mutableStateOf(Color(0xFF8C78FF))
     val warm = Color(0xFFFFC773)
     val bg = Color(0xFF090A0F)
     val card = Color(0x14FFFFFF)
     val cardBorder = Color(0x14FFFFFF)
 }
 
-val GlowColors = darkColorScheme(
+val GlowColors get() = darkColorScheme(
     primary = Glow.accent, onPrimary = Color.White, background = Glow.bg, surface = Color(0xFF14151C),
     onBackground = Color.White, onSurface = Color.White, surfaceVariant = Color(0xFF1E2029), secondary = Glow.warm
 )

@@ -1,0 +1,103 @@
+import Foundation
+import CryptoKit
+
+/// Hold scener med samme navn like – samme regler som PC-appen (scene_sync.py) og Android.
+/// Har du «Hvile» i både «1. etasje» og «Stue», lyser lampene de har felles likt. Endrer du den ene
+/// (her, på PC-en eller i Hue-appen), følger de andre med. Den som er endret, kjennes igjen på et
+/// fingeravtrykk vi husker fra forrige gang. Første gang brukes scenen med flest lamper.
+enum SceneSync {
+    static func fold(_ s: String) -> String {
+        s.trimmingCharacters(in: .whitespaces).folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+    }
+
+    static func actions(_ s: [String: Any]) -> [String: [String: Any]] {
+        var m: [String: [String: Any]] = [:]
+        for a in s["actions"] as? [[String: Any]] ?? [] {
+            if let lid = (a["target"] as? [String: Any])?["rid"] as? String { m[lid] = a["action"] as? [String: Any] ?? [:] }
+        }
+        return m
+    }
+
+    static func fingerprint(_ s: [String: Any]) -> String {
+        let acts = actions(s).sorted { $0.key < $1.key }.map { [$0.key, $0.value] as [Any] }
+        let obj: [Any] = [acts, s["palette"] ?? NSNull(), s["speed"] ?? NSNull()]
+        let data = (try? JSONSerialization.data(withJSONObject: obj, options: [.sortedKeys])) ?? Data()
+        return SHA256.hash(data: data).prefix(8).map { String(format: "%02x", $0) }.joined()
+    }
+
+    static func same(_ a: [String: Any], _ b: [String: Any]) -> Bool {
+        let onA = (a["on"] as? [String: Any])?["on"] as? Bool ?? true, onB = (b["on"] as? [String: Any])?["on"] as? Bool ?? true
+        if onA != onB { return false }
+        if !onA { return true }
+        if let x = (a["dimming"] as? [String: Any])?["brightness"] as? Double, let y = (b["dimming"] as? [String: Any])?["brightness"] as? Double, abs(x - y) > 3 { return false }
+        let xa = (a["color"] as? [String: Any])?["xy"] as? [String: Any], xb = (b["color"] as? [String: Any])?["xy"] as? [String: Any]
+        if (xa == nil) != (xb == nil) { return false }
+        if let xa, let xb {
+            if abs(((xa["x"] as? Double) ?? 0) - ((xb["x"] as? Double) ?? 0)) > 0.012 || abs(((xa["y"] as? Double) ?? 0) - ((xb["y"] as? Double) ?? 0)) > 0.012 { return false }
+        }
+        let ma = (a["color_temperature"] as? [String: Any])?["mirek"] as? Double, mb = (b["color_temperature"] as? [String: Any])?["mirek"] as? Double
+        if (ma == nil) != (mb == nil) { return false }
+        if let ma, let mb, abs(ma - mb) > 8 { return false }
+        return true
+    }
+
+    struct Change { let id: String; let body: [String: Any] }
+
+    static func plan(_ scenes: [[String: Any]], snapshot: [String: String], lastUsed: [String: Double] = [:]) -> [Change] {
+        var groups: [String: [[String: Any]]] = [:]
+        for s in scenes {
+            let n = fold(((s["metadata"] as? [String: Any])?["name"] as? String) ?? "")
+            if !n.isEmpty { groups[n, default: []].append(s) }
+        }
+        var out: [Change] = []
+        for (_, group) in groups where group.count > 1 {
+            let acts = Dictionary(uniqueKeysWithValues: group.map { ($0["id"] as? String ?? "", actions($0)) })
+            let changed = group.filter { s in
+                guard let id = s["id"] as? String, let old = snapshot[id] else { return false }
+                return old != fingerprint(s)
+            }
+            let pool = changed.isEmpty ? group : changed
+            guard let src = pool.max(by: { a, b in
+                let ia = a["id"] as? String ?? "", ib = b["id"] as? String ?? ""
+                let na = acts[ia]?.count ?? 0, nb = acts[ib]?.count ?? 0
+                return na != nb ? na < nb : (lastUsed[ia] ?? 0) < (lastUsed[ib] ?? 0)
+            }), let sid = src["id"] as? String, let sa = acts[sid] else { continue }
+            for t in group {
+                guard let tid = t["id"] as? String, tid != sid, var ta = acts[tid] else { continue }
+                var diff = false
+                for (lid, a) in ta { if let s = sa[lid], !same(a, s) { ta[lid] = s; diff = true } }
+                var body: [String: Any] = [:]
+                if let pal = src["palette"] as? [String: Any], !NSDictionary(dictionary: pal).isEqual(t["palette"] as? [String: Any] ?? [:]) {
+                    body["palette"] = pal
+                    if let sp = src["speed"] { body["speed"] = sp }
+                }
+                if !diff && body.isEmpty { continue }
+                body["actions"] = ta.map { ["target": ["rid": $0.key, "rtype": "light"], "action": $0.value] }
+                out.append(Change(id: tid, body: body))
+            }
+        }
+        return out
+    }
+}
+
+extension HueStore {
+    /// Kjøres etter hver oppdatering: gjør scener med samme navn like (kan slås av i Innstillinger).
+    func keepScenesAlike(_ raw: [[String: Any]]) async {
+        guard !demo, let c = client, UserDefaults.standard.object(forKey: "GlowKeepAlike") as? Bool ?? true, !alikeBusy else { return }
+        let snap = UserDefaults.standard.dictionary(forKey: "GlowAlikeSnap") as? [String: String] ?? [:]
+        let used = Dictionary(uniqueKeysWithValues: scenes.map { ($0.id, $0.lastUsed) })
+        let todo = SceneSync.plan(raw, snapshot: snap, lastUsed: used)
+        func save(_ list: [[String: Any]]) {
+            var m: [String: String] = [:]
+            for s in list { if let id = s["id"] as? String { m[id] = SceneSync.fingerprint(s) } }
+            UserDefaults.standard.set(m, forKey: "GlowAlikeSnap")
+        }
+        guard !todo.isEmpty else { save(raw); return }
+        alikeBusy = true
+        defer { alikeBusy = false }
+        for ch in todo { try? await c.put("scene", ch.id, ch.body) }
+        if let fresh = try? await c.get("scene") { save(fresh) }
+        setLink(String(localized: "\(todo.count) scenes with the same name were made alike."), hideAfter: 3)
+        await refresh()
+    }
+}

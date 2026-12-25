@@ -17,6 +17,8 @@ struct RoomDetailView: View {
     @State private var askNewScene = false
     @State private var newSceneName = ""
     @State private var sceneNote: String?
+    @State private var editingScene: HueScene?
+    @State private var renamingScene: HueScene?
     private var room: HueRoom? { hue.rooms.first { $0.id == roomId } }
 
     var body: some View {
@@ -61,16 +63,7 @@ struct RoomDetailView: View {
                                 ForEach(scenes) { s in
                                     Button { Haptics.success(); withAnimation { hue.recall(s) } } label: { SceneBubble(scene: s, active: on && s.id == last) }
                                         .buttonStyle(PressableStyle())
-                                        .contextMenu {
-                                            Button { save(s, room) } label: {
-                                                Label(String(localized: "Save the lights as they are now"), systemImage: "square.and.arrow.down")
-                                            }
-                                            if !hue.otherScenes(sameNameAs: s).isEmpty {
-                                                Button { Task { _ = await hue.makeScenesLike(s); Haptics.success() } } label: {
-                                                    Label(String(localized: "Make all «\(s.name)» scenes like this one"), systemImage: "equal.circle")
-                                                }
-                                            }
-                                        }
+                                        .contextMenu { SceneMenuItems(scene: s, editing: $editingScene, renaming: $renamingScene, note: $sceneNote) }
                                 }
                             }
                             // Endret noen lamper etter at du valgte scenen? Lagre det inn i scenen, eller som en ny.
@@ -191,6 +184,7 @@ struct RoomDetailView: View {
             .navigationBarTitleDisplayMode(.large)
             .sheet(isPresented: $showMusic) { MusicView(room: room) }
             .sheet(isPresented: $showPro) { ProView() }
+            .sceneSheets(editing: $editingScene, renaming: $renamingScene, note: $sceneNote)
             .alert(String(localized: "New scene"), isPresented: $askNewScene) {
                 TextField(String(localized: "Name"), text: $newSceneName)
                 Button(String(localized: "Save")) {
@@ -269,6 +263,7 @@ struct LightTile: View {
     let light: HueLight
     var roomId: String? = nil
     @State private var open = false
+    @State private var manage = false
     private var autoOpen: Bool { UserDefaults.standard.string(forKey: "GlowLight") == light.id }
 
     var body: some View {
@@ -304,7 +299,9 @@ struct LightTile: View {
             return true
         }
         .task { if autoOpen { try? await Task.sleep(nanoseconds: 600_000_000); open = true } }
+        .sheet(isPresented: $manage) { LampEditSheet(lightId: light.id) }
         .contextMenu {
+            Button { manage = true } label: { Label(String(localized: "Rename, room and zones"), systemImage: "pencil") }
             Button { hue.identify(light.id) } label: { Label(String(localized: "Blink"), systemImage: "light.beacon.max") }
             if !light.effects.isEmpty {
                 Menu {

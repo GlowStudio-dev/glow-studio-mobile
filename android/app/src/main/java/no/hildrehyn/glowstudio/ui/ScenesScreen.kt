@@ -37,6 +37,9 @@ fun ScenesScreen(store: HueStore, onStudio: () -> Unit, onTemplates: () -> Unit)
     var fixing by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val keepAlike by store.keepAlike.collectAsState()
+    var query by remember { mutableStateOf("") }
+    var importing by remember { mutableStateOf(false) }
     fun roomName(s: Scene) = st.rooms.firstOrNull { it.id == s.group }?.name ?: ""
     GlowBackground(st.lights.values.filter { it.on }.map { it.color }) {
         LazyVerticalGrid(
@@ -44,8 +47,17 @@ fun ScenesScreen(store: HueStore, onStudio: () -> Unit, onTemplates: () -> Unit)
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.fillMaxSize().statusBarsPadding()
         ) {
-            item(span = { GridItemSpan(maxLineSpan) }) { Text(tr("Scenes"), fontSize = 34.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp)) }
-            if (conflicts.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(tr("Scenes"), fontSize = 34.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    IconButton({ importing = true }) { Icon(Icons.Rounded.Download, tr("Import scene")) }
+                }
+            }
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text(tr("Search scenes …")) },
+                    leadingIcon = { Icon(Icons.Rounded.Search, null) }, singleLine = true, shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+            }
+            if (!keepAlike && conflicts.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(tr("Scenes with the same name are different"), color = Color(0xFFFFB74D), fontWeight = FontWeight.SemiBold)
                     conflicts.forEach { c ->
@@ -68,7 +80,8 @@ fun ScenesScreen(store: HueStore, onStudio: () -> Unit, onTemplates: () -> Unit)
             item { CreateCard(Icons.Rounded.AutoAwesome, tr("Scene studio"), tr("Describe a mood"), Glow.accent, onStudio) }
             item { CreateCard(Icons.Rounded.Palette, tr("Templates"), tr("Ready-made moods"), Glow.warm, onTemplates) }
             for (r in st.rooms) {
-                val sc = st.scenes.filter { it.group == r.id }
+                val q = query.trim()
+                val sc = st.scenes.filter { it.group == r.id && (q.isEmpty() || it.name.contains(q, true) || r.name.contains(q, true)) }
                 if (sc.isEmpty()) continue
                 item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle(r.name) }
                 items(sc, key = { it.id }) { s ->
@@ -80,20 +93,8 @@ fun ScenesScreen(store: HueStore, onStudio: () -> Unit, onTemplates: () -> Unit)
             }
         }
     }
-    confirm?.let { s ->
-        AlertDialog(onDismissRequest = { confirm = null },
-            title = { Text(tr("Delete scene?")) }, text = { Text(s.name) },
-            confirmButton = { TextButton({ store.deleteScene(s); confirm = null }) { Text(tr("Delete")) } },
-            dismissButton = {
-                Row {
-                    if (store.otherScenes(s).isNotEmpty()) TextButton({
-                        confirm = null
-                        scope.launch { val n = store.makeScenesLike(s); msg = tr("%lld scenes updated on the Bridge – they are now the same in every app.", n) }
-                    }) { Text(tr("Make all like this")) }
-                    TextButton({ confirm = null }) { Text(tr("Cancel")) }
-                }
-            })
-    }
+    confirm?.let { s -> SceneActionsSheet(store, s, { confirm = null }) { msg = it } }
+    if (importing) ImportSceneDialog(store) { n -> importing = false; if (n != null) msg = tr("Saved «%@».", n) }
 }
 
 @Composable
@@ -116,7 +117,16 @@ fun MoodPage(store: HueStore, title: String, onBack: () -> Unit, top: @Composabl
     var mood by remember { mutableStateOf<Mood?>(null) }
     var roomId by remember { mutableStateOf(st.rooms.firstOrNull()?.id) }
     var saved by remember { mutableStateOf<String?>(null) }
+    var harmony by remember { mutableStateOf(Harmony.STYLE) }
+    var seed by remember { mutableLongStateOf(System.nanoTime()) }
     val room = st.rooms.firstOrNull { it.id == roomId }
+    // fargeharmoni som på PC-en: stilens egne farger, eller analoge, komplementære, triade, monokrom, overrask meg
+    fun tryIt(r: Room, m: Mood): Map<String, Pair<String, Double>>? {
+        if (harmony == Harmony.STYLE) { store.applyMood(r, m); return null }
+        val d = Harmony.drafts(st.lightsIn(r), harmony, m, seed)
+        d.forEach { (id, v) -> store.setLightHex(id, v.first); store.setLight(id, v.second) }
+        return d
+    }
     GlowBackground(mood?.colors?.map { ColorMath.hex(it) } ?: emptyList()) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             TopAppBar(title = { Text(title, fontWeight = FontWeight.Bold) },
@@ -137,11 +147,20 @@ fun MoodPage(store: HueStore, title: String, onBack: () -> Unit, top: @Composabl
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(st.rooms) { r -> FilterChip(selected = r.id == roomId, onClick = { roomId = r.id }, label = { Text(r.name) }) }
                     }
+                    Spacer(Modifier.height(8.dp))
+                    Text(tr("Colour harmony"), fontSize = 13.sp, color = Color.White.copy(alpha = 0.6f))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(Harmony.values().toList()) { h -> FilterChip(selected = h == harmony, onClick = { harmony = h; seed = System.nanoTime(); room?.let { tryIt(it, m) } }, label = { Text(tr(h.en)) }) }
+                    }
                     Spacer(Modifier.height(12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Button(onClick = { room?.let { store.applyMood(it, m) } }, enabled = room != null, modifier = Modifier.weight(1f)) { Text(tr("Try it")) }
+                        Button(onClick = { room?.let { tryIt(it, m) } }, enabled = room != null, modifier = Modifier.weight(1f)) { Text(tr("Try it")) }
                         OutlinedButton(onClick = {
-                            room?.let { r -> store.applyMood(r, m); store.saveScene(r, tr(m.en)) { ok -> saved = if (ok) tr("Saved as a scene") else tr("Could not save") } }
+                            room?.let { r ->
+                                val d = tryIt(r, m)
+                                val done = { ok: Boolean -> saved = if (ok) tr("Saved as a scene") else tr("Could not save") }
+                                if (d == null) store.saveScene(r, tr(m.en), done) else store.saveDrafts(r, tr(m.en), d, done)
+                            }
                         }, enabled = room != null, modifier = Modifier.weight(1f)) { Text(tr("Save as scene")) }
                     }
                     saved?.let { Text(it, Modifier.padding(top = 8.dp), color = Glow.warm) }

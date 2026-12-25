@@ -27,10 +27,12 @@ import no.hildrehyn.glowstudio.tr
 fun HomeScreen(store: HueStore, onScenes: () -> Unit = {}, onRoom: (Room) -> Unit) {
     val view = androidx.compose.ui.platform.LocalView.current
     val st by store.state.collectAsState()
+    val favIds = Favorites.ids(androidx.compose.ui.platform.LocalContext.current)
     val demo by store.demo.collectAsState()
     val away by store.away.collectAsState()
     val onLights = st.lights.values.filter { it.on }
     GlowBackground(onLights.map { it.color }) {
+        HomeBackgroundImage()
         LazyVerticalGrid(
             columns = GridCells.Adaptive(330.dp),
             contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 100.dp),
@@ -56,7 +58,9 @@ fun HomeScreen(store: HueStore, onScenes: () -> Unit = {}, onRoom: (Room) -> Uni
                     if (demo) item { GlowChip(Icons.Rounded.AutoAwesome, tr("Demo"), Glow.accent) }
                 }
             }
-            val roomScenes = st.scenes.take(8)
+            // favorittene dine først (stjerne i scenemenyen), så de du har brukt sist
+            val favs = favIds
+            val roomScenes = (st.scenes.filter { it.id in favs } + st.scenes.filter { it.id !in favs }).take(8)
             if (roomScenes.isNotEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle(tr("Scenes")) }
                 item(span = { GridItemSpan(maxLineSpan) }) {

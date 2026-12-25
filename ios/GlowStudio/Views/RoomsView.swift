@@ -42,6 +42,13 @@ struct RoomsView: View {
                 .padding(.horizontal, 16)
                 .padding(.bottom, 30)
             }
+            .background {
+                // eget bakgrunnsbilde på Hjem (Innstillinger → Utseende), som på PC-en
+                if let img = HomeBackground.image {
+                    Image(uiImage: img).resizable().scaledToFill().ignoresSafeArea().opacity(0.35)
+                        .overlay(LinearGradient(colors: [.black.opacity(0.2), .black.opacity(0.75)], startPoint: .top, endPoint: .bottom).ignoresSafeArea())
+                }
+            }
             .glowPage(hue.glowColors)
             .navigationTitle(String(localized: "Home"))
             .navigationDestination(for: String.self) { id in
@@ -106,7 +113,10 @@ struct RoomsView: View {
             SectionTitle(text: String(localized: "Scenes"))
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 10) {
-                    ForEach(hue.scenes.prefix(12)) { s in
+                    // favorittene dine først (stjerne i scenemenyen), så de du har brukt sist
+                    let favs = Favorites.ids
+                    let list = hue.scenes.filter { favs.contains($0.id) } + hue.scenes.filter { !favs.contains($0.id) }
+                    ForEach(list.prefix(12)) { s in
                         Button { withAnimation { hue.recall(s) } } label: { ScenePill(scene: s, room: hue.rooms.first { $0.id == s.groupId }?.name) }
                             .buttonStyle(PressableStyle())
                     }

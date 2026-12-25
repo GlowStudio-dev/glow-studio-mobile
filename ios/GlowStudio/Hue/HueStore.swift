@@ -101,6 +101,7 @@ final class HueStore: ObservableObject {
     @Published var savedBridges: [SavedBridge] = HueStore.loadSavedBridges()
     @Published var adding = false
     @Published var demoVacation: [String] = []      // ferie-modus i demomodus (lagres ikke)
+    var alikeBusy = false                            // holder scener med samme navn like akkurat nå
 
     init() { HueStoreRef.store = self }
 
@@ -408,6 +409,8 @@ final class HueStore: ObservableObject {
             }
             sceneActions = acts
             sceneConflicts = findSceneConflicts()
+            let rawScenes = scenes
+            Task { await self.keepScenesAlike(rawScenes) }
             error = nil
             if linkText != nil || !hasLoaded {
                 let name = (bridge?.name ?? "").isEmpty ? "Hue Bridge" : bridge!.name!

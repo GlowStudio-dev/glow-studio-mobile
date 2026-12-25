@@ -6,6 +6,11 @@ struct ScenesView: View {
     @State private var path: [String] = UserDefaults.standard.string(forKey: "GlowSub").map { [$0] } ?? []
     @State private var fixing: String?
     @State private var fixedMessage: String?
+    @State private var query = ""
+    @State private var editing: HueScene?
+    @State private var renaming: HueScene?
+    @State private var importing = false
+    @AppStorage("GlowKeepAlike") private var keepAlike = true
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -23,11 +28,12 @@ struct ScenesView: View {
                     }
                     .buttonStyle(PressableStyle())
 
-                    if !hue.sceneConflicts.isEmpty { conflicts }
+                    if !keepAlike && !hue.sceneConflicts.isEmpty { conflicts }
                     if let m = fixedMessage { Label(m, systemImage: "checkmark.circle.fill").font(.footnote).foregroundStyle(.green) }
 
                     ForEach(hue.rooms) { room in
-                        let scenes = hue.scenes.filter { $0.groupId == room.id }
+                        let q = query.trimmingCharacters(in: .whitespaces)
+                        let scenes = hue.scenes.filter { $0.groupId == room.id && (q.isEmpty || $0.name.localizedCaseInsensitiveContains(q) || room.name.localizedCaseInsensitiveContains(q)) }
                         if !scenes.isEmpty {
                             VStack(alignment: .leading, spacing: 10) {
                                 HStack(spacing: 8) {
@@ -39,16 +45,7 @@ struct ScenesView: View {
                                     ForEach(scenes) { s in
                                         Button { withAnimation { hue.recall(s) } } label: { SceneCard(scene: s) }
                                             .buttonStyle(PressableStyle())
-                                            .contextMenu {
-                                                if !hue.otherScenes(sameNameAs: s).isEmpty {
-                                                    Button { Task { await makeLike(s) } } label: {
-                                                        Label(String(localized: "Make all «\(s.name)» scenes like this one"), systemImage: "equal.circle")
-                                                    }
-                                                }
-                                                Button(role: .destructive) { Task { await hue.deleteScene(s) } } label: {
-                                                    Label(String(localized: "Delete scene"), systemImage: "trash")
-                                                }
-                                            }
+                                            .contextMenu { SceneMenuItems(scene: s, editing: $editing, renaming: $renaming, note: $fixedMessage) }
                                     }
                                 }
                             }
@@ -68,6 +65,15 @@ struct ScenesView: View {
                 if v == "templates" { TemplatesView() } else { StudioView() }
             }
             .refreshable { await hue.refresh() }
+            .searchable(text: $query, prompt: String(localized: "Search scenes …"))
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { importing = true } label: { Image(systemName: "square.and.arrow.down") }
+                        .accessibilityLabel(String(localized: "Import scene"))
+                }
+            }
+            .sheet(isPresented: $importing) { ImportSceneSheet() }
+            .sceneSheets(editing: $editing, renaming: $renaming, note: $fixedMessage)
         }
     }
 }

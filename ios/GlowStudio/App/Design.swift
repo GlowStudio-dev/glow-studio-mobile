@@ -4,7 +4,8 @@ import UIKit
 /// Felles utseende for hele appen, i samme ånd som Apple Hjem: mørk bakgrunn med myke farger fra lyset,
 /// glassfliser, avrundede hjørner og tydelige ikoner.
 enum Theme {
-    static let accent = Color(red: 0.55, green: 0.47, blue: 1.0)
+    /// Aksentfargen du har valgt under Innstillinger → Utseende (som på PC-en).
+    static var accent: Color { AccentChoice.current }
     static let warm = Color(red: 1.0, green: 0.78, blue: 0.45)
     static let panel = Color(white: 1, opacity: 0.07)
     static let panelStrong = Color(white: 1, opacity: 0.12)

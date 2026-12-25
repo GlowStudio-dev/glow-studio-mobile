@@ -1,0 +1,405 @@
+package no.hildrehyn.glowstudio.ui
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.graphics.BitmapFactory
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import no.hildrehyn.glowstudio.hue.*
+import no.hildrehyn.glowstudio.tr
+import java.io.File
+import kotlinx.coroutines.launch
+
+private val Dim = Color.White.copy(alpha = 0.55f)
+
+// ------------------------------------------------------------ utseende (som på PC-en)
+object Appearance {
+    val accents = listOf(
+        Triple("violet", "Violet", Color(0xFF8C78FF)), Triple("aurora", "Aurora", Color(0xFF2ED99E)),
+        Triple("fjord", "Fjord", Color(0xFF3D9EFF)), Triple("midnight", "Midnight sun", Color(0xFFFFA838)),
+        Triple("rose", "Rose", Color(0xFFFF5C99)))
+    var accentKey by mutableStateOf("violet")
+    var background by mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null)
+    private fun p(ctx: Context) = ctx.getSharedPreferences("glow_appearance", Context.MODE_PRIVATE)
+    fun bgFile(ctx: Context) = File(ctx.filesDir, "home_background.jpg")
+    fun load(ctx: Context) {
+        accentKey = p(ctx).getString("accent", "violet") ?: "violet"
+        Glow.accent = accents.firstOrNull { it.first == accentKey }?.third ?: accents[0].third
+        background = runCatching { BitmapFactory.decodeFile(bgFile(ctx).path)?.asImageBitmap() }.getOrNull()
+    }
+    fun setAccent(ctx: Context, key: String) { p(ctx).edit().putString("accent", key).apply(); load(ctx) }
+    fun setBackground(ctx: Context, uri: android.net.Uri?) {
+        if (uri == null) bgFile(ctx).delete()
+        else runCatching {
+            val bmp = ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) } ?: return@runCatching
+            val scale = minOf(1f, 1600f / maxOf(bmp.width, bmp.height))
+            val small = android.graphics.Bitmap.createScaledBitmap(bmp, (bmp.width * scale).toInt(), (bmp.height * scale).toInt(), true)
+            bgFile(ctx).outputStream().use { small.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, it) }
+        }
+        load(ctx)
+    }
+}
+
+/** Bakgrunnsbildet du har valgt for Hjem, nedtonet bak innholdet. */
+@Composable
+fun HomeBackgroundImage() {
+    Appearance.background?.let { img ->
+        Box(Modifier.fillMaxSize()) {
+            Image(img, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = 0.35f)
+            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0x33000000), Color(0xCC000000)))))
+        }
+    }
+}
+
+@Composable
+fun AppearanceCard(store: HueStore) {
+    val ctx = LocalContext.current
+    val keep by store.keepAlike.collectAsState()
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) Appearance.setBackground(ctx, uri) }
+    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Appearance.accents.forEach { (k, _, c) ->
+                Box(Modifier.size(32.dp).clip(CircleShape).background(c)
+                    .then(if (Appearance.accentKey == k) Modifier.border(3.dp, Color.White, CircleShape) else Modifier)
+                    .clickable { Appearance.setAccent(ctx, k) })
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton({ pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Text(tr("Background image on Home")) }
+            if (Appearance.background != null) TextButton({ Appearance.setBackground(ctx, null) }) { Text(tr("Remove background image"), color = Color(0xFFFF8A80)) }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(tr("Keep scenes with the same name alike"), Modifier.weight(1f))
+            Switch(keep, { store.setKeepAlike(it) })
+        }
+        Text(tr("If you have “Relax” in both “Ground floor” and “Living room”, the lights they share look the same. Change one – here, on the PC or in the Hue app – and the others follow."),
+            fontSize = 12.sp, color = Dim)
+    }
+}
+
+// ------------------------------------------------------------ scener: meny, redigering, import
+/** Langt trykk på en scene: alt du kan gjøre med den (som på PC-en). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SceneActionsSheet(store: HueStore, s: Scene, onDismiss: () -> Unit, onNote: (String) -> Unit = {}) {
+    val ctx = LocalContext.current
+    val st by store.state.collectAsState()
+    var edit by remember { mutableStateOf(false) }
+    var rename by remember { mutableStateOf(false) }
+    var copy by remember { mutableStateOf(false) }
+    var del by remember { mutableStateOf(false) }
+    var fav by remember { mutableStateOf(Favorites.has(ctx, s.id)) }
+    val room = st.rooms.firstOrNull { it.id == s.group }
+    val scope = rememberCoroutineScope()
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Color(0xFF14151C)) {
+        Column(Modifier.padding(bottom = 24.dp)) {
+            Text(s.name, Modifier.padding(horizontal = 20.dp, vertical = 6.dp), fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            room?.let { Text(it.name, Modifier.padding(horizontal = 20.dp), color = Dim) }
+            SheetRow(if (fav) Icons.Rounded.StarBorder else Icons.Rounded.Star, if (fav) tr("Remove from favourites") else tr("Add to favourites")) {
+                Favorites.toggle(ctx, s.id); fav = !fav
+            }
+            SheetRow(Icons.Rounded.AutoAwesome, tr("Activate dynamic")) { store.recallDynamic(s); onDismiss() }
+            SheetRow(Icons.Rounded.Tune, tr("Edit scene")) { edit = true }
+            SheetRow(Icons.Rounded.Edit, tr("Rename")) { rename = true }
+            if (room != null) SheetRow(Icons.Rounded.Save, tr("Save the lights as they are now")) {
+                store.updateScene(s, room) { ok -> onNote(if (ok) tr("Saved «%@».", s.name) else tr("Could not save")) }; onDismiss()
+            }
+            SheetRow(Icons.Rounded.ContentCopy, tr("Copy to")) { copy = true }
+            SheetRow(Icons.Rounded.Share, tr("Share scene")) {
+                store.rawScene(s.id) { raw ->
+                    val code = raw?.let { SceneShare.code(it, s.name) }
+                    if (code != null) {
+                        (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Glow Studio", code))
+                        val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, code)
+                        ctx.startActivity(android.content.Intent.createChooser(send, tr("Share scene")))
+                        onNote(tr("The scene code is copied. Send it to someone with Glow Studio."))
+                    }
+                }
+            }
+            if (store.otherScenes(s).isNotEmpty()) SheetRow(Icons.Rounded.DragHandle, tr("Make all like this")) {
+                scope.launch { val n = store.makeScenesLike(s); onNote(tr("%lld scenes updated on the Bridge – they are now the same in every app.", n)) }; onDismiss()
+            }
+            SheetRow(Icons.Rounded.Delete, tr("Delete scene"), Color(0xFFFF8A80)) { del = true }
+        }
+    }
+    if (edit) SceneEditorDialog(store, s) { edit = false; onDismiss() }
+    if (rename) {
+        var name by remember { mutableStateOf(s.name) }
+        AlertDialog(onDismissRequest = { rename = false }, title = { Text(tr("Rename")) },
+            text = { OutlinedTextField(name, { name = it.take(32) }, Modifier.fillMaxWidth(), label = { Text(tr("Name")) }, singleLine = true) },
+            confirmButton = { TextButton({ store.renameScene(s, name) { ok -> if (!ok) onNote(tr("Could not save")) }; rename = false; onDismiss() }, enabled = name.isNotBlank()) { Text(tr("Save")) } },
+            dismissButton = { TextButton({ rename = false }) { Text(tr("Cancel")) } })
+    }
+    if (copy) AlertDialog(onDismissRequest = { copy = false }, title = { Text(tr("Copy to")) },
+        text = {
+            LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                item { ListItem(headlineContent = { Text(tr("All rooms"), fontWeight = FontWeight.SemiBold) }, colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    modifier = Modifier.clickable { copy = false; onDismiss(); store.copySceneEverywhere(s) { n -> onNote(tr("Added to %lld rooms.", n)) } }) }
+                items(st.rooms.filter { it.id != s.group }) { r ->
+                    ListItem(headlineContent = { Text(r.name) }, leadingContent = { Icon(Symbols.room(r.archetype, r.isZone), null) },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        modifier = Modifier.clickable { copy = false; onDismiss(); store.copyScene(s, r) { ok -> onNote(if (ok) tr("«%@» was added to %@.", s.name, r.name) else tr("Could not save")) } })
+                }
+            }
+        },
+        confirmButton = { TextButton({ copy = false }) { Text(tr("Cancel")) } })
+    if (del) AlertDialog(onDismissRequest = { del = false }, title = { Text(tr("Delete scene?")) }, text = { Text(s.name) },
+        confirmButton = { TextButton({ store.deleteScene(s); del = false; onDismiss() }) { Text(tr("Delete"), color = Color(0xFFFF8A80)) } },
+        dismissButton = { TextButton({ del = false }) { Text(tr("Cancel")) } })
+}
+
+@Composable
+private fun SheetRow(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, tint: Color = Color.White, f: () -> Unit) =
+    ListItem(headlineContent = { Text(text, color = tint) }, leadingContent = { Icon(icon, null, tint = tint) },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent), modifier = Modifier.clickable(onClick = f))
+
+/** Rediger en scene lampe for lampe: av/på, lysstyrke og farge – lagres på Bridgen. */
+@Composable
+fun SceneEditorDialog(store: HueStore, s: Scene, onDone: () -> Unit) {
+    val st by store.state.collectAsState()
+    var name by remember { mutableStateOf(s.name) }
+    var lamps by remember { mutableStateOf<Map<String, SceneLamp>>(emptyMap()) }
+    var live by remember { mutableStateOf(false) }
+    var picking by remember { mutableStateOf<String?>(null) }
+    val palette = listOf("FF3B30", "FF9500", "FFCC00", "34C759", "00C7BE", "32ADE6", "007AFF", "5856D6", "AF52DE", "FF2D55", "FFB46B", "FFD6A0", "FFFFFF")
+    LaunchedEffect(s.id) {
+        store.rawScene(s.id) { raw ->
+            val m = mutableMapOf<String, SceneLamp>()
+            if (raw != null) for ((lid, a) in SceneSync.actions(raw)) {
+                val xy = a.optJSONObject("color")?.optJSONObject("xy")
+                val mk = a.optJSONObject("color_temperature")?.optDouble("mirek")?.takeIf { !it.isNaN() }
+                val hex = when { xy != null -> ColorMath.toHex(ColorMath.xy(xy.optDouble("x"), xy.optDouble("y"))); mk != null -> ColorMath.toHex(ColorMath.mirek(mk)); else -> "FFD6A0" }
+                m[lid] = SceneLamp(hex, a.optJSONObject("dimming")?.optDouble("brightness", 70.0) ?: 70.0, a.optJSONObject("on")?.optBoolean("on", true) ?: true)
+            } else st.rooms.firstOrNull { it.id == s.group }?.let { r ->       // demo
+                st.lightsIn(r).forEachIndexed { i, l -> m[l.id] = SceneLamp(ColorMath.toHex(s.colors[i % s.colors.size]), l.brightness, true) }
+            }
+            lamps = m
+        }
+    }
+    fun change(id: String, d: SceneLamp) { lamps = lamps + (id to d); if (live) store.previewLamp(id, d) }
+    AlertDialog(onDismissRequest = onDone, title = { Text(tr("Edit scene")) },
+        text = {
+            Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(name, { name = it.take(32) }, Modifier.fillMaxWidth(), label = { Text(tr("Name")) }, singleLine = true)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(tr("Show on the lights while I adjust"), Modifier.weight(1f), fontSize = 14.sp); Switch(live, { live = it })
+                }
+                lamps.entries.sortedBy { st.lights[it.key]?.name ?: "" }.forEach { (id, d) ->
+                    val l = st.lights[id] ?: return@forEach
+                    Column(Modifier.fillMaxWidth().glassCard(corner = 14.dp).padding(10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(l.name, Modifier.weight(1f), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Box(Modifier.size(28.dp).clip(CircleShape).background(ColorMath.hex(d.hex)).clickable { picking = if (picking == id) null else id })
+                            Spacer(Modifier.width(8.dp))
+                            Switch(d.on, { change(id, d.copy(on = it)) })
+                        }
+                        if (picking == id) Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            palette.forEach { h -> Box(Modifier.size(20.dp).clip(CircleShape).background(ColorMath.hex(h)).clickable { change(id, d.copy(hex = h)); picking = null }) }
+                        }
+                        Slider(d.bri.toFloat(), { change(id, d.copy(bri = it.toDouble())) }, valueRange = 1f..100f, enabled = d.on)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton({ store.saveSceneEdit(s, name, lamps) { }; onDone() }, enabled = lamps.isNotEmpty()) { Text(tr("Save")) } },
+        dismissButton = { TextButton(onDone) { Text(tr("Cancel")) } })
+}
+
+/** Lim inn en scenekode som noen har delt (fra PC-en eller en telefon). */
+@Composable
+fun ImportSceneDialog(store: HueStore, onDone: (String?) -> Unit) {
+    val ctx = LocalContext.current
+    val st by store.state.collectAsState()
+    var code by remember { mutableStateOf("") }
+    var room by remember { mutableStateOf(st.rooms.firstOrNull()?.id) }
+    var err by remember { mutableStateOf<String?>(null) }
+    AlertDialog(onDismissRequest = { onDone(null) }, title = { Text(tr("Import scene")) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(tr("Paste a scene code someone shared from Glow Studio (PC or phone)."), fontSize = 13.sp, color = Dim)
+                OutlinedTextField(code, { code = it }, Modifier.fillMaxWidth(), placeholder = { Text("GLOW1:…") }, maxLines = 4)
+                TextButton({ code = (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).primaryClip?.getItemAt(0)?.text?.toString() ?: code }) { Text(tr("Paste")) }
+                LazyColumn(Modifier.heightIn(max = 200.dp)) {
+                    items(st.rooms) { r ->
+                        Row(Modifier.fillMaxWidth().clickable { room = r.id }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(room == r.id, { room = r.id }); Text(r.name)
+                        }
+                    }
+                }
+                err?.let { Text(it, color = Color(0xFFFF8A80), fontSize = 13.sp) }
+            }
+        },
+        confirmButton = { TextButton({
+            val r = st.rooms.firstOrNull { it.id == room } ?: return@TextButton
+            if (SceneShare.decode(code) == null) { err = tr("That doesn't look like a Glow Studio scene code."); return@TextButton }
+            store.importShared(code, r) { n -> if (n != null) onDone(n) else err = tr("Could not save") }
+        }, enabled = code.isNotBlank() && room != null) { Text(tr("Add")) } },
+        dismissButton = { TextButton({ onDone(null) }) { Text(tr("Cancel")) } })
+}
+
+// ------------------------------------------------------------ lamper og rom
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LightsAndRoomsScreen(store: HueStore, onBack: () -> Unit) {
+    val st by store.state.collectAsState()
+    var lamp by remember { mutableStateOf<String?>(null) }
+    var group by remember { mutableStateOf<Room?>(null) }
+    var newGroup by remember { mutableStateOf<Boolean?>(null) }
+    val rooms = st.rooms.filter { !it.isZone }; val zones = st.rooms.filter { it.isZone }
+    val inRoom = rooms.flatMap { it.lightIds }.toSet()
+    val loose = st.lights.values.filter { it.id !in inRoom }.sortedBy { it.name }
+    GlowBackground(emptyList()) {
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            TopAppBar(title = { Text(tr("Lights and rooms"), fontWeight = FontWeight.Bold) },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, tr("Back")) } },
+                actions = {
+                    TextButton({ newGroup = false }) { Text("+ " + tr("New room")) }
+                    TextButton({ newGroup = true }) { Text("+ " + tr("New zone")) }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent))
+            LazyColumn(contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 100.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                fun section(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector, g: Room?, ls: List<Light>) {
+                    item(key = "h-" + (g?.id ?: "loose")) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(icon, null, tint = Dim); Spacer(Modifier.width(8.dp))
+                            Text(title, Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                            if (g != null) TextButton({ group = g }) { Text(tr("Edit")) }
+                        }
+                    }
+                    item(key = "b-" + (g?.id ?: "loose")) {
+                        Column(Modifier.fillMaxWidth().glassCard()) {
+                            ls.sortedBy { it.name }.forEach { l ->
+                                ListItem(headlineContent = { Text(l.name) },
+                                    leadingContent = { Icon(Symbols.light(l.archetype), null, tint = if (l.on) l.color else Dim) },
+                                    trailingContent = { Icon(Icons.Rounded.ChevronRight, null, tint = Dim) },
+                                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                                    modifier = Modifier.clickable { lamp = l.id })
+                            }
+                        }
+                    }
+                }
+                rooms.forEach { section(it.name, Symbols.room(it.archetype), it, st.lightsIn(it)) }
+                if (loose.isNotEmpty()) section(tr("Not in a room"), Icons.Rounded.Lightbulb, null, loose)
+                zones.forEach { section(it.name, Symbols.room(it.archetype, true), it, st.lightsIn(it)) }
+            }
+        }
+    }
+    lamp?.let { LampEditDialog(store, it) { lamp = null } }
+    group?.let { g -> GroupEditDialog(store, g, g.isZone) { group = null } }
+    newGroup?.let { z -> GroupEditDialog(store, null, z) { newGroup = null } }
+}
+
+/** Én lampe: nytt navn, rom, soner og blink. */
+@Composable
+fun LampEditDialog(store: HueStore, id: String, onDone: () -> Unit) {
+    val st by store.state.collectAsState()
+    val l = st.lights[id] ?: return onDone()
+    var name by remember { mutableStateOf(l.name) }
+    var note by remember { mutableStateOf<String?>(null) }
+    val current = st.roomOf(id)?.id
+    AlertDialog(onDismissRequest = onDone, title = { Text(l.name) },
+        text = {
+            Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(name, { name = it.take(32) }, Modifier.fillMaxWidth(), label = { Text(tr("Name")) }, singleLine = true)
+                OutlinedButton({ store.renameLight(id, name) { ok -> note = if (ok) tr("Saved.") else tr("Could not save") } }, enabled = name.isNotBlank() && name != l.name) {
+                    Text(tr("Save the name"))
+                }
+                Text(tr("Room"), fontWeight = FontWeight.SemiBold)
+                (listOf<Room?>(null) + st.rooms.filter { !it.isZone }).forEach { r ->
+                    Row(Modifier.fillMaxWidth().clickable { store.moveLight(id, r?.id) { ok -> note = if (ok) tr("Saved.") else tr("Could not save") } },
+                        verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(current == r?.id, { store.moveLight(id, r?.id) { ok -> note = if (ok) tr("Saved.") else tr("Could not save") } })
+                        Text(r?.name ?: tr("Not in a room"))
+                    }
+                }
+                val zones = st.rooms.filter { it.isZone }
+                if (zones.isNotEmpty()) {
+                    Text(tr("Zones"), fontWeight = FontWeight.SemiBold)
+                    zones.forEach { z ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(id in z.lightIds, { on -> store.setInZone(id, z.id, on) { ok ->
+                                note = if (ok) tr("Saved.") else tr("A zone needs at least one light. Delete the zone instead.") } })
+                            Text(z.name)
+                        }
+                    }
+                }
+                TextButton({ store.identify(id) }) { Text(tr("Blink to find")) }
+                note?.let { Text(it, fontSize = 12.sp, color = Dim) }
+            }
+        },
+        confirmButton = { TextButton(onDone) { Text(tr("Done")) } })
+}
+
+private val TYPES = listOf("living_room" to "Living room", "kitchen" to "Kitchen", "dining" to "Dining room", "bedroom" to "Bedroom",
+    "kids_bedroom" to "Kids' room", "bathroom" to "Bathroom", "office" to "Office", "hallway" to "Hallway", "garage" to "Garage",
+    "terrace" to "Terrace", "garden" to "Garden", "other" to "Other")
+
+/** Nytt eller eksisterende rom / sone: navn, type, lamper og slett. */
+@Composable
+fun GroupEditDialog(store: HueStore, g: Room?, zone: Boolean, onDone: () -> Unit) {
+    val st by store.state.collectAsState()
+    var name by remember { mutableStateOf(g?.name ?: "") }
+    var type by remember { mutableStateOf(g?.archetype?.ifEmpty { "other" } ?: if (zone) "other" else "living_room") }
+    var chosen by remember { mutableStateOf(setOf<String>()) }
+    var confirmDel by remember { mutableStateOf(false) }
+    var err by remember { mutableStateOf<String?>(null) }
+    AlertDialog(onDismissRequest = onDone,
+        title = { Text(g?.name ?: if (zone) tr("New zone") else tr("New room")) },
+        text = {
+            Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(name, { name = it.take(32) }, Modifier.fillMaxWidth(), label = { Text(tr("Name")) }, singleLine = true)
+                Text(tr("Type"), fontWeight = FontWeight.SemiBold)
+                androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(TYPES) { (k, en) -> FilterChip(type == k, { type = k }, label = { Text(tr(en)) }, leadingIcon = { Icon(Symbols.room(k), null, Modifier.size(16.dp)) }) }
+                }
+                if (g == null) {
+                    Text(tr("Lights"), fontWeight = FontWeight.SemiBold)
+                    st.lights.values.sortedBy { it.name }.forEach { l ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(l.id in chosen, { chosen = if (it) chosen + l.id else chosen - l.id }); Text(l.name)
+                        }
+                    }
+                } else TextButton({ confirmDel = true }) { Text(if (zone) tr("Delete zone") else tr("Delete room"), color = Color(0xFFFF8A80)) }
+                err?.let { Text(it, color = Color(0xFFFF8A80), fontSize = 13.sp) }
+            }
+        },
+        confirmButton = { TextButton({
+            if (zone && g == null && chosen.isEmpty()) { err = tr("Choose at least one light for the zone."); return@TextButton }
+            if (g != null) store.renameGroup(g, name, type) { }
+            else store.createGroup(zone, name, type, chosen.toList()) { }
+            onDone()
+        }, enabled = name.isNotBlank()) { Text(tr("Save")) } },
+        dismissButton = { TextButton(onDone) { Text(tr("Cancel")) } })
+    if (confirmDel && g != null) AlertDialog(onDismissRequest = { confirmDel = false }, title = { Text(tr("Delete «%@»?", g.name)) },
+        text = { Text(tr("The lights are kept. Scenes in it are deleted.")) },
+        confirmButton = { TextButton({ store.deleteGroup(g) { }; confirmDel = false; onDone() }) { Text(tr("Delete"), color = Color(0xFFFF8A80)) } },
+        dismissButton = { TextButton({ confirmDel = false }) { Text(tr("Cancel")) } })
+}
