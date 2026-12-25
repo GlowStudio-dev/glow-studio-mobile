@@ -486,3 +486,14 @@
 "Midnight sun" = "Midnight sun";
 "Scenes with the same name" = "Scenes with the same name";
 "Keep them alike automatically" = "Keep them alike automatically";
+
+/* Autogenerator */
+"Create scenes automatically" = "Create scenes automatically";
+"Create the scenes" = "Create the scenes";
+"Creating scenes …" = "Creating scenes …";
+"The room already has all the suggestions." = "The room already has all the suggestions.";
+"Glow Studio creates scenes that suit %@: white light for the whole day and colour moods. They are saved on the Bridge, so they also appear in the Hue app and on the PC." = "Glow Studio creates scenes that suit %@: white light for the whole day and colour moods. They are saved on the Bridge, so they also appear in the Hue app and on the PC.";
+"%lld scenes created in %@." = "%lld scenes created in %@.";
+"Read" = "Read";
+"Dimmed" = "Dimmed";
+"Nightlight" = "Nightlight";

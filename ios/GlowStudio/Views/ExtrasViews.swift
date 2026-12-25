@@ -146,9 +146,16 @@ struct RoomSceneExtras: View {
     @State private var photo: PhotosPickerItem?
     @State private var note: String?
     @AppStorage("GlowSpatial") private var spatial = false
+    @State private var auto = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
+            Button { auto = true } label: {
+                Label(String(localized: "Create scenes automatically"), systemImage: "wand.and.stars")
+                    .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).padding(.vertical, 11)
+                    .glassCard(tint: Theme.accent.opacity(0.25), corner: 16)
+            }
+            .buttonStyle(.plain)
             HStack(spacing: 10) {
                 Menu {
                     let here = Set(hue.scenes.filter { $0.groupId == room.id }.map { $0.name.lowercased() })
@@ -181,6 +188,7 @@ struct RoomSceneExtras: View {
             Toggle(String(localized: "Spread colours by position (My home)"), isOn: $spatial).font(.caption)
             if let note { Text(note).font(.caption).foregroundStyle(.secondary) }
         }
+        .sheet(isPresented: $auto) { AutoScenesSheet(room: room) { note = $0 } }
         .onChange(of: photo) { _, item in
             guard let item else { return }
             Task {

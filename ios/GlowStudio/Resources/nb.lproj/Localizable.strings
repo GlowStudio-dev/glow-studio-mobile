@@ -685,3 +685,14 @@
 "Violet" = "Fiolett";
 "Scenes with the same name" = "Scener med samme navn";
 "Keep them alike automatically" = "Hold dem like automatisk";
+
+/* Autogenerator */
+"Create scenes automatically" = "Lag scener automatisk";
+"Create the scenes" = "Lag scenene";
+"Creating scenes …" = "Lager scener …";
+"The room already has all the suggestions." = "Rommet har allerede alle forslagene.";
+"Glow Studio creates scenes that suit %@: white light for the whole day and colour moods. They are saved on the Bridge, so they also appear in the Hue app and on the PC." = "Glow Studio lager scener som passer %@: hvitt lys for hele døgnet og fargestemninger. De lagres på Bridgen, så de finnes også i Hue-appen og på PC-en.";
+"%lld scenes created in %@." = "%lld scener er laget i %@.";
+"Read" = "Les";
+"Dimmed" = "Dempet";
+"Nightlight" = "Nattlys";

@@ -407,3 +407,38 @@ fun GroupEditDialog(store: HueStore, g: Room?, zone: Boolean, onDone: () -> Unit
         confirmButton = { TextButton({ store.deleteGroup(g) { }; confirmDel = false; onDone() }) { Text(tr("Delete"), color = Color(0xFFFF8A80)) } },
         dismissButton = { TextButton({ confirmDel = false }) { Text(tr("Cancel")) } })
 }
+
+// ------------------------------------------------------------ autogenerator for scener
+@Composable
+fun AutoScenesDialog(store: HueStore, r: Room, onDone: (String?) -> Unit) {
+    val st by store.state.collectAsState()
+    val items = remember(r.id) {
+        AutoScenes.plan(r.archetype, java.util.Calendar.getInstance().get(java.util.Calendar.MONTH) + 1,
+            st.scenes.filter { it.group == r.id }.map { it.name }) { tr(it) }
+    }
+    var chosen by remember { mutableStateOf(items.map { it.id }.toSet()) }
+    var busy by remember { mutableStateOf(false) }
+    AlertDialog(onDismissRequest = { onDone(null) }, title = { Text(tr("Create scenes automatically")) },
+        text = {
+            Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(tr("Glow Studio creates scenes that suit %@: white light for the whole day and colour moods. They are saved on the Bridge, so they also appear in the Hue app and on the PC.", r.name),
+                    fontSize = 13.sp, color = Dim)
+                if (items.isEmpty()) Text(tr("The room already has all the suggestions."))
+                items.forEach { item ->
+                    Row(Modifier.fillMaxWidth().clickable { chosen = if (item.id in chosen) chosen - item.id else chosen + item.id }, verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(item.id in chosen, { on -> chosen = if (on) chosen + item.id else chosen - item.id })
+                        val cols = AutoScenes.preview(item)
+                        Box(Modifier.size(40.dp, 20.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(6.dp))
+                            .background(androidx.compose.ui.graphics.Brush.horizontalGradient(if (cols.size > 1) cols else cols + cols)))
+                        Spacer(Modifier.width(10.dp))
+                        Text(item.name)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton({
+            busy = true
+            store.createAutoScenes(items.filter { it.id in chosen }, r) { n -> onDone(tr("%lld scenes created in %@.", n, r.name)) }
+        }, enabled = !busy && chosen.isNotEmpty()) { Text(tr("Create the scenes")) } },
+        dismissButton = { TextButton({ onDone(null) }) { Text(tr("Cancel")) } })
+}

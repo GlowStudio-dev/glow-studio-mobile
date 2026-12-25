@@ -685,3 +685,14 @@
 "Violet" = "Violeta";
 "Scenes with the same name" = "Cenas com o mesmo nome";
 "Keep them alike automatically" = "Mantê-las iguais automaticamente";
+
+/* Autogenerator */
+"Create scenes automatically" = "Criar cenas automaticamente";
+"Create the scenes" = "Criar as cenas";
+"Creating scenes …" = "A criar cenas …";
+"The room already has all the suggestions." = "A divisão já tem todas as sugestões.";
+"Glow Studio creates scenes that suit %@: white light for the whole day and colour moods. They are saved on the Bridge, so they also appear in the Hue app and on the PC." = "O Glow Studio cria cenas adequadas a %@: luz branca para o dia todo e ambientes de cor. São guardadas na Bridge, por isso também aparecem na app Hue e no PC.";
+"%lld scenes created in %@." = "%lld cenas criadas em %@.";
+"Read" = "Ler";
+"Dimmed" = "Atenuado";
+"Nightlight" = "Luz de presença";

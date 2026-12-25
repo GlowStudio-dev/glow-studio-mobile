@@ -205,7 +205,9 @@ fun RoomSceneExtras(store: HueStore, r: Room) {
         val name = tr("Photo") + " " + java.text.SimpleDateFormat("d.M HH:mm", java.util.Locale.getDefault()).format(java.util.Date())
         store.saveDrafts(r, name, drafts) { ok -> note = if (ok) tr("Saved «%@».", name) else tr("Could not save") }
     }
+    var auto by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        PillButton("✨ " + tr("Create scenes automatically"), Modifier.fillMaxWidth(), accent = true) { auto = true }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(Modifier.weight(1f)) {
                 PillButton(tr("From another room"), Modifier.fillMaxWidth()) { menu = true }
@@ -238,6 +240,7 @@ fun RoomSceneExtras(store: HueStore, r: Room) {
         }
         note?.let { Text(it, fontSize = 12.sp, color = Muted) }
     }
+    if (auto) AutoScenesDialog(store, r) { msg -> auto = false; if (msg != null) note = msg }
 }
 
 // ------------------------------------------------------------ lampeveiviser

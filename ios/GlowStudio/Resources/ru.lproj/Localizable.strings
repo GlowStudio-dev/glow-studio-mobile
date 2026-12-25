@@ -685,3 +685,14 @@
 "Violet" = "Фиолетовый";
 "Scenes with the same name" = "Сцены с одинаковым именем";
 "Keep them alike automatically" = "Автоматически держать одинаковыми";
+
+/* Autogenerator */
+"Create scenes automatically" = "Создать сцены автоматически";
+"Create the scenes" = "Создать сцены";
+"Creating scenes …" = "Создаём сцены …";
+"The room already has all the suggestions." = "В комнате уже есть все предложенные сцены.";
+"Glow Studio creates scenes that suit %@: white light for the whole day and colour moods. They are saved on the Bridge, so they also appear in the Hue app and on the PC." = "Glow Studio создаёт сцены для «%@»: белый свет на весь день и цветные настроения. Они сохраняются на Bridge, поэтому видны и в приложении Hue, и на ПК.";
+"%lld scenes created in %@." = "Создано сцен в «%@»: %lld.";
+"Read" = "Чтение";
+"Dimmed" = "Приглушённый";
+"Nightlight" = "Ночник";
