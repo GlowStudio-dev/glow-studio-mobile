@@ -4,6 +4,7 @@ import SwiftUI
 struct AutomationView: View {
     @EnvironmentObject var hue: HueStore
     @State private var schedules: [GlowSchedule] = []
+    @State private var hueAutos: [Extras.HueAutomation] = []
     @State private var editing: GlowSchedule?
     @State private var loading = false
     @State private var message: String?
@@ -62,7 +63,7 @@ struct AutomationView: View {
                                 }
                             }
                     }
-                    HueAutomationRows()            // automasjoner laget i Hue-appen (f.eks. utelys), i samme liste
+                    HueAutomationRows(items: $hueAutos)            // automasjoner laget i Hue-appen (f.eks. utelys), i samme liste
                     Button { editing = GlowSchedule(group: hue.rooms.first?.id) } label: {
                         HStack(spacing: 12) {
                             IconBadge(symbol: "plus", color: Theme.accent, size: 36)
@@ -198,6 +199,8 @@ struct AutomationView: View {
     private func reload() async {
         loading = true
         schedules = await hue.loadSchedules()
+        // hentes her (ikke i radene selv): en tom liste i SwiftUI starter aldri .task, så utelyset dukket aldri opp
+        hueAutos = await hue.loadHueAutomations()
         loading = false
     }
 

@@ -6,7 +6,7 @@ import PhotosUI
 /// – vises som tidsplanene, i samme liste. Trykk for å se hvilke lys de gjelder.
 struct HueAutomationRows: View {
     @EnvironmentObject var hue: HueStore
-    @State private var items: [Extras.HueAutomation] = []
+    @Binding var items: [Extras.HueAutomation]
     @State private var open: Extras.HueAutomation?
 
     var body: some View {
@@ -21,7 +21,6 @@ struct HueAutomationRows: View {
                 .buttonStyle(.plain)
             }
         }
-        .task { items = await hue.loadHueAutomations() }
         .sheet(item: $open) { a in HueAutomationDetail(item: a) }
     }
 
