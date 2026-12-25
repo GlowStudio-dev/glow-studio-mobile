@@ -107,6 +107,7 @@ final class DeepScanner: ObservableObject {
     }
 
     /// Start blinking: lampene i rommet lyser sterkt én og én (resten svakt), mens du scanner.
+    @MainActor
     func startBlinking(_ lights: [HueLight], hue: HueStore) {
         stopBlinking()
         guard !lights.isEmpty, !hue.demo else { return }
@@ -129,6 +130,7 @@ final class DeepScanner: ObservableObject {
         }
     }
 
+    @MainActor
     func stopBlinking() {
         blinkTask?.cancel(); blinkTask = nil; blinkIndex = nil
         guard let hue = blinkHue else { return }
