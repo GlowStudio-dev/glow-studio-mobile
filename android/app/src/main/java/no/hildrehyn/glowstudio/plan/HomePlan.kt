@@ -154,6 +154,9 @@ object LampStyle {
 /** «Min bolig»: lagres i appen som home_plan.json. */
 class HomeStore(ctx: Context) {
     private val file = File(ctx.filesDir, "home_plan.json")
+    /** Bilder av vegger og gulv (fra scanning eller kamerarullen). */
+    val texDir = File(ctx.filesDir, "scans").apply { mkdirs() }
+    private val resolver = ctx.contentResolver
     val plan = MutableStateFlow(runCatching { PlanJson.parse(file.readText()) }.getOrDefault(HomePlan()))
     val floorIndex = MutableStateFlow(0)
     private var demo = false
@@ -212,6 +215,37 @@ class HomeStore(ctx: Context) {
         fun inside(x: Double, y: Double) = x >= r.x - 0.01 && x <= r.x + r.w + 0.01 && y >= r.y - 0.01 && y <= r.y + r.h + 0.01
         f.copy(rooms = f.rooms - r, lamps = f.lamps.filterNot { inside(it.x, it.y) },
             walls = f.walls.filterNot { inside(it.x1, it.y1) && inside(it.x2, it.y2) && f.rooms.none { o -> o.id != r.id && o.x <= it.x1 && it.x1 <= o.x + o.w && o.y <= it.y1 && it.y1 <= o.y + o.h } })
+    }
+
+    /** Lagrer et bilde fra kamerarullen nedskalert (maks 1600 px) og gir filnavnet. */
+    private fun savePhoto(uri: android.net.Uri, prefix: String): String? = runCatching {
+        val bmp = resolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it) } ?: return null
+        val k = minOf(1f, 1600f / maxOf(bmp.width, bmp.height))
+        val small = android.graphics.Bitmap.createScaledBitmap(bmp, (bmp.width * k).toInt().coerceAtLeast(1), (bmp.height * k).toInt().coerceAtLeast(1), true)
+        val name = "$prefix-photo-${newId()}.jpg"
+        File(texDir, name).outputStream().use { small.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, it) }
+        name
+    }.getOrNull()
+
+    private fun near(a: Double, b: Double) = kotlin.math.abs(a - b) < 0.02
+    private fun sameWall(w: Wall, x1: Double, y1: Double, x2: Double, y2: Double) =
+        (near(w.x1, x1) && near(w.y1, y1) && near(w.x2, x2) && near(w.y2, y2)) || (near(w.x1, x2) && near(w.y1, y2) && near(w.x2, x1) && near(w.y2, y1))
+
+    /** Legger et bilde på en vegg i 3D. */
+    fun setWallPhoto(x1: Double, y1: Double, x2: Double, y2: Double, uri: android.net.Uri) {
+        val name = savePhoto(uri, "wall") ?: return
+        updateFloor { f -> f.copy(walls = f.walls.map { if (sameWall(it, x1, y1, x2, y2)) it.copy(tex = name) else it }) }
+    }
+
+    /** Legger et bilde på gulvet i et rom. */
+    fun setFloorPhoto(roomId: String, uri: android.net.Uri) {
+        val name = savePhoto(uri, "floor") ?: return
+        updateRoom(roomId) { it.copy(extra = JSONObject(it.extra.toString()).put("floorTex", name)) }
+    }
+
+    fun removeSurfacePhoto(wall: DoubleArray?, roomId: String?) {
+        if (roomId != null) updateRoom(roomId) { it.copy(extra = JSONObject(it.extra.toString()).apply { remove("floorTex") }) }
+        if (wall != null) updateFloor { f -> f.copy(walls = f.walls.map { if (sameWall(it, wall[0], wall[1], wall[2], wall[3])) it.copy(tex = null) else it }) }
     }
 
     fun linkRoom(id: String, gids: List<String>) = updateFloor { f -> f.copy(rooms = f.rooms.map { if (it.id == id) it.withGids(gids) else it }) }

@@ -696,3 +696,14 @@
 "Read" = "Les";
 "Dimmed" = "Dempet";
 "Nightlight" = "Nattlys";
+
+/* 3D: bilder og forhåndsvisning */
+"Preview" = "Forhåndsvisning";
+"Use" = "Bruk";
+"Preview scene" = "Forhåndsvis scene";
+"Choose photo …" = "Velg bilde …";
+"Remove photo" = "Fjern bildet";
+"Use a photo you took with the camera, so the 3D view looks like your home." = "Bruk et bilde du har tatt med kameraet, så 3D-visningen ser ut som hjemmet ditt.";
+"Photo on the floor" = "Bilde på gulvet";
+"Photo on the wall" = "Bilde på veggen";
+"Tip: hold your finger on a wall or floor to put your own photo on it." = "Tips: hold fingeren på en vegg eller et gulv for å legge på ditt eget bilde.";

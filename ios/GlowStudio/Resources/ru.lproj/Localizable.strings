@@ -696,3 +696,14 @@
 "Read" = "Чтение";
 "Dimmed" = "Приглушённый";
 "Nightlight" = "Ночник";
+
+/* 3D: bilder og forhåndsvisning */
+"Preview" = "Предпросмотр";
+"Use" = "Применить";
+"Preview scene" = "Предпросмотр сцены";
+"Choose photo …" = "Выбрать фото …";
+"Remove photo" = "Убрать фото";
+"Use a photo you took with the camera, so the 3D view looks like your home." = "Используйте снимок с камеры, чтобы 3D-вид был похож на ваш дом.";
+"Photo on the floor" = "Фото на полу";
+"Photo on the wall" = "Фото на стене";
+"Tip: hold your finger on a wall or floor to put your own photo on it." = "Совет: удерживайте палец на стене или полу, чтобы наложить своё фото.";

@@ -185,6 +185,48 @@ final class HomeStore: ObservableObject {
         try? FileManager.default.removeItem(at: file)
     }
 
+    /// Legger et bilde (fra kamerarullen) på en vegg i 3D. Veggene lages fra rommene først hvis boligen ikke er scannet.
+    func setWallPhoto(x1: Double, y1: Double, x2: Double, y2: Double, image: UIImage) {
+        guard plan.floors.indices.contains(floorIndex), let file = Self.savePhoto(image, prefix: "wall") else { return }
+        var f = plan.floors[floorIndex]
+        if (f.walls ?? []).isEmpty { f.walls = wallSegments(f).map { Wall($0.x1, $0.y1, $0.x2, $0.y2, $0.kind) } }
+        func near(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 0.02 }
+        if let i = f.walls?.firstIndex(where: { (near($0.x1, x1) && near($0.y1, y1) && near($0.x2, x2) && near($0.y2, y2)) ||
+                                                 (near($0.x1, x2) && near($0.y1, y2) && near($0.x2, x1) && near($0.y2, y1)) }) {
+            f.walls?[i].tex = file
+        }
+        plan.floors[floorIndex] = f
+        save()
+    }
+
+    /// Legger et bilde (fra kamerarullen) på gulvet i et rom.
+    func setFloorPhoto(roomId: String, image: UIImage) {
+        guard plan.floors.indices.contains(floorIndex), let file = Self.savePhoto(image, prefix: "floor"),
+              let i = plan.floors[floorIndex].rooms.firstIndex(where: { $0.id == roomId }) else { return }
+        plan.floors[floorIndex].rooms[i].floorTex = file
+        save()
+    }
+
+    func removeSurfacePhoto(wall: (Double, Double, Double, Double)?, roomId: String?) {
+        guard plan.floors.indices.contains(floorIndex) else { return }
+        if let rid = roomId, let i = plan.floors[floorIndex].rooms.firstIndex(where: { $0.id == rid }) { plan.floors[floorIndex].rooms[i].floorTex = nil }
+        if let w = wall, let i = plan.floors[floorIndex].walls?.firstIndex(where: { abs($0.x1 - w.0) < 0.02 && abs($0.y1 - w.1) < 0.02 && abs($0.x2 - w.2) < 0.02 && abs($0.y2 - w.3) < 0.02 }) {
+            plan.floors[floorIndex].walls?[i].tex = nil
+        }
+        save()
+    }
+
+    /// Lagrer bildet nedskalert (maks 1600 px) som JPEG i scan-mappen og gir filnavnet.
+    nonisolated static func savePhoto(_ img: UIImage, prefix: String) -> String? {
+        let scale = min(1, 1600 / max(img.size.width, img.size.height))
+        let size = CGSize(width: img.size.width * scale, height: img.size.height * scale)
+        let small = UIGraphicsImageRenderer(size: size).image { _ in img.draw(in: CGRect(origin: .zero, size: size)) }
+        guard let d = small.jpegData(compressionQuality: 0.82) else { return nil }
+        let name = "\(prefix)-photo-\(PlanID.new()).jpg"
+        do { try d.write(to: scans.appendingPathComponent(name), options: .atomic) } catch { return nil }
+        return name
+    }
+
     /// Sletter ett rom fra etasjen som vises.
     func removeRoom(_ id: String) {
         guard plan.floors.indices.contains(floorIndex) else { return }

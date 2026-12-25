@@ -70,6 +70,18 @@ fun PlanScreen(store: HueStore, home: HomeStore, start3D: Boolean = false, start
     var msg by remember { mutableStateOf<String?>(null) }
     val cam = remember { Camera3D() }
     var walking by remember { mutableStateOf(startWalk) }
+    var previewScene by remember { mutableStateOf<Scene?>(null) }        // scenen som forhåndsvises i 3D
+    var photoTarget by remember { mutableStateOf<Surface3D?>(null) }      // veggen/gulvet som skal få et bilde
+    var pickFor by remember { mutableStateOf<Surface3D?>(null) }
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        val t = pickFor; pickFor = null
+        if (uri != null && t != null) {
+            when (t) {
+                is Surface3D.WallS -> home.setWallPhoto(t.x1, t.y1, t.x2, t.y2, uri)
+                is Surface3D.FloorS -> home.setFloorPhoto(t.roomId, uri)
+            }
+        }
+    }
 
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) msg = try {
@@ -140,7 +152,9 @@ fun PlanScreen(store: HueStore, home: HomeStore, start3D: Boolean = false, start
                 items(plan.floors.size) { i -> FilterChip(i == fi, { home.floorIndex.value = i }, { Text(plan.floors[i].name) }) }
             }
             Box(Modifier.weight(1f).fillMaxWidth().padding(8.dp).clip(RoundedCornerShape(22.dp)).background(Color(0x66000000))) {
-                if (show3D) Plan3D(store, home, floor, st, cam, walking, selected) { selected = it }
+                if (show3D) Plan3D(store, home, floor, st, cam, walking, selected,
+                    preview = previewScene?.let { store.sceneLook(it) }, onSurface = { photoTarget = it }) { selected = it }
+                if (show3D && !walking) ScenePreviewBar(store, st, previewScene, { previewScene = it }, Modifier.align(Alignment.TopStart).padding(10.dp))
                 else Plan2D(store, home, floor, st, selected, { selected = it }, { roomMenu = it }, shapeRoom)
                 if (show3D && walking) WalkStick(cam, Modifier.align(Alignment.BottomStart).padding(18.dp))
             }
@@ -166,9 +180,23 @@ fun PlanScreen(store: HueStore, home: HomeStore, start3D: Boolean = false, start
                     Icon(Icons.Rounded.ChevronRight, null)
                 }
             }
+            if (show3D && !walking) Text(tr("Tip: hold your finger on a wall or floor to put your own photo on it."),
+                fontSize = 11.sp, color = Color.White.copy(alpha = 0.45f), modifier = Modifier.padding(horizontal = 16.dp))
             Text(if (show3D) tr("Drag to turn, pinch to zoom. Tap a lamp to turn it on or off, hold it to choose it.") else tr("Tap a lamp to turn it on or off, drag it to move it, and hold it for more. Tap a room to link it to a Hue room."),
                 fontSize = 11.sp, color = Color.White.copy(alpha = 0.45f), modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
         }
+    }
+
+    photoTarget?.let { t ->
+        AlertDialog(onDismissRequest = { photoTarget = null },
+            title = { Text(if (t is Surface3D.FloorS) tr("Photo on the floor") else tr("Photo on the wall")) },
+            text = { Text(tr("Use a photo you took with the camera, so the 3D view looks like your home.")) },
+            confirmButton = { TextButton({ pickFor = t; photoTarget = null
+                photoPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Text(tr("Choose photo …")) } },
+            dismissButton = { TextButton({
+                when (t) { is Surface3D.WallS -> home.removeSurfacePhoto(doubleArrayOf(t.x1, t.y1, t.x2, t.y2), null); is Surface3D.FloorS -> home.removeSurfacePhoto(null, t.roomId) }
+                photoTarget = null
+            }) { Text(tr("Remove photo"), color = Color(0xFFFF8A80)) } })
     }
 
     if (adding) AddRoomDialog(st, { adding = false }) { name, w, h, ch, gids ->
@@ -331,8 +359,21 @@ private fun Plan2D(store: HueStore, home: HomeStore, floor: Floor, st: HueState,
 
 // ------------------------------------------------------------------ 3D
 @Composable
-private fun Plan3D(store: HueStore, home: HomeStore, floor: Floor, st: HueState, cam: Camera3D, walking: Boolean, selected: String?, onSelect: (String?) -> Unit) {
+private fun Plan3D(store: HueStore, home: HomeStore, floor: Floor, st: HueState, cam: Camera3D, walking: Boolean, selected: String?,
+                   preview: Map<String, Triple<Color, Double, Boolean>>? = null, onSurface: (Surface3D) -> Unit = {}, onSelect: (String?) -> Unit) {
     var frame by remember { mutableIntStateOf(0) }
+    // bilder av vegger og gulv lastes én gang (nedskalert)
+    val texCache = remember { mutableMapOf<String, android.graphics.Bitmap?>() }
+    Render3D.texture = { name -> texCache.getOrPut(name) {
+        runCatching {
+            val f = java.io.File(home.texDir, name)
+            val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeFile(f.path, o)
+            var k = 1; while (maxOf(o.outWidth, o.outHeight) / k > 1024) k *= 2
+            android.graphics.BitmapFactory.decodeFile(f.path, android.graphics.BitmapFactory.Options().apply { inSampleSize = k })
+        }.getOrNull()
+    } }
+    Render3D.preview = preview
     var hits by remember { mutableStateOf<Map<String, Offset>>(emptyMap()) }
     val b = floor.bounds
     LaunchedEffect(floor.id) { cam.target = V3((b[0] + b[2]) / 2, (b[1] + b[3]) / 2, 0.0); cam.dist = max(b[2] - b[0], b[3] - b[1]) * 1.35 + 2; frame++ }
@@ -369,7 +410,10 @@ private fun Plan3D(store: HueStore, home: HomeStore, floor: Floor, st: HueState,
             }
         }
         .pointerInput(Unit) {
-            detectTapGestures(onLongPress = { o -> onSelect(hits.minByOrNull { (it.value - o).getDistance() }?.takeIf { (it.value - o).getDistance() < 48f }?.key) }) { o ->
+            detectTapGestures(onLongPress = { o ->
+                val lid = hits.minByOrNull { (it.value - o).getDistance() }?.takeIf { (it.value - o).getDistance() < 48f }?.key
+                if (lid == null) Render3D.surfaceAt(o)?.let(onSurface) else onSelect(lid)        // hold på vegg/gulv: legg på et bilde
+            }) { o ->
                 val lid = hits.minByOrNull { (it.value - o).getDistance() }?.takeIf { (it.value - o).getDistance() < 48f }?.key
                 if (lid != null) store.toggleLight(lid) else onSelect(null)            // trykk: av/på, hold: velg lampen
             }
@@ -501,4 +545,35 @@ private fun RoomMenu(store: HueStore, home: HomeStore, r: PlanRoom, st: HueState
     if (confirmDelete) AlertDialog(onDismissRequest = { confirmDelete = false }, title = { Text(tr("Delete room?")) }, text = { Text(r.name) },
         confirmButton = { TextButton({ home.removeRoom(r.id); confirmDelete = false; onDismiss() }) { Text(tr("Delete")) } },
         dismissButton = { TextButton({ confirmDelete = false }) { Text(tr("Cancel")) } })
+}
+
+
+/** Forhåndsvis en scene i 3D før du velger den – lampene i 3D viser scenen, de ekte lampene endres ikke. */
+@Composable
+private fun ScenePreviewBar(store: HueStore, st: HueState, current: Scene?, onChange: (Scene?) -> Unit, modifier: Modifier) {
+    var open by remember { mutableStateOf(false) }
+    Box(modifier) {
+        if (current != null) {
+            Row(Modifier.background(Color(0xCC14151C), RoundedCornerShape(50)).padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.padding(end = 8.dp)) {
+                    Text(tr("Preview"), fontSize = 10.sp, color = Color.White.copy(alpha = 0.6f))
+                    Text(current.name, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1)
+                }
+                Button({ store.recall(current); onChange(null) }, contentPadding = PaddingValues(horizontal = 12.dp)) { Text(tr("Use")) }
+                IconButton({ onChange(null) }) { Icon(Icons.Rounded.Close, tr("Cancel")) }
+            }
+        } else {
+            FilledTonalButton({ open = true }) { Icon(Icons.Rounded.Visibility, null); Spacer(Modifier.width(6.dp)); Text(tr("Preview scene")) }
+            DropdownMenu(open, { open = false }) {
+                st.rooms.forEach { r ->
+                    val list = st.scenes.filter { it.group == r.id }
+                    if (list.isNotEmpty()) {
+                        Text(r.name.uppercase(), fontSize = 11.sp, color = Color.White.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+                        list.forEach { sc -> DropdownMenuItem({ Text(sc.name) }, { open = false; onChange(sc) }) }
+                    }
+                }
+            }
+        }
+    }
 }

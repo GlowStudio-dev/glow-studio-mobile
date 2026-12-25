@@ -1,5 +1,6 @@
 import SwiftUI
 import RoomPlan
+import PhotosUI
 
 /// «Min bolig»: planløsningen sett ovenfra med lyset i hvert rom – samme plan som på PC-en.
 struct PlanView: View {
@@ -15,6 +16,11 @@ struct PlanView: View {
     @State private var drag: DragTarget?
     @State private var show3D = UserDefaults.standard.bool(forKey: "GlowPlan3D")
     @State private var selected3D: String?
+    @State private var previewScene: HueScene?           // scenen som forhåndsvises i 3D (lyset endres ikke)
+    @State private var photoTarget: PlanSurface?         // veggen/gulvet som skal få et bilde
+    @State private var photoItem: PhotosPickerItem?
+    @State private var pickPhoto = false
+    @State private var surfaceMenu = false
     @State private var walking = UserDefaults.standard.bool(forKey: "GlowWalk")
     @State private var walkInput = WalkInput()
     @State private var selectedRoom: String?          // rommet som viser hjørnene i redigering
@@ -35,7 +41,10 @@ struct PlanView: View {
                     }
                     Group {
                         if show3D {
-                            Plan3DView(floor: f, selected: $selected3D, walking: $walking, input: walkInput)
+                            Plan3DView(floor: f, selected: $selected3D, walking: $walking, input: walkInput,
+                                       preview: previewScene.map { hue.sceneLook($0) },
+                                       onSurface: { s in photoTarget = s; surfaceMenu = true })
+                                .overlay(alignment: .topLeading) { if !walking { scenePreviewControl } }
                                 .overlay(alignment: .bottom) {
                                     if walking {
                                         HStack(alignment: .bottom) {
@@ -81,6 +90,10 @@ struct PlanView: View {
                     .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(.white.opacity(0.1)))
                     .overlay(alignment: .top) { modeSwitch }
                     .padding(.horizontal)
+                    if show3D && !walking {
+                        Text(String(localized: "Tip: hold your finger on a wall or floor to put your own photo on it."))
+                            .font(.caption2).foregroundStyle(.secondary).padding(.horizontal)
+                    }
                     if editing && !show3D { roomTools(f) }
                     else if !show3D {
                         Text(String(localized: "Tap a lamp to turn it on or off, and drag it to move it. Tap a room to turn the whole room on or off."))
@@ -131,6 +144,26 @@ struct PlanView: View {
                 Button(String(localized: "Cancel"), role: .cancel) { confirmDeleteRoom = nil }
             }
             .fullScreenCover(isPresented: $scanning) { ScanRoomView() }
+            .confirmationDialog(photoTargetTitle, isPresented: $surfaceMenu, titleVisibility: .visible) {
+                Button(String(localized: "Choose photo …")) { pickPhoto = true }
+                Button(String(localized: "Remove photo"), role: .destructive) {
+                    switch photoTarget {
+                    case .wall(let a, let b, let c, let d): home.removeSurfacePhoto(wall: (a, b, c, d), roomId: nil)
+                    case .floor(let rid): home.removeSurfacePhoto(wall: nil, roomId: rid)
+                    case nil: break
+                    }
+                    photoTarget = nil
+                }
+                Button(String(localized: "Cancel"), role: .cancel) { photoTarget = nil }
+            } message: { Text(String(localized: "Use a photo you took with the camera, so the 3D view looks like your home.")) }
+            .photosPicker(isPresented: $pickPhoto, selection: $photoItem, matching: .images)
+            .onChange(of: photoItem) { _, item in
+                guard let item else { return }
+                Task {
+                    if let d = try? await item.loadTransferable(type: Data.self), let img = UIImage(data: d) { applyPhoto(img) }
+                    photoItem = nil
+                }
+            }
             .sheet(isPresented: $addingRoom) {
                 RoomLinkSheet(title: String(localized: "Draw a room"), name: String(localized: "Room"), selected: []) { name, gids in
                     home.addRoom(name: name, gids: gids, hue: hue)
@@ -155,6 +188,55 @@ struct PlanView: View {
     private var hasLiDAR: Bool { RoomCaptureSession.isSupported }
 
     /// 2D/3D-bryter som flyter øverst på planen.
+    /// Forhåndsvis en scene i 3D før du velger den – lampene i 3D viser scenen, de ekte lampene endres ikke.
+    private var photoTargetTitle: String {
+        if case .floor = photoTarget { return String(localized: "Photo on the floor") }
+        return String(localized: "Photo on the wall")
+    }
+
+    @ViewBuilder private var scenePreviewControl: some View {
+        if let s = previewScene {
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(String(localized: "Preview")).font(.caption2).foregroundStyle(.secondary)
+                    Text(s.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                }
+                Button(String(localized: "Use")) { hue.recall(s); Haptics.success(); previewScene = nil }
+                    .buttonStyle(.borderedProminent).controlSize(.small)
+                Button { previewScene = nil } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+                    .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .background(.ultraThinMaterial, in: Capsule())
+            .padding(.top, 56).padding(.leading, 12)
+        } else {
+            Menu {
+                ForEach(hue.rooms) { r in
+                    let list = hue.scenes.filter { $0.groupId == r.id }
+                    if !list.isEmpty {
+                        Section(r.name) { ForEach(list) { sc in Button(sc.name) { previewScene = sc } } }
+                    }
+                }
+            } label: {
+                Label(String(localized: "Preview scene"), systemImage: "eye")
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .background(.ultraThinMaterial, in: Capsule())
+            }
+            .padding(.top, 56).padding(.leading, 12)
+        }
+    }
+
+    private func applyPhoto(_ img: UIImage) {
+        switch photoTarget {
+        case .wall(let x1, let y1, let x2, let y2): home.setWallPhoto(x1: x1, y1: y1, x2: x2, y2: y2, image: img)
+        case .floor(let rid): home.setFloorPhoto(roomId: rid, image: img)
+        case nil: break
+        }
+        Haptics.success()
+        photoTarget = nil
+    }
+
     private var modeSwitch: some View {
         HStack(spacing: 2) {
             ForEach([false, true], id: \.self) { is3D in

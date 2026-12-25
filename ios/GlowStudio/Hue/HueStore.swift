@@ -428,7 +428,7 @@ final class HueStore: ObservableObject {
 
     // MARK: like scener
     /// Hva hver scene gjør med hver lampe (scene-ID → lampe-ID → innstilling), slik Bridge har det lagret.
-    private var sceneActions: [String: [String: [String: Any]]] = [:]
+    private(set) var sceneActions: [String: [String: [String: Any]]] = [:]
     /// Scener med samme navn i flere rom/soner som setter de samme lampene ulikt.
     @Published private(set) var sceneConflicts: [SceneConflict] = []
 
@@ -659,5 +659,27 @@ enum ColorMath {
     static func mirekToColor(_ mirek: Double) -> Color {
         let t = min(1, max(0, (mirek - 153) / (500 - 153)))
         return Color(red: 1, green: 0.95 - 0.25 * t, blue: 0.95 - 0.6 * t)
+    }
+}
+
+
+extension HueStore {
+    /// Hvordan hver lampe ser ut i en scene (farge, lysstyrke, på) – for forhåndsvisning i 3D uten å endre lyset.
+    func sceneLook(_ scene: HueScene) -> [String: (Color, Double, Bool)] {
+        var out: [String: (Color, Double, Bool)] = [:]
+        if let acts = sceneActions[scene.id], !acts.isEmpty {
+            for (lid, act) in acts {
+                let on = (act["on"] as? [String: Any])?["on"] as? Bool ?? true
+                let bri = (act["dimming"] as? [String: Any])?["brightness"] as? Double ?? 70
+                var col = lights[lid]?.color ?? .white
+                if let xy = (act["color"] as? [String: Any])?["xy"] as? [String: Any], let x = xy["x"] as? Double, let y = xy["y"] as? Double {
+                    col = ColorMath.xyToColor(x: x, y: y)
+                } else if let m = (act["color_temperature"] as? [String: Any])?["mirek"] as? Double { col = ColorMath.mirekToColor(m) }
+                out[lid] = (col, bri, on)
+            }
+        } else if let r = rooms.first(where: { $0.id == scene.groupId }) {            // demo: fargene etter tur
+            for (i, l) in lightsIn(r).enumerated() { out[l.id] = (scene.colors[i % max(1, scene.colors.count)], 70, true) }
+        }
+        return out
     }
 }

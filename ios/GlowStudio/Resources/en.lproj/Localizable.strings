@@ -497,3 +497,14 @@
 "Read" = "Read";
 "Dimmed" = "Dimmed";
 "Nightlight" = "Nightlight";
+
+/* 3D: bilder og forhåndsvisning */
+"Preview" = "Preview";
+"Use" = "Use";
+"Preview scene" = "Preview scene";
+"Choose photo …" = "Choose photo …";
+"Remove photo" = "Remove photo";
+"Use a photo you took with the camera, so the 3D view looks like your home." = "Use a photo you took with the camera, so the 3D view looks like your home.";
+"Photo on the floor" = "Photo on the floor";
+"Photo on the wall" = "Photo on the wall";
+"Tip: hold your finger on a wall or floor to put your own photo on it." = "Tip: hold your finger on a wall or floor to put your own photo on it.";

@@ -636,6 +636,24 @@ class HueStore(app: Application) : AndroidViewModel(app) {
         } finally { alikeBusy = false }
     }
 
+    /** Hvordan hver lampe ser ut i en scene (farge, lysstyrke, på) – til forhåndsvisning i 3D uten å endre lyset. */
+    fun sceneLook(s: Scene): Map<String, Triple<Color, Double, Boolean>> {
+        val acts = sceneActions[s.id]
+        if (acts.isNullOrEmpty()) {
+            val r = state.value.rooms.firstOrNull { it.id == s.group } ?: return emptyMap()
+            return r.lightIds.mapIndexed { i, id -> id to Triple(s.colors[i % s.colors.size], 70.0, true) }.toMap()
+        }
+        return acts.mapValues { (lid, a) ->
+            val on = a.optJSONObject("on")?.optBoolean("on", true) ?: true
+            val bri = a.optJSONObject("dimming")?.optDouble("brightness")?.takeIf { !it.isNaN() } ?: 70.0
+            val xy = a.optJSONObject("color")?.optJSONObject("xy")
+            val mk = a.optJSONObject("color_temperature")?.optDouble("mirek")?.takeIf { !it.isNaN() }
+            val c = when { xy != null -> ColorMath.xy(xy.optDouble("x"), xy.optDouble("y")); mk != null -> ColorMath.mirek(mk)
+                           else -> state.value.lights[lid]?.color ?: Color.White }
+            Triple(c, bri, on)
+        }
+    }
+
     fun otherScenes(s: Scene) = state.value.scenes.filter { it.id != s.id && fold(it.name) == fold(s.name) }
 
     /** Gjør alle scener med samme navn like `source` for lampene de har felles – lagres på Bridgen, så det er likt i alle apper. */

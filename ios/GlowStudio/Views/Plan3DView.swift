@@ -13,6 +13,15 @@ struct Plan3DView: UIViewRepresentable {
     @Binding var selected: String?
     @Binding var walking: Bool
     let input: WalkInput
+    /// Forhåndsvisning av en scene: slik lampene ville sett ut (farge, lysstyrke, på) – lyset endres ikke.
+    var preview: [String: (Color, Double, Bool)]? = nil
+    /// Holdt fingeren på en vegg eller et gulv (for å legge på et bilde).
+    var onSurface: ((PlanSurface) -> Void)? = nil
+
+    private var previewKey: String {
+        guard let p = preview else { return "" }
+        return p.keys.sorted().map { k in let v = p[k]!; return "\(k):\(v.0.description):\(Int(v.1)):\(v.2)" }.joined(separator: ",")
+    }
 
     func makeCoordinator() -> Coordinator { Coordinator(hue: hue, home: home, selected: $selected, walking: $walking, input: input) }
 
@@ -55,6 +64,8 @@ struct Plan3DView: UIViewRepresentable {
         let c = context.coordinator
         c.hue = hue
         c.home = home
+        c.onSurface = onSurface
+        if c.previewKey != previewKey { c.preview = preview; c.previewKey = previewKey; c.forceLights() }
         if c.floor?.rooms != floor.rooms || c.floor?.walls != floor.walls || c.floor?.furniture != floor.furniture {
             c.build(floor)
         } else if c.floor?.lamps != floor.lamps {
@@ -76,6 +87,11 @@ struct Plan3DView: UIViewRepresentable {
         private var lampNodes: [String: SCNNode] = [:]
         private var dragging: (lid: String, height: Float)?
         private var ceiling: Double = 2.5
+        var preview: [String: (Color, Double, Bool)]?
+        var previewKey = ""
+        var onSurface: ((PlanSurface) -> Void)?
+        private var surfaces: [String: PlanSurface] = [:]
+        func forceLights() { lastLook = [:]; updateLights() }
 
         var walking: Binding<Bool>
         let input: WalkInput
@@ -198,11 +214,22 @@ struct Plan3DView: UIViewRepresentable {
             let b = f.bounds
             let cx = Float(b.midX), cz = Float(b.midY)
             let span = Float(max(b.width, b.height, 4))
+            surfaces = [:]
             for r in f.rooms {
-                root.addChildNode(floorNode(r))
+                let fn = floorNode(r)
+                fn.name = "surface:floor:\(r.id)"
+                surfaces[fn.name!] = .floor(r.id)
+                root.addChildNode(fn)
                 if r.outdoor != true { root.addChildNode(ceilingNode(r)) }
             }
-            for w in wallSegments(f) { if let n = wallNode(w) { root.addChildNode(n) } }
+            for w in wallSegments(f) {
+                guard let n = wallNode(w) else { continue }
+                if w.kind == "wall" {
+                    n.name = "surface:wall:\(w.x1),\(w.y1),\(w.x2),\(w.y2)"
+                    surfaces[n.name!] = .wall(w.x1, w.y1, w.x2, w.y2)
+                }
+                root.addChildNode(n)
+            }
             for m in f.furniture ?? [] { root.addChildNode(furnitureNode(m)) }
             placeLamps()
             let amb = SCNNode()
@@ -534,26 +561,39 @@ struct Plan3DView: UIViewRepresentable {
         func updateLights() {
             for (lid, n) in lampNodes {
                 let info = hue.planLight(lid)
-                let on = info?.on ?? false
-                let col = UIColor(info?.color ?? .gray)
-                let look = "\(on)|\(info?.color.description ?? "")|\(Int(info?.brightness ?? 0))|\(selected.wrappedValue == lid)"
+                let pv = preview?[lid]
+                let on = pv?.2 ?? (preview != nil ? false : (info?.on ?? false))
+                let bri = pv?.1 ?? info?.brightness ?? 50
+                let col = UIColor(pv?.0 ?? info?.color ?? .gray)
+                // gradient-lamper (Play-lysstripe, Festavia …) viser alle fargene sine, slik de gjør på ekte
+                let grad = pv == nil ? (info?.gradient ?? []) : []
+                let look = "\(on)|\(col.description)|\(Int(bri))|\(selected.wrappedValue == lid)|\(grad.map(\.description).joined())"
                 if lastLook[lid] == look { continue }
                 lastLook[lid] = look
                 let head = n.childNode(withName: "glow", recursively: false)
+                let surface: Any = on ? (grad.count > 1 ? (Self.gradientImage(grad.map { UIColor($0) }) as Any) : col) : UIColor(white: 0.25, alpha: 1)
                 if let m = head?.geometry?.firstMaterial, m.name == "glowmat" {
-                    m.diffuse.contents = on ? col : UIColor(white: 0.25, alpha: 1)
-                    m.emission.contents = on ? col : UIColor.black
+                    m.diffuse.contents = surface
+                    m.emission.contents = on ? surface : UIColor.black
                 } else {
                     let m = SCNMaterial()
                     m.name = "glowmat"
-                    m.diffuse.contents = on ? col : UIColor(white: 0.25, alpha: 1)
-                    m.emission.contents = on ? col : UIColor.black
+                    m.diffuse.contents = surface
+                    m.emission.contents = on ? surface : UIColor.black
                     head?.geometry?.materials = [m]
                 }
                 let l = n.childNode(withName: "light", recursively: false)?.light
-                l?.color = col
-                l?.intensity = on ? CGFloat(70 + 330 * (info?.brightness ?? 50) / 100) : 0
+                l?.color = grad.count > 1 && on ? UIColor(Color.blend(grad)) : col
+                l?.intensity = on ? CGFloat(70 + 330 * bri / 100) : 0
                 head?.opacity = selected.wrappedValue == lid ? 0.6 : 1
+            }
+        }
+
+        static func gradientImage(_ cols: [UIColor]) -> UIImage {
+            let r = UIGraphicsImageRenderer(size: CGSize(width: 128, height: 8))
+            return r.image { ctx in
+                let cg = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: cols.map(\.cgColor) as CFArray, locations: nil)!
+                ctx.cgContext.drawLinearGradient(cg, start: .zero, end: CGPoint(x: 128, y: 0), options: [])
             }
         }
 
@@ -576,8 +616,23 @@ struct Plan3DView: UIViewRepresentable {
 
         @objc func hold(_ g: UILongPressGestureRecognizer) {
             guard g.state == .began, let v = view else { return }
-            selected.wrappedValue = lamp(at: g.location(in: v))
+            let lid = lamp(at: g.location(in: v))
+            if lid == nil, let s = surface(at: g.location(in: v)) {
+                Haptics.tap()
+                onSurface?(s)
+                return
+            }
+            selected.wrappedValue = lid
             updateLights()
+        }
+
+        private func surface(at p: CGPoint) -> PlanSurface? {
+            guard let v = view else { return nil }
+            for h in v.hitTest(p, options: [.searchMode: SCNHitTestSearchMode.closest.rawValue]) {
+                var node: SCNNode? = h.node
+                while let cur = node { if let n = cur.name, let s = surfaces[n] { return s }; node = cur.parent }
+            }
+            return nil
         }
 
         func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
@@ -622,6 +677,12 @@ struct Plan3DView: UIViewRepresentable {
 }
 
 /// Vegger fra scanningen, ellers fra kantene på rommene (samme regel som PC-appen).
+/// En flate i 3D du kan legge et bilde på.
+enum PlanSurface: Equatable {
+    case wall(Double, Double, Double, Double)
+    case floor(String)
+}
+
 struct WallSeg { let x1, y1, x2, y2: Double; let kind: String; let h: Double; let tex: String? }
 
 func wallSegments(_ f: Floor) -> [WallSeg] {
