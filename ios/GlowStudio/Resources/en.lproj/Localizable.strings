@@ -519,3 +519,22 @@
 "Rooms and zones" = "Rooms and zones";
 "No lights found." = "No lights found.";
 "Made in the Hue app – edit it there. You can turn it on and off here." = "Made in the Hue app – edit it there. You can turn it on and off here.";
+
+/* Levende effekter: sider/slow, rullende farger */
+"Choose lights and sides …" = "Choose lights and sides …";
+"All in, alternating sides" = "All in, alternating sides";
+"Choose which lights take part in the effect and which side they are on. Police: side A flashes red and side B blue. Fire & ice: side A warm, side B cold." = "Choose which lights take part in the effect and which side they are on. Police: side A flashes red and side B blue. Fire & ice: side A warm, side B cold.";
+"Colours and speed …" = "Colours and speed …";
+"Colours that roll" = "Colours that roll";
+"Let the colours roll" = "Let the colours roll";
+"Lights and sides" = "Lights and sides";
+"Not included" = "Not included";
+"Side A" = "Side A";
+"Side B" = "Side B";
+"Start rolling when the scene is chosen" = "Start rolling when the scene is chosen";
+"Stop the colours" = "Stop the colours";
+"The colours glide slowly between the lights, like dynamic scenes in the Hue app. Saved on the Bridge, so it works in every app." = "The colours glide slowly between the lights, like dynamic scenes in the Hue app. Saved on the Bridge, so it works in every app.";
+"⚡ Streaming" = "⚡ Streaming";
+"🌙 Slow" = "🌙 Slow";
+"Colour %lld" = "Colour %lld";
+"Add colour" = "Add colour";

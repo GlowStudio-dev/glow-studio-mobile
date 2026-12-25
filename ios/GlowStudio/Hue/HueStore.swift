@@ -43,6 +43,7 @@ struct HueScene: Identifiable, Hashable {
     var colors: [Color]
     var idV1: String?
     var lastUsed: Double = 0
+    var dynamic = false          // fargene ruller (dynamisk modus) akkurat nå
 }
 
 /// Sist brukte scener først: tidspunkt fra Bridge (status.last_recall, gjelder også Philips Hue-appen) eller fra denne appen.
@@ -400,7 +401,8 @@ final class HueStore: ObservableObject {
                 }
                 let bridgeUsed = SceneUsage.parse((s["status"] as? [String: Any])?["last_recall"] as? String)
                 return HueScene(id: id, name: name, groupId: grp, colors: cols.isEmpty ? [.orange] : cols, idV1: s["id_v1"] as? String,
-                                lastUsed: max(bridgeUsed, used[id] ?? 0))
+                                lastUsed: max(bridgeUsed, used[id] ?? 0),
+                                dynamic: ((s["status"] as? [String: Any])?["active"] as? String) == "dynamic_palette")
             }
             self.scenes = SceneUsage.sort(self.scenes)
             var acts: [String: [String: [String: Any]]] = [:]
@@ -587,6 +589,7 @@ final class HueStore: ObservableObject {
     }
 
     func recall(_ scene: HueScene) {
+        for i in scenes.indices where scenes[i].groupId == scene.groupId { scenes[i].dynamic = false }   // en vanlig scene stopper fargene som ruller
         Haptics.toggle(true)          // kjennes med en gang, uansett hvor scenen velges fra
         SceneUsage.mark(scene.id)
         if let i = scenes.firstIndex(where: { $0.id == scene.id }) {

@@ -231,6 +231,7 @@ struct SceneCard: View {
         .frame(height: 86)
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.white.opacity(0.12)))
+        .overlay(alignment: .topTrailing) { SceneDynamicButton(scene: scene).padding(8) }   // fargene ruller
     }
 }
 

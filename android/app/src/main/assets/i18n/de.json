@@ -711,5 +711,21 @@
 "year": "Jahr",
 "years": "Jahre",
 "«%@» was added to %@.": "„%@“ wurde zu %@ hinzugefügt.",
-"▶ uses the template now · ↓ saves it as a scene on the Bridge": "▶ nutzt die Vorlage jetzt · ↓ speichert sie als Szene auf der Bridge"
+"▶ uses the template now · ↓ saves it as a scene on the Bridge": "▶ nutzt die Vorlage jetzt · ↓ speichert sie als Szene auf der Bridge",
+"All in, alternating sides": "Alle dabei, abwechselnde Seiten",
+"Choose lights and sides …": "Lampen und Seiten wählen …",
+"Choose which lights take part in the effect and which side they are on. Police: side A flashes red and side B blue. Fire & ice: side A warm, side B cold.": "Wähle, welche Lampen beim Effekt mitmachen und auf welcher Seite sie sind. Polizei: Seite A blinkt rot, Seite B blau. Feuer & Eis: Seite A warm, Seite B kalt.",
+"Colours and speed …": "Farben und Tempo …",
+"Colours that roll": "Farben, die wechseln",
+"Let the colours roll": "Farben wechseln lassen",
+"Lights and sides": "Lampen und Seiten",
+"Not included": "Nicht dabei",
+"Remove": "Entfernen",
+"Side A": "Seite A",
+"Side B": "Seite B",
+"Start rolling when the scene is chosen": "Beim Wählen der Szene starten",
+"Stop the colours": "Farben anhalten",
+"The colours glide slowly between the lights, like dynamic scenes in the Hue app. Saved on the Bridge, so it works in every app.": "Die Farben gleiten ruhig zwischen den Lampen, wie dynamische Szenen in der Hue-App. Auf der Bridge gespeichert, gilt also in allen Apps.",
+"⚡ Streaming": "⚡ Streaming",
+"🌙 Slow": "🌙 Langsam"
 }

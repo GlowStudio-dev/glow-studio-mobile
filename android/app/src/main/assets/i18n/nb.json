@@ -711,5 +711,21 @@
 "year": "år",
 "years": "år",
 "«%@» was added to %@.": "«%@» er lagt til i %@.",
-"▶ uses the template now · ↓ saves it as a scene on the Bridge": "▶ bruker malen nå · ↓ lagrer den som scene på Bridgen"
+"▶ uses the template now · ↓ saves it as a scene on the Bridge": "▶ bruker malen nå · ↓ lagrer den som scene på Bridgen",
+"All in, alternating sides": "Alle med, annenhver side",
+"Choose lights and sides …": "Velg lamper og sider …",
+"Choose which lights take part in the effect and which side they are on. Police: side A flashes red and side B blue. Fire & ice: side A warm, side B cold.": "Velg hvilke lamper som er med i effekten, og hvilken side de er på. Politi: side A blinker rødt og side B blått. Ild og is: side A varmt, side B kaldt.",
+"Colours and speed …": "Farger og fart …",
+"Colours that roll": "Fargene som ruller",
+"Let the colours roll": "La fargene rulle",
+"Lights and sides": "Lamper og sider",
+"Not included": "Ikke med",
+"Remove": "Fjern",
+"Side A": "Side A",
+"Side B": "Side B",
+"Start rolling when the scene is chosen": "Start fargene når scenen velges",
+"Stop the colours": "Stopp fargene",
+"The colours glide slowly between the lights, like dynamic scenes in the Hue app. Saved on the Bridge, so it works in every app.": "Fargene glir rolig mellom lampene, som dynamiske scener i Hue-appen. Lagres på Bridgen, så det gjelder alle apper.",
+"⚡ Streaming": "⚡ Strømmemodus",
+"🌙 Slow": "🌙 Slow"
 }

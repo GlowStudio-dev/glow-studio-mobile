@@ -281,3 +281,65 @@ enum class Harmony(val en: String) {
         }
     }
 }
+
+
+// ---------------------------------------------------------------- fargene ruller (dynamisk scene)
+fun paletteFromActions(raw: JSONObject): JSONArray {
+    val out = JSONArray()
+    for (a in (raw.optJSONArray("actions") ?: JSONArray()).objs()) {
+        val act = a.optJSONObject("action") ?: continue
+        val xy = act.optJSONObject("color")?.optJSONObject("xy") ?: continue
+        out.put(json("color" to json("xy" to xy), "dimming" to json("brightness" to (act.optJSONObject("dimming")?.optDouble("brightness", 70.0) ?: 70.0))))
+        if (out.length() == 9) break
+    }
+    return out
+}
+
+/** Spiller av / stopper at fargene i scenen ruller. Har scenen ingen fargepalett, lages den av fargene i scenen. */
+fun HueStore.toggleDynamic(s: Scene) {
+    val play = !s.dynamic
+    state.value = state.value.let { st -> st.copy(scenes = st.scenes.map { if (it.id == s.id) it.copy(dynamic = play) else if (it.group == s.group) it.copy(dynamic = false) else it }) }
+    if (demo.value) return
+    val c = client ?: return
+    viewModelScope.launch {
+        runCatching {
+            if (play) {
+                val raw = c.get("scene").first { it.optString("id") == s.id }
+                if ((raw.optJSONObject("palette")?.optJSONArray("color")?.length() ?: 0) == 0) {
+                    val pal = paletteFromActions(raw)
+                    if (pal.length() > 0) c.put("scene", s.id, json("palette" to json("color" to pal, "dimming" to JSONArray(), "color_temperature" to JSONArray())))
+                }
+            }
+            c.put("scene", s.id, json("recall" to json("action" to if (play) "dynamic_palette" else "active")))
+        }
+    }
+}
+
+data class DynamicSettings(val colors: List<String>, val speed: Double, val brightness: Double, val auto: Boolean)
+
+fun HueStore.loadDynamic(s: Scene, done: (DynamicSettings) -> Unit) {
+    val fallback = DynamicSettings(s.colors.map { ColorMath.toHex(it) }.let { if (it.size < 2) it + "8B5CF6" else it }, 0.4, 70.0, false)
+    rawScene(s.id) { raw ->
+        if (raw == null) return@rawScene done(fallback)
+        val pal = raw.optJSONObject("palette")?.optJSONArray("color")?.takeIf { it.length() > 0 } ?: paletteFromActions(raw)
+        val cols = pal.objs().mapNotNull { p -> p.optJSONObject("color")?.optJSONObject("xy")?.let { ColorMath.toHex(ColorMath.xy(it.optDouble("x"), it.optDouble("y"))) } }
+        done(DynamicSettings(if (cols.size >= 2) cols else fallback.colors, raw.optDouble("speed", 0.4),
+            pal.objs().firstOrNull()?.optJSONObject("dimming")?.optDouble("brightness", 70.0) ?: 70.0, raw.optBoolean("auto_dynamic", false)))
+    }
+}
+
+/** Lagrer fargene som ruller, farten og om de skal rulle av seg selv når scenen velges. */
+fun HueStore.saveDynamic(s: Scene, d: DynamicSettings, done: (Boolean) -> Unit) {
+    state.value = state.value.copy(scenes = state.value.scenes.map { if (it.id == s.id) it.copy(colors = d.colors.map { h -> ColorMath.hex(h) }) else it })
+    if (demo.value) return done(true)
+    val c = client ?: return done(false)
+    viewModelScope.launch {
+        done(runCatching {
+            val pal = JSONArray()
+            d.colors.take(9).forEach { h -> val (x, y) = ColorMath.hexToXy(h); pal.put(json("color" to json("xy" to json("x" to x, "y" to y)), "dimming" to json("brightness" to d.brightness.coerceIn(1.0, 100.0)))) }
+            c.put("scene", s.id, json("palette" to json("color" to pal, "dimming" to JSONArray(), "color_temperature" to JSONArray()),
+                "speed" to d.speed.coerceIn(0.0, 1.0), "auto_dynamic" to d.auto))
+            if (s.dynamic) c.put("scene", s.id, json("recall" to json("action" to "dynamic_palette")))
+        }.isSuccess)
+    }
+}

@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.shape.CircleShape
@@ -89,7 +90,12 @@ fun RoomScreen(store: HueStore, roomId: String, openLight: String? = null, openM
                 if (scenes.isNotEmpty()) {
                     val last = st.activeSceneId(r)
                     item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle(tr("My scenes")) }
-                    items(scenes, key = { it.id }) { s -> SceneBubble(s, on && s.id == last, { Haptics.success(view); store.recall(s) }) { Haptics.tap(view); sceneMenu = s } }
+                    items(scenes, key = { it.id }) { s ->
+                        Box {
+                            SceneBubble(s, on && s.id == last, { Haptics.success(view); store.recall(s) }) { Haptics.tap(view); sceneMenu = s }
+                            SceneDynamicButton(store, s, Modifier.align(Alignment.TopEnd).padding(6.dp))     // fargene ruller
+                        }
+                    }
                     // Endret noen lamper etter at du valgte scenen? Lagre det inn i scenen, eller som en ny.
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -117,18 +123,33 @@ fun RoomScreen(store: HueStore, roomId: String, openLight: String? = null, openM
                 item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle(tr("Live effects")) }
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     val fxRunning by LiveFx.running.collectAsState()
+                    val fxCtx = androidx.compose.ui.platform.LocalContext.current
+                    fun runFx(id: String, mode: String, active: Boolean) {
+                        Haptics.tap(view)
+                        when { !proOk -> showPro = true; active -> LiveFx.stop()
+                            else -> LiveFx.start(store, store.viewModelScopeForFx(), r, id, LiveFx.speed.value, mode = mode, cfg = LiveSides.get(fxCtx, r.id)) }
+                    }
                     androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(LiveFx.effects.size) { i ->
                             val fx = LiveFx.effects[i]
                             val active = fxRunning == (r.id to fx.id)
-                            Column(Modifier.width(150.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp))
-                                .background(Brush.linearGradient(listOf(ColorMath.hex(fx.a).copy(alpha = if (active) .75f else .4f), ColorMath.hex(fx.b).copy(alpha = if (active) .75f else .4f))))
-                                .clickable {
-                                    Haptics.tap(view)
-                                    when { !proOk -> showPro = true; active -> LiveFx.stop(); else -> LiveFx.start(store, store.viewModelScopeForFx(), r, fx.id, LiveFx.speed.value) }
-                                }.padding(12.dp)) {
-                                Text(tr(fx.id), fontWeight = FontWeight.Bold)
-                                Text(if (active) tr("Running – tap to stop") else tr(fx.desc), fontSize = 11.sp, color = Color.White.copy(alpha = .8f), maxLines = 3, overflow = TextOverflow.Ellipsis)
+                            Column(Modifier.width(150.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Column(Modifier.fillMaxWidth().height(96.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp))
+                                    .background(Brush.linearGradient(listOf(ColorMath.hex(fx.a).copy(alpha = if (active) .75f else .4f), ColorMath.hex(fx.b).copy(alpha = if (active) .75f else .4f))))
+                                    .clickable { runFx(fx.id, "stream", active) }.padding(12.dp)) {
+                                    Text(tr(fx.id), fontWeight = FontWeight.Bold)
+                                    Text(if (active) tr("Running – tap to stop") else tr(fx.desc), fontSize = 11.sp, color = Color.White.copy(alpha = .8f), maxLines = 3, overflow = TextOverflow.Ellipsis)
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Box(Modifier.weight(1f).clip(androidx.compose.foundation.shape.RoundedCornerShape(50)).background(Glow.accent.copy(alpha = .85f))
+                                        .clickable { runFx(fx.id, "stream", active) }.padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
+                                        Text(tr("⚡ Streaming"), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                    }
+                                    Box(Modifier.weight(1f).clip(androidx.compose.foundation.shape.RoundedCornerShape(50)).background(Color.White.copy(alpha = .12f))
+                                        .clickable { runFx(fx.id, "slow", active) }.padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
+                                        Text(tr("🌙 Slow"), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                    }
+                                }
                             }
                         }
                     }
@@ -140,6 +161,10 @@ fun RoomScreen(store: HueStore, roomId: String, openLight: String? = null, openM
                         Icon(Icons.Rounded.Speed, tr("Speed"), tint = Color.White.copy(alpha = 0.6f))
                         Slider(fxSpeed.toFloat(), { LiveFx.speed.value = it.toDouble() }, Modifier.weight(1f).padding(horizontal = 8.dp), valueRange = 0f..100f)
                     }
+                    var pickLamps by remember { mutableStateOf(false) }
+                    Text("💡 " + tr("Choose lights and sides …"), fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).clickable { pickLamps = true }.padding(horizontal = 4.dp, vertical = 6.dp))
+                    if (pickLamps) LiveLampsDialog(store, r) { pickLamps = false }
                     val fxStreaming by LiveFx.streaming.collectAsState()
                     val fxRun by LiveFx.running.collectAsState()
                     if (fxStreaming && fxRun?.first == r.id)
@@ -249,4 +274,38 @@ fun SceneCard(s: Scene, onClick: () -> Unit) {
         Box(Modifier.fillMaxWidth().height(64.dp).background(Brush.linearGradient(if (s.colors.size > 1) s.colors else s.colors + s.colors)))
         Text(s.name, Modifier.padding(12.dp), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
+}
+
+/** Velg hvilke lamper som er med i effektene og hvilken side de er på (Politi: A rødt, B blått). */
+@Composable
+fun LiveLampsDialog(store: HueStore, r: Room, onDone: () -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val lights = remember { store.state.value.lightsIn(r).sortedBy { it.name.lowercase() } }
+    val sides = remember {
+        val cur = LiveSides.get(ctx, r.id)
+        mutableStateMapOf<String, String>().apply { lights.forEachIndexed { i, l -> put(l.id, cur[l.id] ?: if (i % 2 == 0) "A" else "B") } }
+    }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDone,
+        title = { Text(tr("Lights and sides")) },
+        text = {
+            Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(tr("Choose which lights take part in the effect and which side they are on. Police: side A flashes red and side B blue. Fire & ice: side A warm, side B cold."),
+                    fontSize = 12.sp, color = Color.White.copy(alpha = .7f))
+                lights.forEach { l ->
+                    Text(l.name, fontWeight = FontWeight.SemiBold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("A" to tr("Side A"), "B" to tr("Side B"), "off" to tr("Not included")).forEach { (v, t) ->
+                            androidx.compose.material3.FilterChip(selected = sides[l.id] == v, onClick = { sides[l.id] = v }, label = { Text(t, fontSize = 12.sp) })
+                        }
+                    }
+                }
+                androidx.compose.material3.TextButton({ lights.forEachIndexed { i, l -> sides[l.id] = if (i % 2 == 0) "A" else "B" } }) {
+                    Text(tr("All in, alternating sides"))
+                }
+            }
+        },
+        confirmButton = { androidx.compose.material3.TextButton({ LiveSides.set(ctx, r.id, sides.toMap()); onDone() }) { Text(tr("Save")) } },
+        dismissButton = { androidx.compose.material3.TextButton(onDone) { Text(tr("Cancel")) } },
+    )
 }

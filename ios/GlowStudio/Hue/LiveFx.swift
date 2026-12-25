@@ -46,16 +46,19 @@ final class LiveFx: ObservableObject {
     nonisolated static func noise(_ step: Int, _ i: Int) -> Double { let v = sin(Double(step) * 12.9898 + Double(i) * 78.233) * 43758.5453; return v - floor(v) }
 
     /// (farge, lysstyrke 1–80) for hver lampe i rekkefølge.
-    nonisolated static func frame(_ name: String, step: Int, intensity: Double, count n: Int) -> [(String, Int)] {
+    nonisolated static func frame(_ name: String, step: Int, intensity: Double, count n: Int, sides: [Int?]? = nil) -> [(String, Int)] {
         let k = min(100, max(10, intensity)) / 100
         return (0..<n).map { i in
+            let side = sides.flatMap { i < $0.count ? $0[i] : nil }
             let wave = smooth(Double(step) / 8 - Double(i) / Double(max(1, n)))
             var c = "FFFFFF", lv = 50.0
             switch name {
             case "Wave": c = mix("14DFFF", "A000FF", wave); lv = 25 + 65 * wave
-            case "Police": c = mix("FF1744", "1456FF", smooth(Double(step) / 4 + Double(i % 2) * 0.5)); lv = 55
+            case "Police":
+                if let sd = side { c = sd == 0 ? "FF1744" : "1456FF"; lv = (step + sd) % 2 == 0 ? 90 : 3 }
+                else { c = mix("FF1744", "1456FF", smooth(Double(step) / 4 + Double(i % 2) * 0.5)); lv = 55 }
             case "Fire & Ice":
-                c = i < max(1, n / 2) ? mix("FF3A05", "FFB04A", wave) : mix("1247FF", "00DAFF", wave); lv = 40 + 35 * wave
+                c = (side.map { $0 == 0 } ?? (i < max(1, n / 2))) ? mix("FF3A05", "FFB04A", wave) : mix("1247FF", "00DAFF", wave); lv = 40 + 35 * wave
             case "Disco":
                 let h = (Double(step) / 8 + Double(i) / Double(max(1, n))).truncatingRemainder(dividingBy: 1)
                 c = UIColor(hue: h, saturation: 0.88, brightness: 1, alpha: 1).hexString6; lv = 35 + 50 * wave
@@ -77,8 +80,9 @@ final class LiveFx: ObservableObject {
 
     // MARK: strømming – kontinuerlig «takt»-posisjon, samme formler som PC-appen
 
-    /// Fart 0–100 -> takter i sekundet: 0,3 helt rolig … 12 (full fest).
-    nonisolated static func beatsPerSecond(_ speed: Double) -> Double { 0.3 + 11.7 * pow(min(100, max(0, speed)) / 100, 1.6) }
+    /// Fart 0–100 -> takter i sekundet: 0,2 helt rolig … 6 (full fest). Lampene klarer ikke å vise mer enn ca. 6 skift
+    /// i sekundet, så en raskere kurve føltes «like rask hele tiden» – nå er hele glideren til nytte (samme som PC).
+    nonisolated static func beatsPerSecond(_ speed: Double) -> Double { 0.2 + 5.8 * pow(min(100, max(0, speed)) / 100, 1.3) }
 
     nonisolated static func lerp(_ a: String, _ b: String, _ t: Double) -> String { mix(a, b, t) }
     nonisolated static func smoothNoise(_ pos: Double, _ i: Int) -> Double {
@@ -87,18 +91,21 @@ final class LiveFx: ObservableObject {
     }
 
     /// (farge, lysstyrke 0–100) for hver av n kanaler ved takt-posisjon pos.
-    nonisolated static func streamFrame(_ name: String, pos: Double, intensity: Double, count n: Int) -> [(hex: String, bri: Double)] {
+    nonisolated static func streamFrame(_ name: String, pos: Double, intensity: Double, count n: Int, sides: [Int?]? = nil) -> [(hex: String, bri: Double)] {
         let k = min(100, max(10, intensity)) / 100
         let beat = Int(floor(pos)), frac = pos - floor(pos)
         return (0..<n).map { i in
+            let side = sides.flatMap { i < $0.count ? $0[i] : nil }
             let off = Double(i) / Double(max(1, n))
             var c = "FFFFFF", b = 1.0
             switch name {
             case "Wave": let w = smooth(pos / 4 - off); c = mix("14DFFF", "A000FF", w); b = 0.25 + 0.75 * w
-            case "Police": c = (beat + i) % 2 == 0 ? "FF1030" : "1040FF"; b = frac < 0.55 ? 1 : 0
+            case "Police":
+                if let sd = side { c = sd == 0 ? "FF1030" : "1040FF"; b = (beat + sd) % 2 == 0 && frac < 0.7 ? 1 : 0 }
+                else { c = (beat + i) % 2 == 0 ? "FF1030" : "1040FF"; b = frac < 0.55 ? 1 : 0 }
             case "Fire & Ice":
                 let v = smoothNoise(pos, i)
-                c = i < max(1, n / 2) ? mix("FF3A05", "FFB04A", v) : mix("1247FF", "00DAFF", v); b = 0.4 + 0.6 * v
+                c = (side.map { $0 == 0 } ?? (i < max(1, n / 2))) ? mix("FF3A05", "FFB04A", v) : mix("1247FF", "00DAFF", v); b = 0.4 + 0.6 * v
             case "Disco":
                 c = UIColor(hue: noise(beat, i), saturation: 1, brightness: 1, alpha: 1).hexString6; b = max(0.15, 1 - frac * 1.4)
             case "Thunderstorm":
@@ -125,10 +132,30 @@ final class LiveFx: ObservableObject {
 
     nonisolated static func interval(_ speed: Double) -> Double { 5 - 4.4 * min(100, max(0, speed)) / 100 }   // 5 s … 0,6 s (vanlig modus)
 
-    func start(_ hue: HueStore, room: HueRoom, effect: String, speed: Double = 75, intensity: Double = 65, minutes: Double = 30) {
+    // MARK: lamper og sider (f.eks. høyre side blått og venstre rødt) – lagres per rom
+
+    enum Side: String, CaseIterable { case a = "A", b = "B", off }
+    static func sides(room: String) -> [String: Side] {
+        let all = UserDefaults.standard.dictionary(forKey: "GlowLiveLamps") as? [String: [String: String]] ?? [:]
+        return (all[room] ?? [:]).compactMapValues { Side(rawValue: $0) }
+    }
+    static func setSides(room: String, _ v: [String: Side]) {
+        var all = UserDefaults.standard.dictionary(forKey: "GlowLiveLamps") as? [String: [String: String]] ?? [:]
+        all[room] = v.mapValues(\.rawValue)
+        UserDefaults.standard.set(all, forKey: "GlowLiveLamps")
+    }
+
+    /// mode: "stream" = strømmemodus (raskt, faller tilbake til vanlig om det ikke går) · "slow" = rolige overganger
+    func start(_ hue: HueStore, room: HueRoom, effect: String, speed: Double = 75, intensity: Double = 65, minutes: Double = 30, mode: String = "stream") {
         stop()
-        let lights = room.lightIds.compactMap { hue.lights[$0] }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        let cfg = Self.sides(room: room.id)
+        let lights = room.lightIds.compactMap { hue.lights[$0] }
+            .filter { cfg[$0.id] != .off }
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         guard !lights.isEmpty else { return }
+        let sides: [Int?]? = cfg.isEmpty ? nil : lights.enumerated().map { i, l in
+            switch cfg[l.id] { case .a: return 0; case .b: return 1; default: return i % 2 }
+        }
         running = Running(room: room.id, effect: effect)
         self.speed = speed
         gen += 1
@@ -136,7 +163,7 @@ final class LiveFx: ObservableObject {
         task = Task { [weak self] in
             let until = Date().addingTimeInterval(minutes * 60)
             // Hjemme: prøv strømmemodus først (samme som musikk-synk) – mye raskere
-            if let c = hue.client, !hue.demo, !c.isRemote,
+            if mode != "slow", let c = hue.client, !hue.demo, !c.isRemote,
                let stream = try? await EntertainmentStream.open(client: c, room: room, lights: Set(lights.map(\.id))) {
                 self?.streaming = true
                 self?.interruptWaitNs = 1_500_000_000
@@ -145,7 +172,7 @@ final class LiveFx: ObservableObject {
                     let now = Date()
                     pos += now.timeIntervalSince(last) * Self.beatsPerSecond(self?.speed ?? speed)
                     last = now
-                    let cols = Self.streamFrame(effect, pos: pos, intensity: intensity, count: lights.count)
+                    let cols = Self.streamFrame(effect, pos: pos, intensity: intensity, count: lights.count, sides: sides)
                     stream.send(cols)
                     frameNo += 1
                     if frameNo % 12 == 0 {            // vis fargene i appen ca. 4 ganger i sekundet
@@ -176,7 +203,7 @@ final class LiveFx: ObservableObject {
             while !Task.isCancelled && Date() < until {
                 let t0 = Date()
                 let period = Self.interval(self?.speed ?? speed)
-                for (i, (hex, bri)) in Self.frame(effect, step: step, intensity: intensity, count: lights.count).enumerated() {
+                for (i, (hex, bri)) in Self.frame(effect, step: step, intensity: intensity, count: lights.count, sides: sides).enumerated() {
                     if Task.isCancelled { break }
                     let l = lights[i]
                     let hard = effect == "Strobe" || effect == "Police"

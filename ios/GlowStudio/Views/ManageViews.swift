@@ -414,7 +414,10 @@ struct SceneMenuItems: View {
             Label(Favorites.has(scene.id) ? String(localized: "Remove from favourites") : String(localized: "Add to favourites"),
                   systemImage: Favorites.has(scene.id) ? "star.slash" : "star")
         }
-        Button { hue.recallDynamic(scene) } label: { Label(String(localized: "Activate dynamic"), systemImage: "wand.and.rays") }
+        Button { Task { await hue.toggleDynamic(scene) } } label: {
+            Label(scene.dynamic ? String(localized: "Stop the colours") : String(localized: "Let the colours roll"), systemImage: scene.dynamic ? "pause.fill" : "play.fill")
+        }
+        Button { SceneDynamicRouter.shared.scene = scene } label: { Label(String(localized: "Colours and speed …"), systemImage: "paintpalette") }
         Button { editing = scene } label: { Label(String(localized: "Edit scene"), systemImage: "slider.horizontal.3") }
         Button { renaming = scene } label: { Label(String(localized: "Rename"), systemImage: "pencil") }
         if let room = hue.rooms.first(where: { $0.id == scene.groupId }) {
@@ -447,15 +450,23 @@ struct SceneMenuItems: View {
 }
 
 /// Ark som henger på en skjerm og håndterer redigering / nytt navn for scenene.
+/// Hvilken scene som skal få «Farger og fart»-vinduet (åpnes fra scenemenyen).
+@MainActor final class SceneDynamicRouter: ObservableObject {
+    static let shared = SceneDynamicRouter()
+    @Published var scene: HueScene?
+}
+
 struct SceneSheets: ViewModifier {
     @EnvironmentObject var hue: HueStore
     @Binding var editing: HueScene?
     @Binding var renaming: HueScene?
     @Binding var note: String?
     @State private var newName = ""
+    @ObservedObject private var router = SceneDynamicRouter.shared
 
     func body(content: Content) -> some View {
         content
+            .sheet(item: $router.scene) { s in SceneDynamicSheet(scene: s) }
             .sheet(item: $editing) { s in SceneEditorView(scene: s) }
             .alert(String(localized: "Rename"), isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
                 TextField(String(localized: "Name"), text: $newName)
@@ -636,6 +647,142 @@ struct AppearanceSection: View {
                 }
                 photo = nil
             }
+        }
+    }
+}
+
+
+// MARK: - fargene ruller (dynamisk scene) – play-knapp og innstillinger
+extension HueStore {
+    /// Spiller av / stopper at fargene i scenen ruller. Har scenen ingen fargepalett, lages den av fargene i scenen.
+    func toggleDynamic(_ s: HueScene) async {
+        let play = !s.dynamic
+        for i in scenes.indices where scenes[i].groupId == s.groupId { scenes[i].dynamic = false }
+        if let i = scenes.firstIndex(where: { $0.id == s.id }) { scenes[i].dynamic = play }
+        SceneUsage.mark(s.id)
+        if demo { return }
+        guard let c = client else { return }
+        if play, let raw = await rawScene(s.id), ((raw["palette"] as? [String: Any])?["color"] as? [Any] ?? []).isEmpty {
+            let pal = Self.palette(fromActions: raw)
+            if !pal.isEmpty { try? await c.put("scene", s.id, ["palette": ["color": pal, "dimming": [], "color_temperature": []]]) }
+        }
+        try? await c.put("scene", s.id, ["recall": ["action": play ? "dynamic_palette" : "active"]])
+    }
+
+    static func palette(fromActions raw: [String: Any]) -> [[String: Any]] {
+        var out: [[String: Any]] = []
+        for a in raw["actions"] as? [[String: Any]] ?? [] {
+            let act = a["action"] as? [String: Any] ?? [:]
+            guard let xy = (act["color"] as? [String: Any])?["xy"] else { continue }
+            out.append(["color": ["xy": xy], "dimming": ["brightness": (act["dimming"] as? [String: Any])?["brightness"] ?? 70]])
+            if out.count == 9 { break }
+        }
+        return out
+    }
+
+    /// Lagrer fargene som ruller, farten og om de skal rulle av seg selv når scenen velges.
+    func saveDynamic(_ s: HueScene, colors: [Color], brightness: Double, speed: Double, auto: Bool) async throws {
+        if let i = scenes.firstIndex(where: { $0.id == s.id }), !colors.isEmpty { scenes[i].colors = colors }
+        guard !demo, let c = client else { return }
+        let pal: [[String: Any]] = colors.prefix(9).map { col in
+            let (x, y) = Generator.xy(col.hexString)
+            return ["color": ["xy": ["x": x, "y": y]], "dimming": ["brightness": max(1, min(100, brightness))]]
+        }
+        try await c.put("scene", s.id, ["palette": ["color": pal, "dimming": [], "color_temperature": []],
+                                         "speed": max(0, min(1, speed)), "auto_dynamic": auto])
+        if s.dynamic { try? await c.put("scene", s.id, ["recall": ["action": "dynamic_palette"]]) }
+    }
+}
+
+/// Fargene som ruller i en scene: hvilke farger, hvor fort, og om de skal starte av seg selv.
+struct SceneDynamicSheet: View {
+    @EnvironmentObject var hue: HueStore
+    @Environment(\.dismiss) private var dismiss
+    let scene: HueScene
+    @State private var colors: [Color] = []
+    @State private var speed = 0.4
+    @State private var bri = 70.0
+    @State private var auto = false
+    @State private var note: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    ForEach(colors.indices, id: \.self) { i in
+                        HStack {
+                            ColorPicker(String(localized: "Colour \(i + 1)"), selection: $colors[i], supportsOpacity: false)
+                            if colors.count > 2 {
+                                Button { colors.remove(at: i) } label: { Image(systemName: "minus.circle.fill").foregroundStyle(.red) }.buttonStyle(.plain)
+                            }
+                        }
+                    }
+                    if colors.count < 9 {
+                        Button { colors.append(colors.last ?? .orange) } label: { Label(String(localized: "Add colour"), systemImage: "plus.circle.fill") }
+                    }
+                } header: { Text(String(localized: "Colours that roll")) }
+                Section {
+                    VStack(alignment: .leading) {
+                        Text(String(localized: "Speed"))
+                        HStack { Image(systemName: "tortoise.fill"); Slider(value: $speed, in: 0...1); Image(systemName: "hare.fill") }.foregroundStyle(.secondary)
+                    }
+                    VStack(alignment: .leading) {
+                        Text(String(localized: "Brightness"))
+                        Slider(value: $bri, in: 1...100)
+                    }
+                    Toggle(String(localized: "Start rolling when the scene is chosen"), isOn: $auto)
+                }
+                footer: { Text(String(localized: "The colours glide slowly between the lights, like dynamic scenes in the Hue app. Saved on the Bridge, so it works in every app.")) }
+                if let note { Section { Text(note).font(.footnote).foregroundStyle(.red) } }
+            }
+            .navigationTitle(scene.name)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(String(localized: "Cancel")) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(String(localized: "Save")) {
+                        Task {
+                            do { try await hue.saveDynamic(scene, colors: colors, brightness: bri, speed: speed, auto: auto); Haptics.success(); dismiss() }
+                            catch { note = error.localizedDescription }
+                        }
+                    }.disabled(colors.count < 2)
+                }
+            }
+            .task { await load() }
+        }
+    }
+
+    private func load() async {
+        colors = scene.colors
+        guard let raw = await hue.rawScene(scene.id) else { if colors.count < 2 { colors.append(.purple) }; return }
+        speed = raw["speed"] as? Double ?? 0.4
+        auto = raw["auto_dynamic"] as? Bool ?? false
+        let pal = (raw["palette"] as? [String: Any])?["color"] as? [[String: Any]] ?? HueStore.palette(fromActions: raw)
+        let cols: [Color] = pal.compactMap { p in
+            guard let xy = (p["color"] as? [String: Any])?["xy"] as? [String: Any], let x = xy["x"] as? Double, let y = xy["y"] as? Double else { return nil }
+            return ColorMath.xyToColor(x: x, y: y)
+        }
+        if let b = (pal.first?["dimming"] as? [String: Any])?["brightness"] as? Double { bri = b }
+        if cols.count >= 2 { colors = cols } else if colors.count < 2 { colors.append(.purple) }
+    }
+}
+
+/// Liten play/pause-knapp på scener med flere farger.
+struct SceneDynamicButton: View {
+    @EnvironmentObject var hue: HueStore
+    let scene: HueScene
+    var body: some View {
+        if Set(scene.colors.map(\.hexString)).count > 1 {
+            // egen trykk-gest, så den virker selv om scenen selv er en knapp
+            Image(systemName: scene.dynamic ? "pause.fill" : "play.fill")
+                .font(.system(size: 11, weight: .bold))
+                .frame(width: 30, height: 30)
+                .background(.ultraThinMaterial, in: Circle())
+                .overlay(Circle().strokeBorder(.white.opacity(scene.dynamic ? 0.9 : 0.25)))
+                .contentShape(Circle())
+                .highPriorityGesture(TapGesture().onEnded { Haptics.tap(); Task { await hue.toggleDynamic(scene) } })
+                .accessibilityAddTraits(.isButton)
+                .accessibilityLabel(scene.dynamic ? String(localized: "Stop the colours") : String(localized: "Let the colours roll"))
         }
     }
 }

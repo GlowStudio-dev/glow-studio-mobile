@@ -229,36 +229,55 @@ struct ButtonSetupSheet: View {
     }
 }
 
-/// Levende effekter i et rom (samme som PC-appen): kort med farger, trykk for å starte eller stoppe.
+/// Levende effekter i et rom (samme som PC-appen): kort med farger, og under hvert kort velger du
+/// strømmemodus (raskt) eller slow (rolige overganger). Lamper og sider velges med «Velg lamper og sider».
 struct LiveEffectsRow: View {
     @EnvironmentObject var hue: HueStore
     @ObservedObject private var fx = LiveFx.shared
     @AppStorage("GlowFxSpeed") private var speed = 75.0
+    @State private var pickLamps = false
     let room: HueRoom
     let isPro: Bool
     let showPro: () -> Void
 
+    private func run(_ e: LiveEffect, _ mode: String) {
+        Haptics.tap()
+        if !isPro { showPro(); return }
+        let active = fx.running?.room == room.id && fx.running?.effect == e.id
+        if active { fx.stop() } else { fx.start(hue, room: room, effect: e.id, speed: speed, mode: mode) }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 10) {
+            HStack(alignment: .top, spacing: 10) {
                 ForEach(LiveFx.effects, id: \.id) { e in
                     let active = fx.running?.room == room.id && fx.running?.effect == e.id
-                    Button {
-                        Haptics.tap()
-                        if !isPro { showPro() } else if active { fx.stop() } else { fx.start(hue, room: room, effect: e.id, speed: speed) }
-                    } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(LocalizedStringKey(e.id)).font(.headline).foregroundStyle(.white)
-                            Text(active ? String(localized: "Running – tap to stop") : NSLocalizedString(e.desc, comment: ""))
-                                .font(.caption2).foregroundStyle(.white.opacity(0.85)).lineLimit(3).multilineTextAlignment(.leading)
+                    VStack(spacing: 6) {
+                        Button { run(e, "stream") } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(LocalizedStringKey(e.id)).font(.headline).foregroundStyle(.white)
+                                Text(active ? String(localized: "Running – tap to stop") : NSLocalizedString(e.desc, comment: ""))
+                                    .font(.caption2).foregroundStyle(.white.opacity(0.85)).lineLimit(3).multilineTextAlignment(.leading)
+                            }
+                            .padding(12).frame(width: 160, height: 96, alignment: .topLeading)
+                            .background(LinearGradient(colors: [Color(hex: e.a).opacity(active ? 0.8 : 0.45), Color(hex: e.b).opacity(active ? 0.8 : 0.45)],
+                                                       startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 18))
+                            .overlay(RoundedRectangle(cornerRadius: 18).stroke(active ? Color.white.opacity(0.8) : .clear, lineWidth: 2))
                         }
-                        .padding(12).frame(width: 160, height: 96, alignment: .topLeading)
-                        .background(LinearGradient(colors: [Color(hex: e.a).opacity(active ? 0.8 : 0.45), Color(hex: e.b).opacity(active ? 0.8 : 0.45)],
-                                                   startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 18))
-                        .overlay(RoundedRectangle(cornerRadius: 18).stroke(active ? Color.white.opacity(0.8) : .clear, lineWidth: 2))
+                        .buttonStyle(PressableStyle())
+                        HStack(spacing: 6) {
+                            Button { run(e, "stream") } label: {
+                                Text("⚡ Streaming").font(.caption.weight(.semibold)).frame(maxWidth: .infinity).padding(.vertical, 6)
+                                    .background(Theme.accent.opacity(0.85), in: Capsule()).foregroundStyle(.white)
+                            }
+                            Button { run(e, "slow") } label: {
+                                Text("🌙 Slow").font(.caption.weight(.semibold)).frame(maxWidth: .infinity).padding(.vertical, 6)
+                                    .background(.ultraThinMaterial, in: Capsule())
+                            }
+                        }
+                        .buttonStyle(.plain).frame(width: 160)
                     }
-                    .buttonStyle(PressableStyle())
                 }
             }
         }
@@ -269,10 +288,62 @@ struct LiveEffectsRow: View {
             Image(systemName: "hare.fill").foregroundStyle(.secondary)
         }
         .accessibilityLabel(String(localized: "Speed"))
+        Button { pickLamps = true } label: {
+            Label(String(localized: "Choose lights and sides …"), systemImage: "lightbulb.2")
+        }
+        .font(.subheadline)
         if fx.streaming && fx.running?.room == room.id {
             Label(String(localized: "Streaming mode – as fast as music sync"), systemImage: "bolt.fill")
                 .font(.caption).foregroundStyle(.secondary)
         }
+        }
+        .sheet(isPresented: $pickLamps) { LiveLampsSheet(room: room).environmentObject(hue) }
+    }
+}
+
+/// Velg hvilke lamper som er med i effektene og hvilken side de er på (Politi: A rødt, B blått).
+struct LiveLampsSheet: View {
+    @EnvironmentObject var hue: HueStore
+    @Environment(\.dismiss) private var dismiss
+    let room: HueRoom
+    @State private var sides: [String: LiveFx.Side] = [:]
+
+    private var lights: [HueLight] {
+        room.lightIds.compactMap { hue.lights[$0] }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    ForEach(lights, id: \.id) { l in
+                        Picker(l.name, selection: Binding(get: { sides[l.id] ?? .a }, set: { sides[l.id] = $0 })) {
+                            Text("Side A").tag(LiveFx.Side.a)
+                            Text("Side B").tag(LiveFx.Side.b)
+                            Text("Not included").tag(LiveFx.Side.off)
+                        }
+                    }
+                } footer: {
+                    Text("Choose which lights take part in the effect and which side they are on. Police: side A flashes red and side B blue. Fire & ice: side A warm, side B cold.")
+                }
+                Section {
+                    Button("All in, alternating sides") {
+                        for (i, l) in lights.enumerated() { sides[l.id] = i % 2 == 0 ? .a : .b }
+                    }
+                }
+            }
+            .navigationTitle(String(localized: "Lights and sides"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { LiveFx.setSides(room: room.id, sides); Haptics.success(); dismiss() }
+                }
+            }
+            .onAppear {
+                let cur = LiveFx.sides(room: room.id)
+                for (i, l) in lights.enumerated() { sides[l.id] = cur[l.id] ?? (i % 2 == 0 ? .a : .b) }
+            }
         }
     }
 }

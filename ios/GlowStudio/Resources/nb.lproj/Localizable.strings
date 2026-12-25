@@ -715,3 +715,22 @@
 "Rooms and zones" = "Rom og soner";
 "No lights found." = "Fant ingen lamper.";
 "Made in the Hue app – edit it there. You can turn it on and off here." = "Laget i Hue-appen – endres der. Du kan slå den av og på her.";
+
+/* Levende effekter: sider/slow, rullende farger */
+"Choose lights and sides …" = "Velg lamper og sider …";
+"All in, alternating sides" = "Alle med, annenhver side";
+"Choose which lights take part in the effect and which side they are on. Police: side A flashes red and side B blue. Fire & ice: side A warm, side B cold." = "Velg hvilke lamper som er med i effekten, og hvilken side de er på. Politi: side A blinker rødt og side B blått. Ild og is: side A varmt, side B kaldt.";
+"Colours and speed …" = "Farger og fart …";
+"Colours that roll" = "Fargene som ruller";
+"Let the colours roll" = "La fargene rulle";
+"Lights and sides" = "Lamper og sider";
+"Not included" = "Ikke med";
+"Side A" = "Side A";
+"Side B" = "Side B";
+"Start rolling when the scene is chosen" = "Start fargene når scenen velges";
+"Stop the colours" = "Stopp fargene";
+"The colours glide slowly between the lights, like dynamic scenes in the Hue app. Saved on the Bridge, so it works in every app." = "Fargene glir rolig mellom lampene, som dynamiske scener i Hue-appen. Lagres på Bridgen, så det gjelder alle apper.";
+"⚡ Streaming" = "⚡ Strømmemodus";
+"🌙 Slow" = "🌙 Slow";
+"Colour %lld" = "Farge %lld";
+"Add colour" = "Legg til farge";

@@ -56,14 +56,16 @@ object LiveFx {
     }
 
     /** (farge, lysstyrke 1–80) for hver lampe i rekkefølge. */
-    fun frame(name: String, step: Int, intensity: Double, n: Int): List<Pair<String, Int>> {
+    fun frame(name: String, step: Int, intensity: Double, n: Int, sides: List<Int?>? = null): List<Pair<String, Int>> {
         val k = intensity.coerceIn(10.0, 100.0) / 100
         return (0 until n).map { i ->
+            val side = sides?.getOrNull(i)
             val wave = smooth(step / 8.0 - i / maxOf(1, n).toDouble())
             val (color, level) = when (name) {
                 "Wave" -> mix("14DFFF", "A000FF", wave) to 25 + 65 * wave
-                "Police" -> mix("FF1744", "1456FF", smooth(step / 4.0 + (i % 2) * .5)) to 55.0
-                "Fire & Ice" -> if (i < maxOf(1, n / 2)) mix("FF3A05", "FFB04A", wave) to 40 + 35 * wave else mix("1247FF", "00DAFF", wave) to 40 + 35 * wave
+                "Police" -> if (side != null) (if (side == 0) "FF1744" else "1456FF") to (if ((step + side) % 2 == 0) 90.0 else 3.0)
+                    else mix("FF1744", "1456FF", smooth(step / 4.0 + (i % 2) * .5)) to 55.0
+                "Fire & Ice" -> if (side?.let { it == 0 } ?: (i < maxOf(1, n / 2))) mix("FF3A05", "FFB04A", wave) to 40 + 35 * wave else mix("1247FF", "00DAFF", wave) to 40 + 35 * wave
                 "Disco" -> spectrum(step / 8.0 + i / maxOf(1, n).toDouble()) to 35 + 50 * wave
                 "Thunderstorm" -> { val p = maxOf(0.0, 1 - abs(((step + i % 3) % 8) - 4) / 2.0); mix("14209E", "A1C6EF", p * .8) to 12 + 43 * p }
                 "Fireworks" -> {
@@ -83,8 +85,9 @@ object LiveFx {
 
     // ---- strømming: kontinuerlig «takt»-posisjon, samme formler som PC-appen
 
-    /** Fart 0–100 -> takter i sekundet: 0,3 helt rolig … 12 (full fest). */
-    fun beatsPerSecond(speed: Double) = 0.3 + 11.7 * (speed.coerceIn(0.0, 100.0) / 100).pow(1.6)
+    /** Fart 0–100 -> takter i sekundet: 0,2 helt rolig … 6 (full fest). Lampene klarer ikke å vise mer enn ca. 6 skift
+     *  i sekundet, så en raskere kurve føltes «like rask hele tiden» – nå er hele glideren til nytte (samme som PC). */
+    fun beatsPerSecond(speed: Double) = 0.2 + 5.8 * (speed.coerceIn(0.0, 100.0) / 100).pow(1.3)
 
     private fun smoothNoise(pos: Double, i: Int): Double {
         val a = floor(pos); var f = pos - a; f = f * f * (3 - 2 * f)
@@ -96,17 +99,19 @@ object LiveFx {
     }
 
     /** (farge, lysstyrke 0–100) for hver av n kanaler ved takt-posisjon pos. */
-    fun streamFrame(name: String, pos: Double, intensity: Double, n: Int): List<Pair<String, Double>> {
+    fun streamFrame(name: String, pos: Double, intensity: Double, n: Int, sides: List<Int?>? = null): List<Pair<String, Double>> {
         val k = intensity.coerceIn(10.0, 100.0) / 100
         val beat = floor(pos).toInt(); val frac = pos - floor(pos)
         return (0 until n).map { i ->
+            val side = sides?.getOrNull(i)
             val off = i / maxOf(1, n).toDouble()
             var c = "FFFFFF"; var b = 1.0
             when (name) {
                 "Wave" -> { val w = smooth(pos / 4 - off); c = mix("14DFFF", "A000FF", w); b = .25 + .75 * w }
-                "Police" -> { c = if ((beat + i) % 2 == 0) "FF1030" else "1040FF"; b = if (frac < .55) 1.0 else 0.0 }
+                "Police" -> if (side != null) { c = if (side == 0) "FF1030" else "1040FF"; b = if ((beat + side) % 2 == 0 && frac < .7) 1.0 else 0.0 }
+                    else { c = if ((beat + i) % 2 == 0) "FF1030" else "1040FF"; b = if (frac < .55) 1.0 else 0.0 }
                 "Fire & Ice" -> { val v = smoothNoise(pos, i)
-                    c = if (i < maxOf(1, n / 2)) mix("FF3A05", "FFB04A", v) else mix("1247FF", "00DAFF", v); b = .4 + .6 * v }
+                    c = if (side?.let { it == 0 } ?: (i < maxOf(1, n / 2))) mix("FF3A05", "FFB04A", v) else mix("1247FF", "00DAFF", v); b = .4 + .6 * v }
                 "Disco" -> { c = hue(noise(beat, i)); b = maxOf(.15, 1 - frac * 1.4) }
                 "Thunderstorm" -> {
                     c = "14209E"; b = .15 + .1 * smoothNoise(pos / 3, i)
@@ -133,10 +138,15 @@ object LiveFx {
 
     fun interval(speed: Double) = 5 - 4.4 * speed.coerceIn(0.0, 100.0) / 100   // 5 s … 0,6 s (vanlig modus)
 
-    fun start(store: HueStore, scope: CoroutineScope, r: Room, effect: String, speed: Double = 75.0, intensity: Double = 65.0, minutes: Int = 30) {
+    /** mode: "stream" = strømmemodus (raskt) · "slow" = rolige overganger. cfg: lampe-ID -> "A" | "B" | "off". */
+    fun start(store: HueStore, scope: CoroutineScope, r: Room, effect: String, speed: Double = 75.0, intensity: Double = 65.0, minutes: Int = 30,
+              mode: String = "stream", cfg: Map<String, String> = emptyMap()) {
         stop()
-        val lights = store.state.value.lightsIn(r).sortedBy { it.name.lowercase() }
+        val lights = store.state.value.lightsIn(r).filter { cfg[it.id] != "off" }.sortedBy { it.name.lowercase() }
         if (lights.isEmpty()) return
+        val sides: List<Int?>? = if (cfg.isEmpty()) null else lights.mapIndexed { i, l ->
+            when (cfg[l.id]) { "A" -> 0; "B" -> 1; else -> i % 2 }
+        }
         running.value = r.id to effect
         val prior = lights.associate { it.id to it }
         this.speed.value = speed
@@ -146,7 +156,7 @@ object LiveFx {
             var step = 0
             // Hjemme: prøv strømmemodus først (samme som musikk-synk) – mye raskere
             val c = store.client
-            val stream = if (c != null && !store.demo.value && !c.isRemote)
+            val stream = if (mode != "slow" && c != null && !store.demo.value && !c.isRemote)
                 runCatching { EntertainmentStream.open(c, r.name, lights.map { it.id }.toSet()) }.getOrNull() else null
             if (stream != null) {
                 streaming.value = true
@@ -158,7 +168,7 @@ object LiveFx {
                             val now = System.nanoTime()
                             pos += (now - last) / 1e9 * beatsPerSecond(this@LiveFx.speed.value)
                             last = now
-                            val cols = streamFrame(effect, pos, intensity, lights.size)
+                            val cols = streamFrame(effect, pos, intensity, lights.size, sides)
                             stream.send(cols)
                             if (++frameNo % 12 == 0) {          // vis fargene i appen ca. 4 ganger i sekundet
                                 val st = store.state.value
@@ -190,7 +200,7 @@ object LiveFx {
                 while (isActive && System.currentTimeMillis() < until) {
                     val t0 = System.currentTimeMillis()
                     val period = interval(this@LiveFx.speed.value)
-                    frame(effect, step, intensity, lights.size).forEachIndexed { i, (hex, bri) ->
+                    frame(effect, step, intensity, lights.size, sides).forEachIndexed { i, (hex, bri) ->
                         val l = lights[i]
                         val body = JSONObject().put("on", JSONObject().put("on", true))
                             .put("dimming", JSONObject().put("brightness", bri))
@@ -241,3 +251,16 @@ suspend fun HueStore.writeLight(id: String, body: JSONObject, color: Color, bri:
     client?.put("light", id, body)
 }
 
+
+/** Hvilke lamper som er med i effektene og hvilken side de er på – lagres per rom (samme som PC og iPhone). */
+object LiveSides {
+    private fun p(ctx: android.content.Context) = ctx.getSharedPreferences("glow_live_lamps", android.content.Context.MODE_PRIVATE)
+    fun get(ctx: android.content.Context, room: String): Map<String, String> {
+        val o = runCatching { JSONObject(p(ctx).getString(room, "{}")!!) }.getOrNull() ?: return emptyMap()
+        return o.keys().asSequence().associateWith { o.getString(it) }
+    }
+    fun set(ctx: android.content.Context, room: String, v: Map<String, String>) {
+        val o = JSONObject(); v.forEach { (k, x) -> o.put(k, x) }
+        p(ctx).edit().putString(room, o.toString()).apply()
+    }
+}

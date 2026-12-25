@@ -715,3 +715,22 @@
 "Rooms and zones" = "Cômodos e zonas";
 "No lights found." = "Nenhuma luz encontrada.";
 "Made in the Hue app – edit it there. You can turn it on and off here." = "Criada no app Hue – edite lá. Você pode ligar e desligar aqui.";
+
+/* Levende effekter: sider/slow, rullende farger */
+"Choose lights and sides …" = "Escolher luzes e lados …";
+"All in, alternating sides" = "Todas, lados alternados";
+"Choose which lights take part in the effect and which side they are on. Police: side A flashes red and side B blue. Fire & ice: side A warm, side B cold." = "Escolha as luzes do efeito e o lado delas. Polícia: lado A pisca vermelho e lado B azul. Fogo e gelo: lado A quente, lado B frio.";
+"Colours and speed …" = "Cores e velocidade …";
+"Colours that roll" = "Cores que mudam";
+"Let the colours roll" = "Fazer as cores mudarem";
+"Lights and sides" = "Luzes e lados";
+"Not included" = "Não incluída";
+"Side A" = "Lado A";
+"Side B" = "Lado B";
+"Start rolling when the scene is chosen" = "Começar quando a cena for escolhida";
+"Stop the colours" = "Parar as cores";
+"The colours glide slowly between the lights, like dynamic scenes in the Hue app. Saved on the Bridge, so it works in every app." = "As cores deslizam suavemente entre as luzes, como as cenas dinâmicas do app Hue. Salvo na Bridge, então vale em todos os apps.";
+"⚡ Streaming" = "⚡ Streaming";
+"🌙 Slow" = "🌙 Lento";
+"Colour %lld" = "Cor %lld";
+"Add colour" = "Adicionar cor";

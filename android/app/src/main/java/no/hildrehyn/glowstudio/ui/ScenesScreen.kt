@@ -85,9 +85,12 @@ fun ScenesScreen(store: HueStore, onStudio: () -> Unit, onTemplates: () -> Unit)
                 if (sc.isEmpty()) continue
                 item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle(r.name) }
                 items(sc, key = { it.id }) { s ->
-                    Column(Modifier.fillMaxWidth().glassCard().combinedClickable(onClick = { Haptics.success(view); store.recall(s) }, onLongClick = { confirm = s })) {
-                        Box(Modifier.fillMaxWidth().height(64.dp).background(Brush.linearGradient(if (s.colors.size > 1) s.colors else s.colors + s.colors)))
-                        Text(s.name, Modifier.padding(12.dp), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Box {
+                        Column(Modifier.fillMaxWidth().glassCard().combinedClickable(onClick = { Haptics.success(view); store.recall(s) }, onLongClick = { confirm = s })) {
+                            Box(Modifier.fillMaxWidth().height(64.dp).background(Brush.linearGradient(if (s.colors.size > 1) s.colors else s.colors + s.colors)))
+                            Text(s.name, Modifier.padding(12.dp), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        SceneDynamicButton(store, s, Modifier.align(Alignment.TopEnd).padding(8.dp))      // fargene ruller
                     }
                 }
             }

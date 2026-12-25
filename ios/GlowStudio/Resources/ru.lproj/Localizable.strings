@@ -715,3 +715,22 @@
 "Rooms and zones" = "Комнаты и зоны";
 "No lights found." = "Лампы не найдены.";
 "Made in the Hue app – edit it there. You can turn it on and off here." = "Создано в приложении Hue – изменяйте там. Здесь можно включать и выключать.";
+
+/* Levende effekter: sider/slow, rullende farger */
+"Choose lights and sides …" = "Выбрать лампы и стороны …";
+"All in, alternating sides" = "Все, стороны по очереди";
+"Choose which lights take part in the effect and which side they are on. Police: side A flashes red and side B blue. Fire & ice: side A warm, side B cold." = "Выберите лампы для эффекта и их сторону. Полиция: сторона A мигает красным, B синим. Огонь и лёд: A тёплая, B холодная.";
+"Colours and speed …" = "Цвета и скорость …";
+"Colours that roll" = "Цвета по кругу";
+"Let the colours roll" = "Запустить смену цветов";
+"Lights and sides" = "Лампы и стороны";
+"Not included" = "Не участвует";
+"Side A" = "Сторона A";
+"Side B" = "Сторона B";
+"Start rolling when the scene is chosen" = "Запускать при выборе сцены";
+"Stop the colours" = "Остановить цвета";
+"The colours glide slowly between the lights, like dynamic scenes in the Hue app. Saved on the Bridge, so it works in every app." = "Цвета плавно переходят между лампами, как динамические сцены в приложении Hue. Сохраняется на Bridge, поэтому работает во всех приложениях.";
+"⚡ Streaming" = "⚡ Стриминг";
+"🌙 Slow" = "🌙 Медленно";
+"Colour %lld" = "Цвет %lld";
+"Add colour" = "Добавить цвет";

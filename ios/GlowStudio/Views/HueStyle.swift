@@ -185,5 +185,6 @@ struct SceneBubble: View {
         .padding(.vertical, 14).padding(.horizontal, 6)
         .frame(maxWidth: .infinity)
         .glassCard(tint: active ? (cols.first ?? .clear).opacity(0.18) : nil, corner: 20)
+        .overlay(alignment: .topTrailing) { SceneDynamicButton(scene: scene).padding(6) }   // fargene ruller
     }
 }

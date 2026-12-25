@@ -31,7 +31,8 @@ data class Light(
     val gradientPoints: Int = 0, val gradient: List<Color> = emptyList(), val powerup: Boolean = false
 )
 
-data class Scene(val id: String, val name: String, val group: String, val colors: List<Color>, val lastUsed: Long = 0, val idV1: String? = null)
+data class Scene(val id: String, val name: String, val group: String, val colors: List<Color>, val lastUsed: Long = 0, val idV1: String? = null,
+                 val dynamic: Boolean = false)      // fargene ruller (dynamisk modus) akkurat nå
 
 /** Sist brukte scener først, så alfabetisk. */
 fun List<Scene>.byLastUsed() = sortedWith(compareByDescending<Scene> { it.lastUsed }.thenBy { it.name.lowercase() })
@@ -322,7 +323,8 @@ class HueStore(app: Application) : AndroidViewModel(app) {
                     // Bridge husker når scenen sist ble slått på (også fra Philips Hue-appen); vi bruker det nyeste av det og vår egen tid.
                     val bridgeUsed = runCatching { java.time.Instant.parse(x.optJSONObject("status")?.optString("last_recall") ?: "").toEpochMilli() }.getOrDefault(0L)
                     Scene(sid, x.optJSONObject("metadata")?.optString("name") ?: "", grp, cols.ifEmpty { listOf(Color(0xFFFFA040)) },
-                        max(bridgeUsed, usage.getLong(sid, 0L)), x.optString("id_v1").ifEmpty { null })
+                        max(bridgeUsed, usage.getLong(sid, 0L)), x.optString("id_v1").ifEmpty { null },
+                        x.optJSONObject("status")?.optString("active") == "dynamic_palette")
                 }.byName()
                 sceneActions = s.await().associate { x ->
                     x.optString("id") to (x.optJSONArray("actions") ?: JSONArray()).objs().mapNotNull { a ->
@@ -530,7 +532,8 @@ class HueStore(app: Application) : AndroidViewModel(app) {
     fun recall(s: Scene) {
         val now = System.currentTimeMillis()
         usage.edit().putLong(s.id, now).apply()
-        state.value = state.value.let { st -> st.copy(scenes = st.scenes.map { if (it.id == s.id) it.copy(lastUsed = now) else it }) }
+        // en vanlig scene stopper fargene som ruller
+        state.value = state.value.let { st -> st.copy(scenes = st.scenes.map { if (it.id == s.id) it.copy(lastUsed = now, dynamic = false) else if (it.group == s.group) it.copy(dynamic = false) else it }) }
         if (demo.value) {
             val st = state.value
             val r = st.rooms.firstOrNull { it.id == s.group } ?: return

@@ -116,6 +116,7 @@ fun SceneActionsSheet(store: HueStore, s: Scene, onDismiss: () -> Unit, onNote: 
     var rename by remember { mutableStateOf(false) }
     var copy by remember { mutableStateOf(false) }
     var del by remember { mutableStateOf(false) }
+    var dyn by remember { mutableStateOf(false) }
     var fav by remember { mutableStateOf(Favorites.has(ctx, s.id)) }
     val room = st.rooms.firstOrNull { it.id == s.group }
     val scope = rememberCoroutineScope()
@@ -126,7 +127,8 @@ fun SceneActionsSheet(store: HueStore, s: Scene, onDismiss: () -> Unit, onNote: 
             SheetRow(if (fav) Icons.Rounded.StarBorder else Icons.Rounded.Star, if (fav) tr("Remove from favourites") else tr("Add to favourites")) {
                 Favorites.toggle(ctx, s.id); fav = !fav
             }
-            SheetRow(Icons.Rounded.AutoAwesome, tr("Activate dynamic")) { store.recallDynamic(s); onDismiss() }
+            SheetRow(if (s.dynamic) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (s.dynamic) tr("Stop the colours") else tr("Let the colours roll")) { store.toggleDynamic(s); onDismiss() }
+            SheetRow(Icons.Rounded.Palette, tr("Colours and speed …")) { dyn = true }
             SheetRow(Icons.Rounded.Tune, tr("Edit scene")) { edit = true }
             SheetRow(Icons.Rounded.Edit, tr("Rename")) { rename = true }
             if (room != null) SheetRow(Icons.Rounded.Save, tr("Save the lights as they are now")) {
@@ -151,6 +153,7 @@ fun SceneActionsSheet(store: HueStore, s: Scene, onDismiss: () -> Unit, onNote: 
         }
     }
     if (edit) SceneEditorDialog(store, s) { edit = false; onDismiss() }
+    if (dyn) SceneDynamicDialog(store, s) { dyn = false; onDismiss() }
     if (rename) {
         var name by remember { mutableStateOf(s.name) }
         AlertDialog(onDismissRequest = { rename = false }, title = { Text(tr("Rename")) },
@@ -441,4 +444,57 @@ fun AutoScenesDialog(store: HueStore, r: Room, onDone: (String?) -> Unit) {
             store.createAutoScenes(items.filter { it.id in chosen }, r) { n -> onDone(tr("%lld scenes created in %@.", n, r.name)) }
         }, enabled = !busy && chosen.isNotEmpty()) { Text(tr("Create the scenes")) } },
         dismissButton = { TextButton({ onDone(null) }) { Text(tr("Cancel")) } })
+}
+
+
+/** Fargene som ruller i en scene: hvilke farger, hvor fort, og om de skal starte av seg selv. */
+@Composable
+fun SceneDynamicDialog(store: HueStore, s: Scene, onDone: () -> Unit) {
+    var d by remember { mutableStateOf<DynamicSettings?>(null) }
+    var picking by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(s.id) { store.loadDynamic(s) { d = it } }
+    val cur = d
+    AlertDialog(onDismissRequest = onDone, title = { Text(s.name) },
+        text = {
+            if (cur == null) CircularProgressIndicator() else
+            Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(tr("Colours that roll"), fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    cur.colors.forEachIndexed { i, h ->
+                        Box(Modifier.size(34.dp).clip(CircleShape).background(ColorMath.hex(h))
+                            .border(if (picking == i) 3.dp else 0.dp, Color.White, CircleShape).clickable { picking = if (picking == i) null else i })
+                    }
+                    if (cur.colors.size < 9) TextButton({ d = cur.copy(colors = cur.colors + cur.colors.last()) }) { Text("+") }
+                }
+                picking?.let { i ->
+                    if (i < cur.colors.size) Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                        ColorWheel(ColorMath.hex(cur.colors[i]), Modifier.size(200.dp)) { c -> d = cur.copy(colors = cur.colors.toMutableList().also { it[i] = ColorMath.toHex(c) }) }
+                        if (cur.colors.size > 2) TextButton({ d = cur.copy(colors = cur.colors.filterIndexed { k, _ -> k != i }); picking = null }) { Text(tr("Remove"), color = Color(0xFFFF8A80)) }
+                    }
+                }
+                Text(tr("Speed"), fontWeight = FontWeight.SemiBold)
+                Slider(cur.speed.toFloat(), { d = cur.copy(speed = it.toDouble()) }, valueRange = 0f..1f)
+                Text(tr("Brightness"), fontWeight = FontWeight.SemiBold)
+                Slider(cur.brightness.toFloat(), { d = cur.copy(brightness = it.toDouble()) }, valueRange = 1f..100f)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(tr("Start rolling when the scene is chosen"), Modifier.weight(1f), fontSize = 14.sp)
+                    Switch(cur.auto, { d = cur.copy(auto = it) })
+                }
+                Text(tr("The colours glide slowly between the lights, like dynamic scenes in the Hue app. Saved on the Bridge, so it works in every app."), fontSize = 12.sp, color = Dim)
+            }
+        },
+        confirmButton = { TextButton({ cur?.let { store.saveDynamic(s, it) { } }; onDone() }, enabled = (cur?.colors?.size ?: 0) >= 2) { Text(tr("Save")) } },
+        dismissButton = { TextButton(onDone) { Text(tr("Cancel")) } })
+}
+
+/** Liten play/pause-knapp på scener med flere farger. */
+@Composable
+fun SceneDynamicButton(store: HueStore, s: Scene, modifier: Modifier = Modifier) {
+    if (s.colors.map { ColorMath.toHex(it) }.toSet().size < 2) return
+    Box(modifier.size(30.dp).clip(CircleShape).background(Color(0x99000000))
+        .border(1.dp, Color.White.copy(alpha = if (s.dynamic) 0.9f else 0.3f), CircleShape)
+        .clickable { store.toggleDynamic(s) }, contentAlignment = Alignment.Center) {
+        Icon(if (s.dynamic) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+            if (s.dynamic) tr("Stop the colours") else tr("Let the colours roll"), tint = Color.White, modifier = Modifier.size(18.dp))
+    }
 }
