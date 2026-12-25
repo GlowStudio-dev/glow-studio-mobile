@@ -371,15 +371,34 @@ fun HueStore.replaceLight(old: String, new: String, done: (Boolean) -> Unit) {
     }
 }
 
-fun HueStore.searchLights(serials: List<String>, done: (Boolean) -> Unit) {
+/** QR-koden på Hue-produkter: «HUE:Z:<installasjonskode> M:<MAC> D:<serienummer> …». */
+data class HueQR(val raw: String, val installCode: String?, val mac: String?, val serial: String?) { val key get() = mac ?: serial ?: raw }
+
+fun parseHueQR(text: String): HueQR? {
+    val t = text.uppercase()
+    if (!t.startsWith("HUE:")) return null
+    fun field(k: String) = Regex("(^|[ :])$k:([0-9A-F]+)").find(t)?.groupValues?.get(2)
+    val q = HueQR(text, field("Z"), field("M"), field("D")?.takeIf { it.length == 6 })
+    return if (q.installCode != null || q.serial != null) q else null
+}
+
+fun HueStore.searchLights(serials: List<String>, qr: List<HueQR> = emptyList(), done: (Boolean) -> Unit) {
     if (demo.value) return done(true)
     val c = client ?: return done(false)
     viewModelScope.launch {
         done(runCatching {
             val d = c.get("zigbee_device_discovery").first()
+            val codes = (serials + qr.mapNotNull { it.serial }).distinct().take(10)
             val action = json("action_type" to "search")
-            if (serials.isNotEmpty()) action.put("search_codes", JSONArray(serials))
-            c.put("zigbee_device_discovery", d.optString("id"), json("action" to action))
+            if (codes.isNotEmpty()) action.put("search_codes", JSONArray(codes))
+            val ics = qr.mapNotNull { q -> if (q.mac == null || q.installCode == null) null
+                else JSONObject().put("mac_address", q.mac.lowercase().chunked(2).joinToString(":")).put("ic", q.installCode) }
+            // Installasjonskoden fra QR-koden lar Bridge koble til produktet sikkert (Zigbee 3.0).
+            // Eldre Bridge-programvare kjenner ikke feltet – da søker vi med serienumrene alene.
+            val sentWithIc = ics.isNotEmpty() && runCatching {
+                c.put("zigbee_device_discovery", d.optString("id"), json("action" to JSONObject(action.toString()).put("install_codes", JSONArray(ics))))
+            }.isSuccess
+            if (!sentWithIc) c.put("zigbee_device_discovery", d.optString("id"), json("action" to action))
         }.isSuccess)
     }
 }

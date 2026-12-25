@@ -592,3 +592,8 @@
 "Name" = "Name";
 "Save" = "Save";
 "This room has no scenes yet. Make one under Scenes first." = "This room has no scenes yet. Make one under Scenes first.";
+"Scan QR code" = "Scan QR code";
+"Serial number" = "Serial number";
+"QR code read" = "QR code read";
+"The QR code is on the product, on the box or inside the battery compartment. Scan all the products you want to add, then start the search." = "The QR code is on the product, on the box or inside the battery compartment. Scan all the products you want to add, then start the search.";
+"That isn’t a Hue QR code." = "That isn’t a Hue QR code.";

@@ -280,6 +280,29 @@ enum Extras {
         return Array(out.prefix(10))
     }
 
+    /// QR-koden på Hue-produkter: «HUE:Z:<installasjonskode> M:<MAC> D:<serienummer> …».
+    struct HueQR: Equatable, Identifiable {
+        var id: String { mac ?? serial ?? raw }
+        let raw: String
+        var installCode: String?
+        var mac: String?
+        var serial: String?
+    }
+    static func parseHueQR(_ text: String) -> HueQR? {
+        let t = text.uppercased()
+        guard t.hasPrefix("HUE:") else { return nil }
+        func field(_ key: String) -> String? {
+            guard let r = t.range(of: "(^|[ :])\(key):([0-9A-F]+)", options: .regularExpression) else { return nil }
+            let part = t[r]
+            return part.split(separator: ":").last.map(String.init)
+        }
+        var q = HueQR(raw: text)
+        q.installCode = field("Z")
+        q.mac = field("M")
+        if let d = field("D"), d.count == 6 { q.serial = d }
+        return (q.installCode != nil || q.serial != nil) ? q : nil
+    }
+
     /// En enhet Bridge nettopp har funnet (lampe eller tilbehør).
     struct NewDevice: Identifiable, Equatable {
         let id: String
@@ -433,14 +456,27 @@ extension HueStore {
         await refresh()
     }
 
-    func searchLights(serials: [String]) async throws {
+    func searchLights(serials: [String], qr: [Extras.HueQR] = []) async throws {
         if demo { return }
         guard let c = client else { throw HueError.notConnected }
         guard let d = try await c.get("zigbee_device_discovery").first, let id = d["id"] as? String else {
             throw HueError.bad(String(localized: "The Bridge does not support light search."))
         }
+        let codes = Array(Set(serials + qr.compactMap(\.serial))).prefix(10)
         var action: [String: Any] = ["action_type": "search"]
-        if !serials.isEmpty { action["search_codes"] = serials }
+        if !codes.isEmpty { action["search_codes"] = Array(codes) }
+        let ics = qr.compactMap { q -> [String: Any]? in
+            guard let m = q.mac, let ic = q.installCode else { return nil }
+            return ["mac_address": stride(from: 0, to: m.count, by: 2).map { i -> String in
+                let a = m.index(m.startIndex, offsetBy: i); return String(m[a..<m.index(a, offsetBy: min(2, m.count - i))]).lowercased() }.joined(separator: ":"),
+                    "ic": ic]
+        }
+        if !ics.isEmpty {
+            // Installasjonskoden fra QR-koden lar Bridge koble til produktet sikkert (Zigbee 3.0).
+            // Eldre Bridge-programvare kjenner ikke feltet – da søker vi med serienumrene alene.
+            var withIC = action; withIC["install_codes"] = ics
+            if (try? await c.put("zigbee_device_discovery", id, ["action": withIC])) != nil { return }
+        }
         try await c.put("zigbee_device_discovery", id, ["action": action])
     }
 

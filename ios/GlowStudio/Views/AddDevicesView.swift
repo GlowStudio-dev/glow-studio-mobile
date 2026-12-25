@@ -16,6 +16,8 @@ struct AddDevicesView: View {
     @State private var note: String?
     @State private var confirmTouch = false
     @State private var poll: Task<Void, Never>?
+    @State private var scanned: [Extras.HueQR] = []
+    @State private var scanning = false
 
     var body: some View {
         NavigationStack {
@@ -29,6 +31,23 @@ struct AddDevicesView: View {
                         }
                     }
                 } header: { Text(String(localized: "How to")) }
+
+                // QR-koden på produktet (eller i batterirommet på brytere) – som i Hue-appen. Skann gjerne flere.
+                Section {
+                    Button { scanning = true } label: {
+                        Label(String(localized: "Scan QR code"), systemImage: "qrcode.viewfinder").font(.headline)
+                    }
+                    ForEach(scanned) { q in
+                        HStack {
+                            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                            Text(q.serial.map { String(localized: "Serial number") + " " + $0 } ?? String(localized: "QR code read"))
+                            Spacer()
+                            Button { scanned.removeAll { $0.id == q.id } } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+                                .buttonStyle(.plain)
+                        }
+                        .font(.subheadline)
+                    }
+                } footer: { Text(String(localized: "The QR code is on the product, on the box or inside the battery compartment. Scan all the products you want to add, then start the search.")) }
 
                 if kind == .lights {
                     Section {
@@ -79,6 +98,17 @@ struct AddDevicesView: View {
                 }
             } message: { Text(String(localized: "Hold the light right next to the Bridge (under 30 cm) and switch it on. The light blinks and is reset. Continue?")) }
             .onDisappear { poll?.cancel() }
+            .sheet(isPresented: $scanning) {
+                NavigationStack {
+                    QRScanner(prefix: "HUE:") { text in
+                        if let q = Extras.parseHueQR(text), !scanned.contains(where: { $0.id == q.id }) { scanned.append(q); Haptics.success() }
+                        scanning = false
+                    }
+                    .ignoresSafeArea()
+                    .navigationTitle(String(localized: "Scan QR code")).navigationBarTitleDisplayMode(.inline)
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button(String(localized: "Cancel")) { scanning = false } } }
+                }
+            }
         }
     }
 
@@ -101,7 +131,7 @@ struct AddDevicesView: View {
         poll?.cancel()
         poll = Task {
             if baseline == nil { baseline = await hue.deviceIds() }
-            do { try await hue.searchLights(serials: kind == .lights ? Extras.serials(serial) : []) }
+            do { try await hue.searchLights(serials: kind == .lights ? Extras.serials(serial) : [], qr: scanned) }
             catch { note = error.localizedDescription; searching = false; return }
             while secondsLeft > 0 && !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 3_000_000_000)

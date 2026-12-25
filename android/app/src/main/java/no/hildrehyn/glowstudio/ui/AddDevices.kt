@@ -90,6 +90,20 @@ fun AddDevicesSheet(store: HueStore, lights: Boolean, onClose: () -> Unit) {
     var found by remember { mutableStateOf(listOf<NewDevice>()) }
     var note by remember { mutableStateOf<String?>(null) }
     var baseline by remember { mutableStateOf<Set<String>?>(null) }
+    var scanned by remember { mutableStateOf(listOf<HueQR>()) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    fun scanQr() {
+        // Googles QR-leser: trenger ikke kameratillatelse, og viser sin egen søker
+        val opts = com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions.Builder()
+            .setBarcodeFormats(com.google.mlkit.vision.barcode.common.Barcode.FORMAT_QR_CODE).build()
+        com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(ctx, opts).startScan()
+            .addOnSuccessListener { b ->
+                val q = parseHueQR(b.rawValue.orEmpty())
+                if (q == null) note = tr("That isn’t a Hue QR code.")
+                else if (scanned.none { it.key == q.key }) scanned = scanned + q
+            }
+            .addOnFailureListener { note = it.localizedMessage }
+    }
     val steps = if (lights) listOf(
         tr("Screw in or plug in the light and switch the power on (wall switch on)."),
         tr("Keep it within a few metres of the Bridge or another Hue light."),
@@ -111,6 +125,19 @@ fun AddDevicesSheet(store: HueStore, lights: Boolean, onClose: () -> Unit) {
                     Spacer(Modifier.width(12.dp)); Text(t, fontSize = 14.sp)
                 }
             }
+            OutlinedButton(::scanQr, Modifier.fillMaxWidth()) {
+                Icon(Icons.Rounded.QrCodeScanner, null); Spacer(Modifier.width(8.dp)); Text(tr("Scan QR code"))
+            }
+            scanned.forEach { q ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.CheckCircle, null, tint = Color(0xFF3DDC97), modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(q.serial?.let { tr("Serial number") + " " + it } ?: tr("QR code read"), fontSize = 14.sp, modifier = Modifier.weight(1f))
+                    IconButton({ scanned = scanned.filter { it.key != q.key } }) { Icon(Icons.Rounded.Close, null) }
+                }
+            }
+            Text(tr("The QR code is on the product, on the box or inside the battery compartment. Scan all the products you want to add, then start the search."),
+                fontSize = 12.sp, color = Color.White.copy(alpha = .6f))
             if (lights) OutlinedTextField(serial, { serial = it.uppercase().take(40) }, Modifier.fillMaxWidth(),
                 label = { Text(tr("Serial number (optional), e.g. A1B2C3")) }, singleLine = true)
             Button({
@@ -119,7 +146,7 @@ fun AddDevicesSheet(store: HueStore, lights: Boolean, onClose: () -> Unit) {
                     if (baseline == null) baseline = store.deviceIds()
                     val serials = if (lights) serial.split(Regex("[,\\s]+")).map { it.trim() }.filter { it.length == 6 } else emptyList()
                     var ok = false
-                    store.searchLights(serials) { ok = it }
+                    store.searchLights(serials, scanned) { ok = it }
                     delay(800)
                     while (left > 0) {
                         delay(3000); left = maxOf(0, left - 3)

@@ -776,5 +776,10 @@
 "Tap Start search and keep the accessory close to the Bridge.": "Trykk Start søk og hold tilbehøret nær Bridgen.",
 "No new lights found. Check that the power is on, try the serial number, or Touchlink.": "Fant ingen nye lamper. Sjekk at strømmen er på, prøv serienummeret eller Touchlink.",
 "No new accessories found. Hold the setup button until it blinks orange, and search again.": "Fant ikke noe nytt tilbehør. Hold oppsettknappen til den blinker oransje, og søk igjen.",
-"This room has no scenes yet. Make one under Scenes first.": "Rommet har ingen scener ennå. Lag en under Scener først."
+"This room has no scenes yet. Make one under Scenes first.": "Rommet har ingen scener ennå. Lag en under Scener først.",
+"Scan QR code": "Skann QR-kode",
+"Serial number": "Serienummer",
+"QR code read": "QR-kode lest",
+"The QR code is on the product, on the box or inside the battery compartment. Scan all the products you want to add, then start the search.": "QR-koden står på produktet, på esken eller inni batterirommet. Skann alle produktene du vil legge til, og start så søket.",
+"That isn’t a Hue QR code.": "Det er ikke en QR-kode fra Hue."
 }

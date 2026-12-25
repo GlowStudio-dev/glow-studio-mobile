@@ -191,6 +191,7 @@ struct SettingsView: View {
 
 /// Leser QR-koden fra PC-appen med VisionKit.
 struct QRScanner: UIViewControllerRepresentable {
+    var prefix = "glowstudio://"          // «HUE:» for QR-koden på Hue-produkter
     var onFound: (String) -> Void
 
     func makeUIViewController(context: Context) -> DataScannerViewController {
@@ -203,16 +204,17 @@ struct QRScanner: UIViewControllerRepresentable {
 
     func updateUIViewController(_ vc: DataScannerViewController, context: Context) {}
 
-    func makeCoordinator() -> Coordinator { Coordinator(onFound) }
+    func makeCoordinator() -> Coordinator { Coordinator(prefix, onFound) }
 
     final class Coordinator: NSObject, DataScannerViewControllerDelegate {
         let onFound: (String) -> Void
+        let prefix: String
         private var done = false
-        init(_ f: @escaping (String) -> Void) { onFound = f }
+        init(_ p: String, _ f: @escaping (String) -> Void) { prefix = p; onFound = f }
 
         func dataScanner(_ s: DataScannerViewController, didAdd items: [RecognizedItem], allItems: [RecognizedItem]) {
             for item in items {
-                if case let .barcode(code) = item, let text = code.payloadStringValue, text.hasPrefix("glowstudio://"), !done {
+                if case let .barcode(code) = item, let text = code.payloadStringValue, text.uppercased().hasPrefix(prefix.uppercased()), !done {
                     done = true
                     s.stopScanning()
                     onFound(text)

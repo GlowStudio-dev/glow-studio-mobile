@@ -776,5 +776,10 @@
 "Tap Start search and keep the accessory close to the Bridge.": "Toca Iniciar búsqueda y mantén el accesorio cerca del Bridge.",
 "No new lights found. Check that the power is on, try the serial number, or Touchlink.": "No se encontraron luces nuevas. Revisa la corriente, prueba el número de serie o Touchlink.",
 "No new accessories found. Hold the setup button until it blinks orange, and search again.": "No se encontraron accesorios. Mantén el botón hasta que parpadee en naranja y busca de nuevo.",
-"This room has no scenes yet. Make one under Scenes first.": "Esta habitación aún no tiene escenas. Crea una en Escenas primero."
+"This room has no scenes yet. Make one under Scenes first.": "Esta habitación aún no tiene escenas. Crea una en Escenas primero.",
+"Scan QR code": "Escanear código QR",
+"Serial number": "Número de serie",
+"QR code read": "Código QR leído",
+"The QR code is on the product, on the box or inside the battery compartment. Scan all the products you want to add, then start the search.": "El código QR está en el producto, la caja o el compartimento de pilas. Escanea todos los productos y luego inicia la búsqueda.",
+"That isn’t a Hue QR code.": "No es un código QR de Hue."
 }

@@ -786,3 +786,8 @@
 "No new lights found. Check that the power is on, try the serial number, or Touchlink." = "Aucune nouvelle lampe. Vérifiez le courant, essayez le numéro de série ou Touchlink.";
 "No new accessories found. Hold the setup button until it blinks orange, and search again." = "Aucun accessoire trouvé. Maintenez le bouton jusqu’au clignotement orange et cherchez à nouveau.";
 "This room has no scenes yet. Make one under Scenes first." = "Cette pièce n’a pas encore de scène. Créez-en une dans Scènes.";
+"Scan QR code" = "Scanner le code QR";
+"Serial number" = "Numéro de série";
+"QR code read" = "Code QR lu";
+"The QR code is on the product, on the box or inside the battery compartment. Scan all the products you want to add, then start the search." = "Le code QR est sur le produit, la boîte ou dans le compartiment à piles. Scannez tous les produits, puis lancez la recherche.";
+"That isn’t a Hue QR code." = "Ce n’est pas un code QR Hue.";
