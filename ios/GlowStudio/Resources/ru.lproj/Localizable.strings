@@ -747,3 +747,6 @@
 "The Bridge doesn't accept commands for these lights right now. Try again in a moment, or use streaming mode." = "Bridge сейчас не принимает команды для этих ламп. Попробуйте чуть позже или используйте стриминг.";
 "The colours couldn't start rolling: " = "Не удалось запустить смену цветов: ";
 "Motion sensor" = "Датчик движения";
+"No Hue lights here" = "Здесь нет ламп Hue";
+"The lights blink one by one – keep them in view now and then." = "Лампы мигают по очереди – время от времени держите их в кадре.";
+"The lights blink one by one so Glow Studio finds where each one is." = "Лампы мигают по очереди, чтобы Glow Studio нашёл, где каждая.";

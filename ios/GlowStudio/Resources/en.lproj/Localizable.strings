@@ -551,3 +551,6 @@
 "The Bridge doesn't accept commands for these lights right now. Try again in a moment, or use streaming mode." = "The Bridge doesn't accept commands for these lights right now. Try again in a moment, or use streaming mode.";
 "The colours couldn't start rolling: " = "The colours couldn't start rolling: ";
 "Motion sensor" = "Motion sensor";
+"No Hue lights here" = "No Hue lights here";
+"The lights blink one by one – keep them in view now and then." = "The lights blink one by one – keep them in view now and then.";
+"The lights blink one by one so Glow Studio finds where each one is." = "The lights blink one by one so Glow Studio finds where each one is.";

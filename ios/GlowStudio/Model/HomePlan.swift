@@ -43,9 +43,10 @@ struct PlanRoom: Codable, Equatable, Identifiable {
     var floorTex: String?         // bilde av gulvet (tekstur)
     var mesh: String?             // grundig scanning: ekte 3D-nett med farger (fil i scans-mappen)
     var meshRef: [Double]?        // rommets x/y da det ble scannet – nettet flyttes like mye som rommet
+    var splat: String?            // bilder og kameraplassering til foto-modus (KI-3D som lages på PC-en)
 
     enum CodingKeys: String, CodingKey {
-        case id, name, gid, gids, x, y, w, h, outdoor, poly, height, model, mesh
+        case id, name, gid, gids, x, y, w, h, outdoor, poly, height, model, mesh, splat
         case floorTex = "floor_tex"
         case meshRef = "mesh_ref"
     }

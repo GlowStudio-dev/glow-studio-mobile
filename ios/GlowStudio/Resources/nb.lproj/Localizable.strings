@@ -747,3 +747,6 @@
 "The Bridge doesn't accept commands for these lights right now. Try again in a moment, or use streaming mode." = "Bridgen tar ikke imot kommandoer til disse lampene akkurat nå. Prøv igjen om litt, eller bruk strømmemodus.";
 "The colours couldn't start rolling: " = "Fargene kunne ikke begynne å rulle: ";
 "Motion sensor" = "Bevegelsessensor";
+"No Hue lights here" = "Ingen Hue-lys her";
+"The lights blink one by one – keep them in view now and then." = "Lampene blinker én og én – ha dem i bildet innimellom.";
+"The lights blink one by one so Glow Studio finds where each one is." = "Lampene blinker én og én, så Glow Studio finner hvor hver av dem står.";

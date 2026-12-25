@@ -747,3 +747,6 @@
 "The Bridge doesn't accept commands for these lights right now. Try again in a moment, or use streaming mode." = "A Bridge não aceita comandos para estas luzes neste momento. Tente daqui a pouco ou use o modo streaming.";
 "The colours couldn't start rolling: " = "As cores não puderam começar: ";
 "Motion sensor" = "Sensor de movimento";
+"No Hue lights here" = "Sem luzes Hue aqui";
+"The lights blink one by one – keep them in view now and then." = "As luzes piscam uma a uma – mantenha-as no enquadramento de vez em quando.";
+"The lights blink one by one so Glow Studio finds where each one is." = "As luzes piscam uma a uma para o Glow Studio encontrar onde está cada uma.";

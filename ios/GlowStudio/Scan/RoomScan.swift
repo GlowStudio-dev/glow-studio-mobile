@@ -162,6 +162,7 @@ struct ScanRoomView: View {
     @StateObject private var deepScan = DeepScanner()
     @State private var deepStep = false
     @State private var meshFile: String?
+    @State private var splatFile: String?
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -212,6 +213,22 @@ struct ScanRoomView: View {
             Text(String(localized: "Thorough scan")).font(.headline)
             Text(String(localized: "Walk slowly around the room once more and point the phone at everything – furniture, curtains, floor and ceiling. The more you cover, the more real the room looks in 3D."))
                 .font(.caption).foregroundStyle(.secondary)
+            // Har du Hue: lampene blinker etter tur, og appen finner selv hvor hver lampe står
+            if !hue.rooms.isEmpty {
+                Picker(String(localized: "Hue room"), selection: $gid) {
+                    Text(String(localized: "No Hue lights here")).tag(String?.none)
+                    ForEach(hue.rooms.filter { !$0.isZone }) { r in Text(r.name).tag(Optional(r.id)) }
+                }
+                .onChange(of: gid) { _, new in
+                    if name.isEmpty, let r = hue.rooms.first(where: { $0.id == new }) { name = r.name }
+                    if let r = hue.rooms.first(where: { $0.id == new }) { deepScan.startBlinking(hue.lightsIn(r), hue: hue) } else { deepScan.stopBlinking() }
+                }
+                if gid != nil {
+                    Label(deepScan.blinkIndex != nil ? String(localized: "The lights blink one by one – keep them in view now and then.")
+                                                      : String(localized: "The lights blink one by one so Glow Studio finds where each one is."),
+                          systemImage: "lightbulb.max").font(.caption)
+                }
+            }
             HStack(spacing: 14) {
                 Label("\(deepScan.shotCount)", systemImage: "camera")
                 Label("\(deepScan.faceCount / 1000)k", systemImage: "cube.transparent")
@@ -223,7 +240,13 @@ struct ScanRoomView: View {
                 Button {
                     guard let room = captured else { return }
                     Task {
-                        meshFile = await deepScan.finish(floorY: PlanBuilder.floorY(room), name: name, into: HomeStore.scans)
+                        let fy = PlanBuilder.floorY(room)
+                        meshFile = await deepScan.finish(floorY: fy, name: name, into: HomeStore.scans)
+                        splatFile = deepScan.splatFile
+                        // lampene som ble funnet ved blinkingen havner rett i planen (samme koordinater som veggene)
+                        if !deepScan.foundLamps.isEmpty {
+                            pointed = deepScan.foundLamps.map { lid, p in PlanLamp(lid: lid, x: Double(p.x), y: Double(p.z), z: Double(max(0.02, p.y))) }
+                        }
                         deepStep = false
                         Haptics.success()
                     }
@@ -273,6 +296,7 @@ struct ScanRoomView: View {
         var scanned = PlanBuilder.convert(room, name: name.isEmpty ? String(localized: "Room") : name, gid: gid,
                                           textures: controller.textures)
         scanned.lamps = pointed
+        if let splatFile { scanned.room.splat = splatFile }
         if let meshFile {
             scanned.room.mesh = meshFile
             scanned.room.meshRef = [scanned.room.x, scanned.room.y]

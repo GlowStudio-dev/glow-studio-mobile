@@ -19,7 +19,25 @@ final class DeepScanner: ObservableObject {
     @Published private(set) var shotCount = 0
     @Published private(set) var faceCount = 0
     @Published private(set) var working = false
+    @Published private(set) var lampsFound = 0
     private var shots: [Shot] = []
+
+    // MARK: foto-modus (KI-3D på PC-en): bilder + kameraplassering i Nerfstudio-format
+    private var dsDir: URL?
+    private var dsFrames: [[String: Any]] = []
+    private var dsIntr: (fx: Float, fy: Float, cx: Float, cy: Float, w: Int, h: Int)?
+    private var dsLast: simd_float4x4?
+    private let dsMax = 90
+
+    // MARK: lampene blinker etter tur mens du scanner, så appen finner hvor hver lampe er
+    private var blinkLights: [HueLight] = []
+    private weak var blinkHue: HueStore?
+    private var blinkTask: Task<Void, Never>?
+    @Published private(set) var blinkIndex: Int?        // lampen som lyser sterkt akkurat nå (nil = alle på grunnlys)
+    private var votes: [String: [SIMD3<Int32>: Float]] = [:]
+    private var base: [SIMD3<Int32>: Float] = [:]
+    private var highFrames: [String: Int] = [:]
+    private var baseFrames = 0
     private weak var session: ARSession?
     private var timer: Timer?
     private let ci = CIContext(options: [.useSoftwareRenderer: false])
@@ -35,6 +53,9 @@ final class DeepScanner: ObservableObject {
         if ARWorldTrackingConfiguration.supportsFrameSemantics(.smoothedSceneDepth) { c.frameSemantics.insert(.smoothedSceneDepth) }
         else if ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth) { c.frameSemantics.insert(.sceneDepth) }
         s.run(c)            // uten nullstilling: samme koordinater som RoomPlan-scanningen og lampene
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("splat-\(Int(Date().timeIntervalSince1970))")
+        try? FileManager.default.createDirectory(at: dir.appendingPathComponent("images"), withIntermediateDirectories: true)
+        dsDir = dir; dsFrames = []; dsLast = nil
         timer?.invalidate()
         timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.tick() }
     }
@@ -52,11 +73,119 @@ final class DeepScanner: ObservableObject {
             let b = simd_normalize(SIMD3(t.columns.2.x, t.columns.2.y, t.columns.2.z))
             if moved < 0.2 && simd_dot(a, b) > 0.96 { return }      // samme sted og retning – trenger ikke nytt bilde
         }
-        guard let shot = makeShot(f) else { return }
+        observeLamps(f)
+        saveTrainingFrame(f)
+        guard blinkIndex == nil, let shot = makeShot(f) else { return }     // fargene tas bare når lampene står stille
         lastT = t
         shots.append(shot)
         if shots.count > maxShots { shots.remove(at: Int.random(in: 0..<(shots.count - 1))) }   // behold spredningen
         shotCount = shots.count
+    }
+
+    /// Lagrer et skarpt bilde med kameraets plassering til KI-treningen (foto-modus), med jevne mellomrom.
+    private func saveTrainingFrame(_ f: ARFrame) {
+        guard let dir = dsDir, dsFrames.count < dsMax, blinkIndex == nil else { return }
+        let t = f.camera.transform
+        if let l = dsLast {
+            let moved = simd_distance(l.columns.3, t.columns.3)
+            let a = simd_normalize(SIMD3(l.columns.2.x, l.columns.2.y, l.columns.2.z)), b = simd_normalize(SIMD3(t.columns.2.x, t.columns.2.y, t.columns.2.z))
+            if moved < 0.25 && simd_dot(a, b) > 0.95 { return }
+        }
+        let full = CIImage(cvPixelBuffer: f.capturedImage)
+        let scale = CGFloat(1280) / full.extent.width
+        let small = full.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        guard let cg = ci.createCGImage(small, from: small.extent),
+              let jpg = UIImage(cgImage: cg).jpegData(compressionQuality: 0.82) else { return }
+        let name = String(format: "images/frame_%03d.jpg", dsFrames.count)
+        guard (try? jpg.write(to: dir.appendingPathComponent(name))) != nil else { return }
+        let k = f.camera.intrinsics, sc = Float(scale)
+        if dsIntr == nil { dsIntr = (k[0][0] * sc, k[1][1] * sc, k[2][0] * sc, k[2][1] * sc, cg.width, cg.height) }
+        // ARKit-kameraet: x høyre, y opp, ser langs -z – samme som Nerfstudio/OpenGL
+        let m = (0..<4).map { r in (0..<4).map { c in Double(t[c][r]) } }
+        dsFrames.append(["file_path": name, "transform_matrix": m])
+        dsLast = t
+    }
+
+    /// Start blinking: lampene i rommet lyser sterkt én og én (resten svakt), mens du scanner.
+    func startBlinking(_ lights: [HueLight], hue: HueStore) {
+        stopBlinking()
+        guard !lights.isEmpty, !hue.demo else { return }
+        blinkLights = lights; blinkHue = hue
+        votes = [:]; base = [:]; highFrames = [:]; baseFrames = 0
+        blinkTask = Task { @MainActor [weak self] in
+            for l in lights { await hue.flash(l.id, on: true, brightness: 25) }
+            var i = 0
+            while !Task.isCancelled {
+                guard let self else { return }
+                let l = lights[i % lights.count]
+                self.blinkIndex = i % lights.count
+                await hue.flash(l.id, on: true, brightness: 100)
+                try? await Task.sleep(nanoseconds: 700_000_000)
+                await hue.flash(l.id, on: true, brightness: 25)
+                self.blinkIndex = nil
+                try? await Task.sleep(nanoseconds: 700_000_000)
+                i += 1
+            }
+        }
+    }
+
+    func stopBlinking() {
+        blinkTask?.cancel(); blinkTask = nil; blinkIndex = nil
+        guard let hue = blinkHue else { return }
+        let ls = blinkLights
+        Task { @MainActor in for l in ls { await hue.flash(l.id, on: l.on, brightness: l.brightness) } }   // tilbake slik de var
+        blinkHue = nil
+    }
+
+    /// Lyse flekker i bildet -> punkter i rommet (med LiDAR-dybden), talt opp for lampen som lyser sterkt nå.
+    private func observeLamps(_ f: ARFrame) {
+        guard !blinkLights.isEmpty, let d = (f.smoothedSceneDepth ?? f.sceneDepth)?.depthMap else { return }
+        let buf = f.capturedImage
+        CVPixelBufferLockBaseAddress(buf, .readOnly); CVPixelBufferLockBaseAddress(d, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(buf, .readOnly); CVPixelBufferUnlockBaseAddress(d, .readOnly) }
+        guard let yb = CVPixelBufferGetBaseAddressOfPlane(buf, 0), let db = CVPixelBufferGetBaseAddress(d) else { return }
+        let w = CVPixelBufferGetWidthOfPlane(buf, 0), h = CVPixelBufferGetHeightOfPlane(buf, 0), row = CVPixelBufferGetBytesPerRowOfPlane(buf, 0)
+        let dw = CVPixelBufferGetWidth(d), dh = CVPixelBufferGetHeight(d), drow = CVPixelBufferGetBytesPerRow(d)
+        let y = yb.assumingMemoryBound(to: UInt8.self)
+        let k = f.camera.intrinsics, t = f.camera.transform
+        let key = blinkIndex.map { blinkLights[$0].id }
+        if let key { highFrames[key, default: 0] += 1 } else { baseFrames += 1 }
+        let step = 8
+        var py = 0
+        while py < h {
+            var px = 0
+            while px < w {
+                if y[py * row + px] > 235 {
+                    let dx = min(dw - 1, px * dw / w), dy = min(dh - 1, py * dh / h)
+                    let z = db.advanced(by: dy * drow).assumingMemoryBound(to: Float32.self)[dx]
+                    if z > 0.2 && z < 8 {
+                        // piksel + dybde -> kamera -> rom (kameraet ser langs -z, bildets y går nedover)
+                        let cxp = (Float(px) - k[2][0]) / k[0][0] * z, cyp = -(Float(py) - k[2][1]) / k[1][1] * z
+                        let wp = t * SIMD4<Float>(cxp, cyp, -z, 1)
+                        let v = SIMD3<Int32>(Int32((wp.x / 0.15).rounded()), Int32((wp.y / 0.15).rounded()), Int32((wp.z / 0.15).rounded()))
+                        if let key { votes[key, default: [:]][v, default: 0] += 1 } else { base[v, default: 0] += 1 }
+                    }
+                }
+                px += step
+            }
+            py += step
+        }
+    }
+
+    /// Hvor hver lampe er: stedet som ble mye lysere akkurat når den lampen lyste sterkt. lid -> punkt (y = høyde over gulvet).
+    func lampPositions(floorY: Float) -> [String: SIMD3<Float>] {
+        var out: [String: SIMD3<Float>] = [:]
+        let nb = Float(max(1, baseFrames))
+        for l in blinkLights {
+            guard let vs = votes[l.id], let n = highFrames[l.id], n > 0 else { continue }
+            var best: (SIMD3<Int32>, Float)?
+            for (v, c) in vs {
+                let score = c / Float(n) - (base[v] ?? 0) / nb
+                if score > (best?.1 ?? 0.3) { best = (v, score) }
+            }
+            if let (v, _) = best { out[l.id] = SIMD3(Float(v.x) * 0.15, Float(v.y) * 0.15 - floorY, Float(v.z) * 0.15) }
+        }
+        return out
     }
 
     private func makeShot(_ f: ARFrame) -> Shot? {
@@ -97,6 +226,10 @@ final class DeepScanner: ObservableObject {
     @MainActor
     func finish(floorY: Float, name: String, into folder: URL) async -> String? {
         stop()
+        let found = lampPositions(floorY: floorY)
+        lampsFound = found.count
+        foundLamps = found
+        stopBlinking()
         guard let frame = session?.currentFrame else { return nil }
         working = true
         defer { working = false }
@@ -134,7 +267,39 @@ final class DeepScanner: ObservableObject {
         }.value
         self.shots = []
         shotCount = 0
+        if ok { splatFile = await packDataset(points: P, floorY: floorY) }
         return ok ? file : nil
+    }
+
+    /// Lampene appen fant ved blinkingen: lid -> punkt (x, høyde, z i scanningens koordinater).
+    private(set) var foundLamps: [String: SIMD3<Float>] = [:]
+
+    /// Navnet på pakken med bilder til foto-modus (KI-3D) – sendes til PC-en sammen med planen.
+    private(set) var splatFile: String?
+
+    /// Pakker bildene, kameraplasseringene og et punktsky-utgangspunkt som én zip-fil i scans-mappen.
+    private func packDataset(points: [SIMD3<Float>], floorY: Float) async -> String? {
+        guard let dir = dsDir, let ii = dsIntr, dsFrames.count >= 12 else { return nil }
+        let meta: [String: Any] = ["fl_x": ii.fx, "fl_y": ii.fy, "cx": ii.cx, "cy": ii.cy, "w": ii.w, "h": ii.h,
+                                   "camera_model": "OPENCV", "ply_file_path": "points3d.ply", "frames": dsFrames,
+                                   "glow_floor_y": floorY]
+        guard let json = try? JSONSerialization.data(withJSONObject: meta, options: [.prettyPrinted]) else { return nil }
+        try? json.write(to: dir.appendingPathComponent("transforms.json"))
+        // punktsky fra LiDAR-nettet (hvert 4. punkt) – gir KI-en et godt utgangspunkt
+        var ply = "ply\nformat ascii 1.0\nelement vertex \(points.count / 4)\nproperty float x\nproperty float y\nproperty float z\nend_header\n"
+        for i in stride(from: 0, to: points.count - 3, by: 4) { let p = points[i]; ply += "\(p.x) \(p.y) \(p.z)\n" }
+        try? ply.write(to: dir.appendingPathComponent("points3d.ply"), atomically: true, encoding: .utf8)
+        let name = dir.lastPathComponent + ".zip"
+        let dest = HomeStore.scans.appendingPathComponent(name)
+        var ok = false
+        var err: NSError?
+        NSFileCoordinator().coordinate(readingItemAt: dir, options: [.forUploading], error: &err) { zip in
+            try? FileManager.default.removeItem(at: dest)
+            ok = (try? FileManager.default.copyItem(at: zip, to: dest)) != nil
+        }
+        try? FileManager.default.removeItem(at: dir)
+        dsDir = nil
+        return ok ? name : nil
     }
 
     /// Farge per punkt: snitt av bildene som ser punktet best (rett forfra, nært, ikke skjult bak noe).
