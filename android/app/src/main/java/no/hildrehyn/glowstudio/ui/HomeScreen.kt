@@ -31,6 +31,9 @@ fun HomeScreen(store: HueStore, onScenes: () -> Unit = {}, onRoom: (Room) -> Uni
     val demo by store.demo.collectAsState()
     val away by store.away.collectAsState()
     val onLights = st.lights.values.filter { it.on }
+    var addMenu by remember { mutableStateOf(false) }
+    var adding by remember { mutableStateOf<Boolean?>(null) }     // true = lamper, false = tilbehør
+    adding?.let { AddDevicesSheet(store, it) { adding = null } }
     GlowBackground(onLights.map { it.color }) {
         HomeBackgroundImage()
         LazyVerticalGrid(
@@ -42,6 +45,13 @@ fun HomeScreen(store: HueStore, onScenes: () -> Unit = {}, onRoom: (Room) -> Uni
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(tr("Home"), fontSize = 34.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Box {   // som pluss-knappen i Hue-appen
+                        androidx.compose.material3.IconButton({ addMenu = true }) { Icon(Icons.Rounded.Add, tr("Add")) }
+                        DropdownMenu(addMenu, { addMenu = false }) {
+                            DropdownMenuItem({ Text(tr("Add lights")) }, { addMenu = false; adding = true }, leadingIcon = { Icon(Icons.Rounded.Lightbulb, null) })
+                            DropdownMenuItem({ Text(tr("Add accessories")) }, { addMenu = false; adding = false }, leadingIcon = { Icon(Icons.Rounded.ToggleOn, null) })
+                        }
+                    }
                     androidx.compose.material3.IconButton(onScenes) { Icon(Icons.Rounded.AutoAwesome, tr("Scenes")) }
                     androidx.compose.material3.IconButton({
                         val any = onLights.isNotEmpty()

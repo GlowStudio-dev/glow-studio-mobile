@@ -6,6 +6,7 @@ struct RoomsView: View {
     @EnvironmentObject var music: MusicSync
     @EnvironmentObject var apple: AppleHomeStore
     @State private var showScenes = false
+    @State private var adding: AddDevicesView.Kind?
 
     private var realRooms: [HueRoom] { hue.rooms.filter { !$0.isZone } }
     private var zones: [HueRoom] { hue.rooms.filter(\.isZone) }
@@ -57,6 +58,12 @@ struct RoomsView: View {
             .refreshable { await hue.refresh() }
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
+                    // som pluss-knappen i Hue-appen
+                    Menu {
+                        Button { adding = .lights } label: { Label(String(localized: "Add lights"), systemImage: "lightbulb.fill") }
+                        Button { adding = .accessory } label: { Label(String(localized: "Add accessories"), systemImage: "switch.2") }
+                    } label: { Image(systemName: "plus") }
+                    .accessibilityLabel(String(localized: "Add"))
                     Button { showScenes = true } label: { Image(systemName: "sparkles") }
                         .accessibilityLabel(String(localized: "Scenes"))
                     Button {
@@ -71,6 +78,7 @@ struct RoomsView: View {
                 }
             }
             .sheet(isPresented: $showScenes) { ScenesView().presentationDragIndicator(.visible) }
+            .sheet(item: $adding) { AddDevicesView(kind: $0).presentationDragIndicator(.visible) }
         }
     }
 

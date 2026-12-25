@@ -279,6 +279,15 @@ enum Extras {
         }
         return Array(out.prefix(10))
     }
+
+    /// En enhet Bridge nettopp har funnet (lampe eller tilbehør).
+    struct NewDevice: Identifiable, Equatable {
+        let id: String
+        var name: String
+        var product: String
+        var isLight: Bool
+        var lightId: String?
+    }
 }
 
 extension HueStore {
@@ -473,4 +482,59 @@ extension HueStore {
 
     /// Rommet (ikke sone) som lampen hører til.
     func roomOf(_ lightId: String) -> HueRoom? { rooms.first { !$0.isZone && $0.lightIds.contains(lightId) } }
+}
+
+// MARK: legg til lamper og tilbehør
+extension HueStore {
+    func deviceIds() async -> Set<String> {
+        guard let c = client, !demo else { return [] }
+        return Set(((try? await c.get("device")) ?? []).compactMap { $0["id"] as? String })
+    }
+
+    /// Enheter som ikke fantes da søket startet.
+    func newDevices(since old: Set<String>) async -> [Extras.NewDevice] {
+        guard let c = client, !demo else { return [] }
+        let devs = (try? await c.get("device")) ?? []
+        return devs.compactMap { d in
+            guard let id = d["id"] as? String, !old.contains(id) else { return nil }
+            let svc = d["services"] as? [[String: Any]] ?? []
+            if svc.contains(where: { $0["rtype"] as? String == "bridge" }) { return nil }
+            let lid = svc.first { $0["rtype"] as? String == "light" }?["rid"] as? String
+            let meta = d["metadata"] as? [String: Any] ?? [:]
+            let pd = d["product_data"] as? [String: Any] ?? [:]
+            return Extras.NewDevice(id: id, name: meta["name"] as? String ?? "",
+                                    product: pd["product_name"] as? String ?? (meta["name"] as? String ?? "Hue"),
+                                    isLight: lid != nil, lightId: lid)
+        }
+    }
+
+    /// Gir den nye enheten navn, og flytter en lampe til rommet du valgte (en enhet kan bare være i ett rom).
+    func setupNewDevice(_ d: Extras.NewDevice, name: String, roomId: String?) async {
+        guard let c = client, !demo else { return }
+        let clean = String(name.trimmingCharacters(in: .whitespaces).prefix(32))
+        if !clean.isEmpty {
+            try? await c.put("device", d.id, ["metadata": ["name": clean]])
+            if let lid = d.lightId { try? await c.put("light", lid, ["metadata": ["name": clean]]) }
+        }
+        if let roomId {
+            let rooms = (try? await c.get("room")) ?? []
+            // først ut av det gamle rommet (Bridge nekter en enhet i to rom), så inn i det nye
+            for r in rooms {
+                guard let rid = r["id"] as? String, rid != roomId else { continue }
+                var ch = r["children"] as? [[String: Any]] ?? []
+                if ch.contains(where: { $0["rid"] as? String == d.id }) {
+                    ch.removeAll { $0["rid"] as? String == d.id }
+                    try? await c.put("room", rid, ["children": ch])
+                }
+            }
+            if let r = rooms.first(where: { $0["id"] as? String == roomId }) {
+                var ch = r["children"] as? [[String: Any]] ?? []
+                if !ch.contains(where: { $0["rid"] as? String == d.id }) {
+                    ch.append(["rid": d.id, "rtype": "device"])
+                    try? await c.put("room", roomId, ["children": ch])
+                }
+            }
+        }
+        await refresh()
+    }
 }

@@ -410,6 +410,28 @@ class HueStore(app: Application) : AndroidViewModel(app) {
     private fun touch(ids: List<String>) { val now = System.currentTimeMillis(); ids.forEach { touched[it] = now } }
 
     private var refreshSoon: Job? = null
+    // Bridge sender mange små oppdateringer i sekundet (dynamiske scener, effekter). Vi samler dem og
+    // oppdaterer skjermen maks ca. 6 ganger i sekundet, så Hjem ikke hakker mens lysene endrer seg.
+    private val bufLights = mutableMapOf<String, Light>()
+    private val bufOn = mutableMapOf<String, Boolean>()
+    private val bufBri = mutableMapOf<String, Double>()
+    private var flushJob: Job? = null
+    private fun scheduleFlush() {
+        if (flushJob?.isActive == true) return
+        flushJob = viewModelScope.launch { delay(160); flush() }
+    }
+    private fun flush() {
+        val st = state.value
+        val nl = bufLights.filter { (k, v) -> st.lights[k] != null && st.lights[k] != v && !recentlyTouched(k) }
+        val no = bufOn.filter { (k, v) -> st.groupOn[k] != v && !recentlyTouched(k) }
+        val nb = bufBri.filter { (k, v) -> kotlin.math.abs((st.groupBri[k] ?: -1.0) - v) > 0.5 && !recentlyTouched(k) }
+        bufLights.clear(); bufOn.clear(); bufBri.clear()
+        if (nl.isEmpty() && no.isEmpty() && nb.isEmpty()) return
+        state.value = st.copy(lights = if (nl.isEmpty()) st.lights else st.lights + nl,
+            groupOn = if (no.isEmpty()) st.groupOn else st.groupOn + no,
+            groupBri = if (nb.isEmpty()) st.groupBri else st.groupBri + nb)
+    }
+
     private fun applyEvent(ev: JSONObject) {
         val type = ev.optString("type")
         for (d in (ev.optJSONArray("data") ?: JSONArray()).objs()) {
@@ -417,19 +439,18 @@ class HueStore(app: Application) : AndroidViewModel(app) {
             if (recentlyTouched(id)) continue
             val st = state.value
             when (d.optString("type")) {
-                "light" -> if (type == "update") st.lights[id]?.let { l ->
+                "light" -> if (type == "update") (bufLights[id] ?: st.lights[id])?.let { l ->
                     var n = l
                     d.optJSONObject("on")?.let { n = n.copy(on = it.optBoolean("on")) }
                     d.optJSONObject("dimming")?.let { n = n.copy(brightness = it.optDouble("brightness")) }
                     d.optJSONObject("color")?.optJSONObject("xy")?.let { n = n.copy(color = ColorMath.xy(it.optDouble("x"), it.optDouble("y"))) }
                     d.optJSONObject("color_temperature")?.let { ct -> if (ct.optBoolean("mirek_valid", true) && ct.has("mirek")) n = n.copy(color = ColorMath.mirek(ct.optDouble("mirek"))) }
-                    state.value = st.copy(lights = st.lights + (id to n))
+                    bufLights[id] = n; scheduleFlush()
                 }
                 "grouped_light" -> if (type == "update") {
-                    var s2 = st
-                    d.optJSONObject("on")?.let { s2 = s2.copy(groupOn = s2.groupOn + (id to it.optBoolean("on"))) }
-                    d.optJSONObject("dimming")?.let { s2 = s2.copy(groupBri = s2.groupBri + (id to it.optDouble("brightness"))) }
-                    state.value = s2
+                    d.optJSONObject("on")?.let { bufOn[id] = it.optBoolean("on") }
+                    d.optJSONObject("dimming")?.let { bufBri[id] = it.optDouble("brightness") }
+                    scheduleFlush()
                 }
                 "scene", "room", "zone", "device" -> {
                     refreshSoon?.cancel()

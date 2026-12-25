@@ -239,8 +239,13 @@ fun ScheduleEditor(store: HueStore, initial: GlowSchedule, onDismiss: () -> Unit
             }
             if (s.kind == ScheduleKind.SCENE) {
                 Text(tr("Scene"), fontWeight = FontWeight.Medium)
-                val sc = st.scenes.filter { it.group == s.group }
-                if (sc.isEmpty()) Text("–", color = Color.White.copy(alpha = 0.5f))
+                // rommets egne scener, og scener fra soner rommet er med i
+                val room = st.rooms.firstOrNull { it.id == s.group }
+                val mine = room?.lightIds?.toSet() ?: emptySet()
+                val parents = st.rooms.filter { it.id != s.group && mine.isNotEmpty() && it.lightIds.toSet().containsAll(mine) }.map { it.id }.toSet()
+                val sc = st.scenes.filter { it.group == s.group } + st.scenes.filter { it.group in parents }
+                LaunchedEffect(s.group, s.kind) { if (s.scene == null || sc.none { it.id == s.scene }) sc.firstOrNull()?.let { s = s.copy(scene = it.id) } }
+                if (sc.isEmpty()) Text(tr("This room has no scenes yet. Make one under Scenes first."), color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(sc) { x -> FilterChip(selected = s.scene == x.id, onClick = { s = s.copy(scene = x.id) }, label = { Text(x.name) }) }
                 }

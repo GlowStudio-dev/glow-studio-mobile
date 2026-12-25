@@ -610,7 +610,13 @@ enum AccentChoice {
 
 enum HomeBackground {
     static var file: URL { HomeStore.docs.appendingPathComponent("home_background.jpg") }
-    static var image: UIImage? { UIImage(contentsOfFile: file.path) }
+    /// Leses fra disk én gang og huskes – før ble bildet lest og pakket ut ved hver tegning av Hjem (hakking).
+    private static var cache: (loaded: Bool, img: UIImage?) = (false, nil)
+    static var image: UIImage? {
+        if !cache.loaded { cache = (true, UIImage(contentsOfFile: file.path)?.preparingForDisplay()) }
+        return cache.img
+    }
+    static func invalidate() { cache = (false, nil) }
 }
 
 struct AppearanceSection: View {
@@ -633,7 +639,7 @@ struct AppearanceSection: View {
             PhotosPicker(selection: $photo, matching: .images) { Label(String(localized: "Background image on Home"), systemImage: "photo") }
             if hasBG {
                 Button(String(localized: "Remove background image"), role: .destructive) {
-                    try? FileManager.default.removeItem(at: HomeBackground.file); hasBG = false
+                    try? FileManager.default.removeItem(at: HomeBackground.file); HomeBackground.invalidate(); hasBG = false
                 }
             }
             Toggle(String(localized: "Keep scenes with the same name alike"), isOn: $keepAlike)
@@ -643,7 +649,7 @@ struct AppearanceSection: View {
             guard let item else { return }
             Task {
                 if let d = try? await item.loadTransferable(type: Data.self), let img = UIImage(data: d), let jpg = img.jpegData(compressionQuality: 0.8) {
-                    try? jpg.write(to: HomeBackground.file, options: .atomic); hasBG = true
+                    try? jpg.write(to: HomeBackground.file, options: .atomic); HomeBackground.invalidate(); hasBG = true
                 }
                 photo = nil
             }

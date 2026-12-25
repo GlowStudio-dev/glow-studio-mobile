@@ -225,6 +225,21 @@ struct ScheduleEditor: View {
                 set: { let c = Calendar.current.dateComponents([.hour, .minute], from: $0); schedule.hour = c.hour ?? 7; schedule.minute = c.minute ?? 0 })
     }
 
+    private func scenesFor(_ g: String?) -> [HueScene] {
+        guard let g, let room = hue.rooms.first(where: { $0.id == g }) else { return [] }
+        let mine = Set(room.lightIds)
+        let parents = Set(hue.rooms.filter { $0.id != g && !mine.isEmpty && mine.isSubset(of: Set($0.lightIds)) }.map(\.id))
+        return hue.scenes.filter { $0.groupId == g } + hue.scenes.filter { parents.contains($0.groupId) }
+    }
+
+    private func pickDefaultScene(_ g: String?, force: Bool) {
+        guard schedule.kind == .scene else { return }
+        let list = scenesFor(g)
+        if force || schedule.scene == nil || !list.contains(where: { $0.id == schedule.scene }) {
+            schedule.scene = list.first?.id
+        }
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -250,9 +265,32 @@ struct ScheduleEditor: View {
                     ForEach(hue.rooms) { Text($0.name).tag(Optional($0.id)) }
                 }
                 if schedule.kind == .scene {
-                    Picker(String(localized: "Scene"), selection: $schedule.scene) {
-                        Text("–").tag(String?.none)
-                        ForEach(hue.scenes.filter { $0.groupId == schedule.group }) { Text($0.name).tag(Optional($0.id)) }
+                    // scenene som fargebobler – trykk for å velge (rommets egne og scener fra soner rommet er med i)
+                    Section(String(localized: "Scene")) {
+                        let list = scenesFor(schedule.group)
+                        if list.isEmpty {
+                            Text(String(localized: "This room has no scenes yet. Make one under Scenes first."))
+                                .font(.footnote).foregroundStyle(.secondary)
+                        } else {
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 10)], spacing: 10) {
+                                ForEach(list) { sc in
+                                    Button { schedule.scene = sc.id; Haptics.tap() } label: {
+                                        let cols = sc.colors.isEmpty ? [Theme.warm] : sc.colors
+                                        VStack(spacing: 6) {
+                                            Circle().fill(AngularGradient(colors: cols + [cols[0]], center: .center))
+                                                .frame(width: 46, height: 46)
+                                                .overlay(Circle().strokeBorder(.white, lineWidth: schedule.scene == sc.id ? 3 : 0).padding(-4))
+                                            Text(sc.name).font(.caption.weight(.semibold)).lineLimit(2)
+                                                .multilineTextAlignment(.center).frame(height: 30, alignment: .top)
+                                        }
+                                        .frame(maxWidth: .infinity).padding(.vertical, 8)
+                                        .contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            .padding(.vertical, 4)
+                        }
                     }
                 }
                 if schedule.kind != .on && schedule.kind != .off {
@@ -261,10 +299,15 @@ struct ScheduleEditor: View {
                 Toggle(String(localized: "On"), isOn: $schedule.enabled)
             }
             .navigationTitle(schedule.id.isEmpty ? String(localized: "New schedule") : schedule.name)
+            // nytt rom eller ny type: velg rommets første scene med en gang, så tidsplanen aldri står uten scene
+            .onChange(of: schedule.group) { _, g in pickDefaultScene(g, force: true) }
+            .onChange(of: schedule.kind) { _, _ in pickDefaultScene(schedule.group, force: false) }
+            .onAppear { pickDefaultScene(schedule.group, force: false) }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(String(localized: "Cancel")) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(String(localized: "Save")) { onSave(schedule); dismiss() }.disabled(schedule.days.isEmpty || schedule.group == nil)
+                    Button(String(localized: "Save")) { onSave(schedule); dismiss() }
+                        .disabled(schedule.days.isEmpty || schedule.group == nil || (schedule.kind == .scene && schedule.scene == nil))
                 }
             }
         }

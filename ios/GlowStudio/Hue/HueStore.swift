@@ -175,12 +175,48 @@ final class HueStore: ObservableObject {
     private func touch(_ ids: [String]) { let now = Date(); for i in ids { touched[i] = now } }
     private func recentlyTouched(_ id: String) -> Bool { (touched[id].map { Date().timeIntervalSince($0) } ?? 99) < 2.5 }
 
+    // Bridge sender mange små oppdateringer i sekundet (særlig med dynamiske scener og effekter).
+    // Vi samler dem og oppdaterer skjermen maks ca. 6 ganger i sekundet – i stedet for ved hver enkelt –
+    // så Hjem ikke henger mens lysene endrer seg.
+    private var bufLights: [String: HueLight] = [:]
+    private var bufOn: [String: Bool] = [:]
+    private var bufBri: [String: Double] = [:]
+    private var flushTask: Task<Void, Never>?
+    private func scheduleFlush() {
+        guard flushTask == nil else { return }
+        flushTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 160_000_000)
+            self?.flush()
+        }
+    }
+    private func flush() {
+        flushTask = nil
+        if !bufLights.isEmpty {
+            var l = lights, changed = false
+            for (id, v) in bufLights where l[id] != nil && l[id] != v && !recentlyTouched(id) { l[id] = v; changed = true }
+            bufLights = [:]
+            if changed { lights = l }
+        }
+        if !bufOn.isEmpty {
+            var g = groupOn, changed = false
+            for (id, v) in bufOn where g[id] != v && !recentlyTouched(id) { g[id] = v; changed = true }
+            bufOn = [:]
+            if changed { groupOn = g }
+        }
+        if !bufBri.isEmpty {
+            var g = groupBri, changed = false
+            for (id, v) in bufBri where abs((g[id] ?? -1) - v) > 0.5 && !recentlyTouched(id) { g[id] = v; changed = true }
+            bufBri = [:]
+            if changed { groupBri = g }
+        }
+    }
+
     private func apply(_ d: [String: Any], type: String) {
         let id = d["id"] as? String ?? ""
         if recentlyTouched(id) { return }
         switch d["type"] as? String {
         case "light" where type == "update":
-            guard var l = lights[id] else { return }
+            guard var l = bufLights[id] ?? lights[id] else { return }
             if let on = (d["on"] as? [String: Any])?["on"] as? Bool { l.on = on }
             if let b = (d["dimming"] as? [String: Any])?["brightness"] as? Double { l.brightness = b }
             if let xy = (d["color"] as? [String: Any])?["xy"] as? [String: Any], let x = xy["x"] as? Double, let y = xy["y"] as? Double {
@@ -189,10 +225,12 @@ final class HueStore: ObservableObject {
                 l.color = ColorMath.mirekToColor(m)
             }
             if let fx = (d["effects"] as? [String: Any])?["status"] as? String { l.effect = fx }
-            lights[id] = l
+            bufLights[id] = l
+            scheduleFlush()
         case "grouped_light" where type == "update":
-            if let on = (d["on"] as? [String: Any])?["on"] as? Bool { groupOn[id] = on }
-            if let b = (d["dimming"] as? [String: Any])?["brightness"] as? Double { groupBri[id] = b }
+            if let on = (d["on"] as? [String: Any])?["on"] as? Bool { bufOn[id] = on }
+            if let b = (d["dimming"] as? [String: Any])?["brightness"] as? Double { bufBri[id] = b }
+            scheduleFlush()
         case "scene", "room", "zone", "light", "device":
             // nye eller slettede ting: hent alt på nytt litt senere (samler flere endringer)
             refreshSoon?.cancel()
