@@ -205,6 +205,7 @@ struct ScanRoomView: View {
             }
         }
         .keepScreenAwake()
+        .onDisappear { deepScan.stopBlinking() }          // lampene tilbake slik de var, også om du avbryter
     }
 
     /// Steg 2 i grundig scanning: gå sakte rundt og pek på alt – møbler, gardiner, gulv og tak.
@@ -235,7 +236,7 @@ struct ScanRoomView: View {
             }
             .font(.subheadline.monospacedDigit())
             HStack {
-                Button(String(localized: "Skip")) { deepScan.stop(); deepStep = false }.buttonStyle(.bordered)
+                Button(String(localized: "Skip")) { deepScan.stop(); deepScan.stopBlinking(); deepStep = false }.buttonStyle(.bordered)
                 Spacer()
                 Button {
                     guard let room = captured else { return }
