@@ -742,5 +742,17 @@
 "%lld corners · %@ m of wall": "%lld esquinas · %@ m de pared",
 "Scan a room with the camera": "Escanear una habitación con la cámara",
 "Measured with the camera: %@ × %@ m": "Medido con la cámara: %@ × %@ m",
-"The room is scanned. Drag the lamps to where they are.": "La habitación está escaneada. Arrastra las luces a su sitio."
+"The room is scanned. Drag the lamps to where they are.": "La habitación está escaneada. Arrastra las luces a su sitio.",
+"Add a planned light": "Añadir una luz planificada",
+"Planned lights don't exist on the Bridge. Use them to see how new lights would look in your home – or if you don't have Hue yet.": "Las luces planificadas no existen en el Bridge. Úsalas para ver cómo quedarían luces nuevas en casa, o si aún no tienes Hue.",
+"Ceiling light": "Lámpara de techo",
+"Pendant": "Colgante",
+"Floor lamp": "Lámpara de pie",
+"Table lamp": "Lámpara de mesa",
+"Wall light": "Aplique",
+"Spotlight": "Foco",
+"Light strip": "Tira de luz",
+"Light bar": "Barra de luz",
+"Portable lamp": "Lámpara portátil",
+"Planned light": "Luz planificada"
 }

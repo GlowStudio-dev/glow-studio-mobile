@@ -554,3 +554,16 @@
 "No Hue lights here" = "No Hue lights here";
 "The lights blink one by one – keep them in view now and then." = "The lights blink one by one – keep them in view now and then.";
 "The lights blink one by one so Glow Studio finds where each one is." = "The lights blink one by one so Glow Studio finds where each one is.";
+"Ceiling light" = "Ceiling light";
+"Pendant" = "Pendant";
+"Floor lamp" = "Floor lamp";
+"Table lamp" = "Table lamp";
+"Wall light" = "Wall light";
+"Spotlight" = "Spotlight";
+"Light strip" = "Light strip";
+"Light bar" = "Light bar";
+"Portable lamp" = "Portable lamp";
+"Add a planned light" = "Add a planned light";
+"Planned lights …" = "Planned lights …";
+"Planned lights" = "Planned lights";
+"Planned lights don't exist on the Bridge. Use them to see how new lights would look in your home – or if you don't have Hue yet." = "Planned lights don't exist on the Bridge. Use them to see how new lights would look in your home – or if you don't have Hue yet.";

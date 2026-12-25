@@ -742,5 +742,17 @@
 "%lld corners · %@ m of wall": "%lld hjørner · %@ m vegg",
 "Scan a room with the camera": "Scann et rom med kameraet",
 "Measured with the camera: %@ × %@ m": "Målt med kameraet: %@ × %@ m",
-"The room is scanned. Drag the lamps to where they are.": "Rommet er scannet. Dra lampene dit de står."
+"The room is scanned. Drag the lamps to where they are.": "Rommet er scannet. Dra lampene dit de står.",
+"Add a planned light": "Legg til planlagt lampe",
+"Planned lights don't exist on the Bridge. Use them to see how new lights would look in your home – or if you don't have Hue yet.": "Planlagte lamper finnes ikke på Bridgen. Bruk dem til å se hvordan nye lamper vil se ut i boligen – eller hvis du ikke har Hue ennå.",
+"Ceiling light": "Taklampe",
+"Pendant": "Pendel",
+"Floor lamp": "Gulvlampe",
+"Table lamp": "Bordlampe",
+"Wall light": "Vegglampe",
+"Spotlight": "Spot",
+"Light strip": "Lysstripe",
+"Light bar": "Lysbar",
+"Portable lamp": "Bærbar lampe",
+"Planned light": "Planlagt lampe"
 }

@@ -750,3 +750,16 @@
 "No Hue lights here" = "Здесь нет ламп Hue";
 "The lights blink one by one – keep them in view now and then." = "Лампы мигают по очереди – время от времени держите их в кадре.";
 "The lights blink one by one so Glow Studio finds where each one is." = "Лампы мигают по очереди, чтобы Glow Studio нашёл, где каждая.";
+"Ceiling light" = "Потолочный светильник";
+"Pendant" = "Подвесной";
+"Floor lamp" = "Торшер";
+"Table lamp" = "Настольная лампа";
+"Wall light" = "Настенный светильник";
+"Spotlight" = "Спот";
+"Light strip" = "Светодиодная лента";
+"Light bar" = "Световая панель";
+"Portable lamp" = "Переносная лампа";
+"Add a planned light" = "Добавить запланированную лампу";
+"Planned lights …" = "Запланированные лампы …";
+"Planned lights" = "Запланированные лампы";
+"Planned lights don't exist on the Bridge. Use them to see how new lights would look in your home – or if you don't have Hue yet." = "Запланированных ламп нет на Bridge. Так можно увидеть, как будут смотреться новые лампы дома, — или если у вас ещё нет Hue.";

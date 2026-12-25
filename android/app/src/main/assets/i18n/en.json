@@ -437,5 +437,17 @@
 "Corner": "Corner",
 "Scan a room with the camera": "Scan a room with the camera",
 "Measured with the camera: %@ × %@ m": "Measured with the camera: %@ × %@ m",
-"The room is scanned. Drag the lamps to where they are.": "The room is scanned. Drag the lamps to where they are."
+"The room is scanned. Drag the lamps to where they are.": "The room is scanned. Drag the lamps to where they are.",
+"Add a planned light": "Add a planned light",
+"Planned lights don't exist on the Bridge. Use them to see how new lights would look in your home – or if you don't have Hue yet.": "Planned lights don't exist on the Bridge. Use them to see how new lights would look in your home – or if you don't have Hue yet.",
+"Ceiling light": "Ceiling light",
+"Pendant": "Pendant",
+"Floor lamp": "Floor lamp",
+"Table lamp": "Table lamp",
+"Wall light": "Wall light",
+"Spotlight": "Spotlight",
+"Light strip": "Light strip",
+"Light bar": "Light bar",
+"Portable lamp": "Portable lamp",
+"Planned light": "Planned light"
 }

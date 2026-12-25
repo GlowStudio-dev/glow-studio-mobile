@@ -107,8 +107,27 @@ struct PlanLamp: Codable, Equatable, Identifiable {
     var x: Double
     var y: Double
     var z: Double?                // høyde over gulvet (fra AR), valgfritt
+    var virtual: VirtualLamp?     // planlagt lampe (finnes ikke på Bridgen) – lid starter med «virt-»
     var id: String { lid }
 }
+
+/// Planlagt lampe: for deg uten Hue (ennå), eller for å prøve nye lamper. Lyser som ekte i 2D og 3D.
+struct VirtualLamp: Codable, Equatable {
+    var name: String
+    var archetype: String
+    var color: String = "FFC68A"
+    var bri: Double = 80
+    var on: Bool = true
+
+    static let kinds: [(String, String)] = [
+        ("ceiling_round", String(localized: "Ceiling light")), ("pendant_round", String(localized: "Pendant")),
+        ("floor_shade", String(localized: "Floor lamp")), ("table_shade", String(localized: "Table lamp")),
+        ("wall_lantern", String(localized: "Wall light")), ("single_spot", String(localized: "Spotlight")),
+        ("hue_lightstrip", String(localized: "Light strip")), ("hue_play", String(localized: "Light bar")),
+        ("hue_go", String(localized: "Portable lamp"))]
+}
+
+@MainActor enum HomeRef { static weak var store: HomeStore? }
 
 /// En vegg-strek fra scanningen: [x1, y1, x2, y2, type] der type er wall/window/door/opening.
 struct Wall: Codable, Equatable {
@@ -166,6 +185,36 @@ final class HomeStore: ObservableObject {
     init() {
         let f = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("home_plan.json")
         plan = (try? JSONDecoder().decode(HomePlan.self, from: Data(contentsOf: f))) ?? HomePlan()
+        HomeRef.store = self
+    }
+
+    // MARK: planlagte lamper
+    func virtualLamp(_ lid: String) -> PlanLamp? {
+        for f in plan.floors { if let l = f.lamps.first(where: { $0.lid == lid && $0.virtual != nil }) { return l } }
+        return nil
+    }
+
+    func updateVirtual(_ lid: String, _ change: (inout VirtualLamp) -> Void) {
+        for fi in plan.floors.indices {
+            if let li = plan.floors[fi].lamps.firstIndex(where: { $0.lid == lid }), var v = plan.floors[fi].lamps[li].virtual {
+                change(&v); plan.floors[fi].lamps[li].virtual = v
+            }
+        }
+        save()
+    }
+
+    /// Legger til en planlagt lampe midt i rommet (eller midt i etasjen).
+    @discardableResult
+    func addVirtual(kind: String, name: String, inRoom roomId: String?) -> String {
+        ensureFloor()
+        var f = plan.floors[floorIndex]
+        let r = f.rooms.first { $0.id == roomId } ?? f.rooms.first
+        let x = r.map { $0.x + $0.w / 2 } ?? 2, y = r.map { $0.y + $0.h / 2 } ?? 2
+        let lid = "virt-" + UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(10).lowercased()
+        f.lamps.append(PlanLamp(lid: lid, x: x, y: y, z: nil, virtual: VirtualLamp(name: name, archetype: kind)))
+        plan.floors[floorIndex] = f
+        save()
+        return lid
     }
 
     var floor: Floor? { plan.floors.indices.contains(floorIndex) ? plan.floors[floorIndex] : nil }
@@ -378,7 +427,7 @@ extension HomeStore {
         var removed = 0, changed = false
         for fi in plan.floors.indices {
             let before = plan.floors[fi].lamps.count
-            plan.floors[fi].lamps.removeAll { !$0.lid.hasPrefix("hk:") && !ids.contains($0.lid) }
+            plan.floors[fi].lamps.removeAll { !$0.lid.hasPrefix("hk:") && !$0.lid.hasPrefix("virt-") && !ids.contains($0.lid) }
             removed += before - plan.floors[fi].lamps.count
             for ri in plan.floors[fi].rooms.indices {
                 let g = plan.floors[fi].rooms[ri].allGids

@@ -750,3 +750,16 @@
 "No Hue lights here" = "No hay luces Hue aquí";
 "The lights blink one by one – keep them in view now and then." = "Las luces parpadean una a una: tenlas en el encuadre de vez en cuando.";
 "The lights blink one by one so Glow Studio finds where each one is." = "Las luces parpadean una a una para que Glow Studio encuentre dónde está cada una.";
+"Ceiling light" = "Lámpara de techo";
+"Pendant" = "Colgante";
+"Floor lamp" = "Lámpara de pie";
+"Table lamp" = "Lámpara de mesa";
+"Wall light" = "Aplique";
+"Spotlight" = "Foco";
+"Light strip" = "Tira de luz";
+"Light bar" = "Barra de luz";
+"Portable lamp" = "Lámpara portátil";
+"Add a planned light" = "Añadir una luz planificada";
+"Planned lights …" = "Luces planificadas …";
+"Planned lights" = "Luces planificadas";
+"Planned lights don't exist on the Bridge. Use them to see how new lights would look in your home – or if you don't have Hue yet." = "Las luces planificadas no existen en el Bridge. Úsalas para ver cómo quedarían luces nuevas en casa, o si aún no tienes Hue.";

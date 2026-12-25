@@ -3,6 +3,8 @@ package no.hildrehyn.glowstudio.plan
 import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import no.hildrehyn.glowstudio.hue.HueState
+import no.hildrehyn.glowstudio.hue.Light
+import no.hildrehyn.glowstudio.hue.ColorMath
 import no.hildrehyn.glowstudio.hue.Room
 import no.hildrehyn.glowstudio.tr
 import org.json.JSONArray
@@ -51,7 +53,7 @@ data class PlanRoom(val id: String = newId(), val name: String, val gid: String?
         return withPoints(listOf(x to y, x + w - cw to y, x + w - cw to y + ch, x + w to y + ch, x + w to y + h, x to y + h))
     }
 }
-data class PlanLamp(val lid: String, val x: Double, val y: Double, val z: Double? = null)
+data class PlanLamp(val lid: String, val x: Double, val y: Double, val z: Double? = null, val virtual: JSONObject? = null)   // virtual: planlagt lampe (finnes ikke på Bridgen)
 data class Wall(val x1: Double, val y1: Double, val x2: Double, val y2: Double, val kind: String = "wall", val tex: String? = null)
 data class Floor(val id: String = newId(), val name: String, val rooms: List<PlanRoom> = emptyList(), val lamps: List<PlanLamp> = emptyList(),
                  val walls: List<Wall> = emptyList(), val furniture: List<Furniture> = emptyList(), val extra: JSONObject = JSONObject()) {
@@ -86,7 +88,7 @@ object PlanJson {
                         r.optDouble("w"), r.optDouble("h"), r.optBoolean("outdoor"), poly, r.optDouble("height").takeIf { !it.isNaN() },
                         r.strip("id", "name", "gid", "gids", "x", "y", "w", "h", "outdoor", "poly", "height"), gids?.takeIf { it.size > 1 })
                 },
-                f.optJSONArray("lamps").list().map { PlanLamp(it.optString("lid"), it.optDouble("x"), it.optDouble("y"), it.optDouble("z").takeIf { z -> !z.isNaN() }) },
+                f.optJSONArray("lamps").list().map { PlanLamp(it.optString("lid"), it.optDouble("x"), it.optDouble("y"), it.optDouble("z").takeIf { z -> !z.isNaN() }, it.optJSONObject("virtual")) },
                 f.optJSONArray("walls")?.let { a -> (0 until a.length()).mapNotNull { i -> a.optJSONArray(i)?.let {
                     Wall(it.optDouble(0), it.optDouble(1), it.optDouble(2), it.optDouble(3), it.optString(4, "wall"), it.optString(5).ifEmpty { null }) } } } ?: emptyList(),
                 f.optJSONArray("furniture").list().map { Furniture(it.optString("type"), it.optDouble("x"), it.optDouble("y"), it.optDouble("w"), it.optDouble("d"), it.optDouble("h"), it.optDouble("rot", 0.0)) },
@@ -109,7 +111,7 @@ object PlanJson {
                     r.poly?.let { pl -> it.put("poly", JSONArray(pl.map { (a, b) -> JSONArray(listOf(a, b)) })) }
                 }
             }))
-            fo.put("lamps", JSONArray(f.lamps.map { l -> JSONObject().put("lid", l.lid).put("x", l.x).put("y", l.y).also { if (l.z != null) it.put("z", l.z) } }))
+            fo.put("lamps", JSONArray(f.lamps.map { l -> JSONObject().put("lid", l.lid).put("x", l.x).put("y", l.y).also { if (l.z != null) it.put("z", l.z); if (l.virtual != null) it.put("virtual", l.virtual) } }))
             fo.put("walls", JSONArray(f.walls.map { w -> JSONArray(listOfNotNull(w.x1, w.y1, w.x2, w.y2, w.kind, w.tex)) }))
             fo.put("furniture", JSONArray(f.furniture.map { m -> JSONObject().put("type", m.type).put("x", m.x).put("y", m.y).put("w", m.w).put("d", m.d).put("h", m.h).put("rot", m.rot) }))
             fa.put(fo)
@@ -290,6 +292,24 @@ class HomeStore(ctx: Context) {
     }
 
     /** Flytter lamper som står utenfor rommet sitt inn igjen (alle etasjer). */
+    // ---- planlagte lamper: for deg uten Hue (ennå), eller for å prøve nye lamper i boligen
+    fun addVirtual(kind: String, name: String, roomId: String?) = updateFloor { f ->
+        val r = f.rooms.firstOrNull { it.id == roomId } ?: f.rooms.firstOrNull()
+        val v = JSONObject().put("name", name.take(32)).put("archetype", kind).put("color", "FFC68A").put("bri", 80).put("on", true)
+        f.copy(lamps = f.lamps + PlanLamp("virt-" + newId(), (r?.x ?: 0.0) + (r?.w ?: 4.0) / 2, (r?.y ?: 0.0) + (r?.h ?: 4.0) / 2, null, v))
+    }
+
+    fun updateVirtual(lid: String, change: (JSONObject) -> Unit) = updateFloor { f ->
+        f.copy(lamps = f.lamps.map { l -> if (l.lid == lid && l.virtual != null) l.copy(virtual = JSONObject(l.virtual.toString()).also(change)) else l })
+    }
+
+    /** Planlagte lamper som «lys», så de tegnes og lyser som ekte i 2D og 3D. */
+    fun virtualLights(): Map<String, Light> = plan.value.floors.flatMap { it.lamps }.mapNotNull { l ->
+        val v = l.virtual ?: return@mapNotNull null
+        l.lid to Light(l.lid, v.optString("name", tr("Planned light")), v.optBoolean("on", true), v.optDouble("bri", 80.0),
+            ColorMath.hex(v.optString("color", "FFC68A")), archetype = v.optString("archetype"))
+    }.toMap()
+
     fun keepLampsInRooms(st: HueState): Int {
         val lg = lampGids(st)
         if (lg.isEmpty()) return 0

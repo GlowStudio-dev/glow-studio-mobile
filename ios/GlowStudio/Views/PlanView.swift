@@ -14,6 +14,7 @@ struct PlanView: View {
     @State private var scanning = false
     @State private var scanDeep = false               // grundig scanning (ekte 3D-nett med farger)
     @State private var scanChoice = false
+    @State private var virtualSheet = false
     @AppStorage("GlowRealRooms") private var realRooms = true
     @State private var measuring = false
     @State private var drag: DragTarget?
@@ -122,6 +123,15 @@ struct PlanView: View {
                     Menu {
                         Button { startScan() } label: { Label(String(localized: "Scan a room"), systemImage: "viewfinder") }
                         Button { addingRoom = true } label: { Label(String(localized: "Draw a room"), systemImage: "square.dashed") }
+                        // planlagte lamper: for deg uten Hue (ennå), eller for å prøve nye lamper i boligen
+                        Menu {
+                            ForEach(VirtualLamp.kinds, id: \.0) { k in
+                                Button(k.1) { Haptics.tap(); home.addVirtual(kind: k.0, name: k.1, inRoom: selectedRoom) }
+                            }
+                        } label: { Label(String(localized: "Add a planned light"), systemImage: "lightbulb.badge.exclamationmark") }
+                        if home.plan.floors.contains(where: { $0.lamps.contains { $0.virtual != nil } }) {
+                            Button { virtualSheet = true } label: { Label(String(localized: "Planned lights …"), systemImage: "lightbulb.2") }
+                        }
                         if home.plan.floors.contains(where: { $0.rooms.contains { $0.mesh != nil } }) {
                             Toggle(isOn: $realRooms) { Label(String(localized: "Real rooms (thorough scan)"), systemImage: "camera.metering.matrix") }
                         }
@@ -151,6 +161,7 @@ struct PlanView: View {
                 Button(String(localized: "Cancel"), role: .cancel) { confirmDeleteRoom = nil }
             }
             .fullScreenCover(isPresented: $scanning) { ScanRoomView(deep: scanDeep) }
+            .sheet(isPresented: $virtualSheet) { VirtualLampsSheet().environmentObject(home) }
             .confirmationDialog(String(localized: "How do you want to scan?"), isPresented: $scanChoice, titleVisibility: .visible) {
                 Button(String(localized: "Quick scan – walls, doors and furniture (about 1 min)")) { scanDeep = false; scanning = true }
                 if DeepScanner.supported {
@@ -689,5 +700,49 @@ struct RoomLinkSheet: View {
                 }
             }
         }
+    }
+}
+
+
+/// Planlagte lamper: slå av og på, farge, lysstyrke, navn og fjern – de lyser som ekte i 2D og 3D.
+struct VirtualLampsSheet: View {
+    @EnvironmentObject var home: HomeStore
+    @Environment(\.dismiss) private var dismiss
+    private var lamps: [PlanLamp] { home.plan.floors.flatMap { $0.lamps.filter { $0.virtual != nil } } }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    ForEach(lamps) { l in
+                        if let v = l.virtual {
+                            VStack(alignment: .leading, spacing: 8) {
+                                HStack {
+                                    TextField(String(localized: "Name"), text: Binding(get: { v.name }, set: { n in home.updateVirtual(l.lid) { $0.name = String(n.prefix(32)) } }))
+                                        .font(.headline)
+                                    ColorPicker("", selection: Binding(get: { Color(hex: v.color) }, set: { c in home.updateVirtual(l.lid) { $0.color = c.hexString; $0.on = true } }),
+                                                supportsOpacity: false).labelsHidden()
+                                    Toggle("", isOn: Binding(get: { v.on }, set: { o in home.updateVirtual(l.lid) { $0.on = o } })).labelsHidden()
+                                }
+                                Slider(value: Binding(get: { v.bri }, set: { b in home.updateVirtual(l.lid) { $0.bri = b } }), in: 1...100)
+                            }
+                            .swipeActions {
+                                Button(role: .destructive) { removeLamp(l.lid) } label: { Label(String(localized: "Delete"), systemImage: "trash") }
+                            }
+                        }
+                    }
+                } footer: {
+                    Text(String(localized: "Planned lights don't exist on the Bridge. Use them to see how new lights would look in your home – or if you don't have Hue yet."))
+                }
+            }
+            .navigationTitle(String(localized: "Planned lights"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(String(localized: "Done")) { dismiss() } } }
+        }
+    }
+
+    private func removeLamp(_ lid: String) {
+        for fi in home.plan.floors.indices { home.plan.floors[fi].lamps.removeAll { $0.lid == lid } }
+        home.save()
     }
 }

@@ -742,5 +742,17 @@
 "%lld corners · %@ m of wall": "Углов: %lld · %@ м стен",
 "Scan a room with the camera": "Сканировать комнату камерой",
 "Measured with the camera: %@ × %@ m": "Измерено камерой: %@ × %@ м",
-"The room is scanned. Drag the lamps to where they are.": "Комната отсканирована. Перетащите лампы на их места."
+"The room is scanned. Drag the lamps to where they are.": "Комната отсканирована. Перетащите лампы на их места.",
+"Add a planned light": "Добавить запланированную лампу",
+"Planned lights don't exist on the Bridge. Use them to see how new lights would look in your home – or if you don't have Hue yet.": "Запланированных ламп нет на Bridge. Так можно увидеть, как будут смотреться новые лампы дома, — или если у вас ещё нет Hue.",
+"Ceiling light": "Потолочный светильник",
+"Pendant": "Подвесной",
+"Floor lamp": "Торшер",
+"Table lamp": "Настольная лампа",
+"Wall light": "Настенный светильник",
+"Spotlight": "Спот",
+"Light strip": "Светодиодная лента",
+"Light bar": "Световая панель",
+"Portable lamp": "Переносная лампа",
+"Planned light": "Запланированная лампа"
 }

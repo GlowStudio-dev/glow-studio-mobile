@@ -258,6 +258,10 @@ extension HueStore {
     /// Lys i planløsningen: Hue-lys, eller Apple Hjem-lys med id «hk:…».
     func planLight(_ lid: String) -> HueLight? {
         if lid.hasPrefix("hk:") { return AppleHomeRef.store?.lights[String(lid.dropFirst(3))]?.asPlanLight }
+        if lid.hasPrefix("virt-"), let v = HomeRef.store?.virtualLamp(lid)?.virtual {
+            return HueLight(id: lid, name: v.name, on: v.on, brightness: v.bri, color: Color(hex: v.color), hasColor: true, hasCT: true,
+                            archetype: v.archetype)
+        }
         return lights[lid]
     }
 
@@ -265,6 +269,9 @@ extension HueStore {
         if lid.hasPrefix("hk:") {
             let id = String(lid.dropFirst(3))
             if let a = AppleHomeRef.store, let l = a.lights[id] { a.setOn(id, !l.on) }
+        } else if lid.hasPrefix("virt-") {
+            HomeRef.store?.updateVirtual(lid) { $0.on.toggle() }
+            objectWillChange.send()
         } else { toggleLight(lid) }
     }
 

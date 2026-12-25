@@ -56,8 +56,10 @@ import kotlin.math.*
 @Composable
 fun PlanScreen(store: HueStore, home: HomeStore, start3D: Boolean = false, startWalk: Boolean = false) {
     val ctx = LocalContext.current
-    val st by store.state.collectAsState()
+    val st0 by store.state.collectAsState()
     val plan by home.plan.collectAsState()
+    // planlagte lamper (finnes ikke på Bridgen) tegnes og lyser som ekte lamper
+    val st = remember(st0, plan) { st0.copy(lights = st0.lights + home.virtualLights()) }
     val fi by home.floorIndex.collectAsState()
     val floor = plan.floors.getOrNull(fi)
     var show3D by remember { mutableStateOf(start3D) }
@@ -67,6 +69,7 @@ fun PlanScreen(store: HueStore, home: HomeStore, start3D: Boolean = false, start
     LaunchedEffect(plan, st.rooms) { home.keepLampsInRooms(st) }      // stue-lamper i stua, kjøkken-lamper i kjøkkenet
     var adding by remember { mutableStateOf(false) }
     var arScan by remember { mutableStateOf(false) }
+    var virtMenu by remember { mutableStateOf(false) }
     var scanned by remember { mutableStateOf<List<Pair<Double, Double>>?>(null) }
     val canScan = remember { ArScanSupport.available(ctx) }
     var menu by remember { mutableStateOf(false) }
@@ -132,6 +135,7 @@ fun PlanScreen(store: HueStore, home: HomeStore, start3D: Boolean = false, start
                     IconButton({ menu = true }) { Icon(Icons.Rounded.MoreVert, tr("More")) }
                     DropdownMenu(menu, { menu = false }) {
                         DropdownMenuItem({ Text(tr("Add room")) }, { menu = false; adding = true }, leadingIcon = { Icon(Icons.Rounded.Add, null) })
+                        DropdownMenuItem({ Text(tr("Add a planned light")) }, { menu = false; virtMenu = true }, leadingIcon = { Icon(Icons.Rounded.Lightbulb, null) })
                         if (canScan) DropdownMenuItem({ Text(tr("Scan a room with the camera")) }, { menu = false; arScan = true },
                             leadingIcon = { Icon(Icons.Rounded.CameraAlt, null) })
                         DropdownMenuItem({ Text(tr("Import plan from PC or iPhone")) }, { menu = false; importer.launch(arrayOf("application/json", "*/*")) },
@@ -251,6 +255,14 @@ fun PlanScreen(store: HueStore, home: HomeStore, start3D: Boolean = false, start
             msg = tr("The room is scanned. Drag the lamps to where they are.")
         }
     }
+    if (virtMenu) AlertDialog(onDismissRequest = { virtMenu = false }, title = { Text(tr("Add a planned light")) },
+        text = { Column {
+            Text(tr("Planned lights don't exist on the Bridge. Use them to see how new lights would look in your home – or if you don't have Hue yet."), fontSize = 13.sp)
+            listOf("ceiling_round" to "Ceiling light", "pendant_round" to "Pendant", "floor_shade" to "Floor lamp", "table_shade" to "Table lamp",
+                "wall_lantern" to "Wall light", "single_spot" to "Spotlight", "hue_lightstrip" to "Light strip", "hue_play" to "Light bar", "hue_go" to "Portable lamp")
+                .forEach { (k, n) -> TextButton({ home.addVirtual(k, tr(n), null); virtMenu = false }) { Text(tr(n)) } }
+        } },
+        confirmButton = {}, dismissButton = { TextButton({ virtMenu = false }) { Text(tr("Cancel")) } })
     if (adding) AddRoomDialog(st, { adding = false }) { name, w, h, ch, gids ->
         home.addRoom(name, w, h, ch, gids)
         home.floor?.rooms?.lastOrNull()?.let { r -> gids.forEach { g -> st.rooms.firstOrNull { it.id == g }?.let { home.spreadLamps(it, r.id, st) } } }
@@ -304,7 +316,7 @@ private fun Plan2D(store: HueStore, home: HomeStore, floor: Floor, st: HueState,
                     if (cornerAt(o) != null) return@detectTapGestures
                 }
                 val l = lampAt(o)
-                if (l != null) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); store.toggleLight(l.lid) }   // trykk: av/på i virkeligheten
+                if (l != null) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); togglePlanLamp(store, home, l.lid) }   // trykk: av/på i virkeligheten
                 else { val (x, y) = toPlan(o); home.roomAt(x, y)?.let(onRoom) ?: onSelect(null) }
             }
         }
@@ -472,7 +484,7 @@ private fun Plan3D(store: HueStore, home: HomeStore, floor: Floor, st: HueState,
                 if (lid == null) Render3D.surfaceAt(o)?.let(onSurface) else onSelect(lid)        // hold på vegg/gulv: legg på et bilde
             }) { o ->
                 val lid = hits.minByOrNull { (it.value - o).getDistance() }?.takeIf { (it.value - o).getDistance() < 48f }?.key
-                if (lid != null) store.toggleLight(lid) else onSelect(null)            // trykk: av/på, hold: velg lampen
+                if (lid != null) togglePlanLamp(store, home, lid) else onSelect(null)            // trykk: av/på, hold: velg lampen
             }
         }) {
         frame.let { }
@@ -526,7 +538,7 @@ private fun HeightPanel(store: HueStore, home: HomeStore, floor: Floor, st: HueS
     fun set(v: Double) = home.moveLamp(lid, lamp.x, lamp.y, v.coerceIn(0.0, ceil), st)
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).glassCard().padding(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            LightGlyph(Symbols.light(l?.archetype ?: ""), l?.on == true, l?.color ?: Color.Gray, size = 38.dp) { store.toggleLight(lid) }
+            LightGlyph(Symbols.light(l?.archetype ?: ""), l?.on == true, l?.color ?: Color.Gray, size = 38.dp) { togglePlanLamp(store, home, lid) }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(home.siblings(lid, st).mapNotNull { st.lights[it]?.name }.joinToString(" + ").ifEmpty { lid }, fontWeight = FontWeight.SemiBold, maxLines = 1)
@@ -640,4 +652,10 @@ private fun ScenePreviewBar(store: HueStore, st: HueState, current: Scene?, onCh
             }
         }
     }
+}
+
+
+/** Av/på for en lampe i planen: ekte Hue-lys på Bridgen, planlagte lamper bare i planen. */
+fun togglePlanLamp(store: HueStore, home: HomeStore, lid: String) {
+    if (lid.startsWith("virt-")) home.updateVirtual(lid) { it.put("on", !it.optBoolean("on", true)) } else store.toggleLight(lid)
 }
