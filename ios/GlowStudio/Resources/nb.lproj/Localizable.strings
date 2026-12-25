@@ -707,3 +707,11 @@
 "Photo on the floor" = "Bilde på gulvet";
 "Photo on the wall" = "Bilde på veggen";
 "Tip: hold your finger on a wall or floor to put your own photo on it." = "Tips: hold fingeren på en vegg eller et gulv for å legge på ditt eget bilde.";
+"Schedule" = "Tidsplan";
+
+/* Hue-automasjoner */
+"Pause" = "Pause";
+"When" = "Når";
+"Rooms and zones" = "Rom og soner";
+"No lights found." = "Fant ingen lamper.";
+"Made in the Hue app – edit it there. You can turn it on and off here." = "Laget i Hue-appen – endres der. Du kan slå den av og på her.";

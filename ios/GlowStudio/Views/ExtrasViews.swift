@@ -2,37 +2,109 @@ import SwiftUI
 import PhotosUI
 
 // MARK: - Hue-appens automasjoner (f.eks. utelys ved solnedgang)
-struct HueAutomationsSection: View {
+/// Automasjoner fra Hue-appen (f.eks. utelys fra solnedgang til soloppgang)
+/// – vises som tidsplanene, i samme liste. Trykk for å se hvilke lys de gjelder.
+struct HueAutomationRows: View {
     @EnvironmentObject var hue: HueStore
     @State private var items: [Extras.HueAutomation] = []
+    @State private var open: Extras.HueAutomation?
 
     var body: some View {
-        Section {
-            if items.isEmpty {
-                Text(String(localized: "No other automations from the Hue app.")).font(.footnote).foregroundStyle(.secondary)
-            }
+        Group {
             ForEach($items) { $a in
-                HStack(spacing: 12) {
-                    IconBadge(symbol: "sparkles", color: .orange, size: 36)
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 6) {
-                            if !a.when.isEmpty { Text(a.when).font(.headline) }
-                            Text(a.name).font(.subheadline.weight(.semibold)).lineLimit(1)
-                        }
-                        Text([a.kind, hue.rooms.first { $0.id == a.group }?.name].compactMap { $0 }.joined(separator: " · "))
-                            .font(.caption).foregroundStyle(.secondary)
+                Button { open = a } label: {
+                    row(icon: a.icon, on: a.enabled, when: a.when, name: a.name, details: details(a)) {
+                        a.enabled.toggle(); let id = a.id, v = a.enabled
+                        Haptics.tap(); Task { await hue.setHueAutomation(id, enabled: v) }
                     }
-                    Spacer()
-                    Toggle("", isOn: Binding(get: { a.enabled }, set: { v in
-                        a.enabled = v
-                        let id = a.id
-                        Task { await hue.setHueAutomation(id, enabled: v) }
-                    })).labelsHidden()
                 }
+                .buttonStyle(.plain)
             }
-        } header: { Text(String(localized: "From the Hue app")) }
-        footer: { Text(String(localized: "Automations you made in the Hue app. Turn them on and off here – edit them in the Hue app.")) }
+        }
         .task { items = await hue.loadHueAutomations() }
+        .sheet(item: $open) { a in HueAutomationDetail(item: a) }
+    }
+
+    private func row(icon: String, on: Bool, when: String, name: String, details: String, toggle: @escaping () -> Void) -> some View {
+        HStack(spacing: 12) {
+            IconBadge(symbol: icon, color: on ? Theme.accent : .gray, size: 36)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    if !when.isEmpty { Text(when).font(.title3.bold().monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7) }
+                    Text(name).font(when.isEmpty ? .headline : .subheadline).foregroundStyle(when.isEmpty ? .primary : .secondary).lineLimit(1)
+                }
+                Text(details).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer()
+            Button(action: toggle) {
+                Image(systemName: on ? "checkmark.circle.fill" : "pause.circle").font(.title3).foregroundStyle(on ? Theme.accent : .secondary)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(on ? String(localized: "Pause") : String(localized: "Turn on"))
+        }
+        .contentShape(Rectangle())
+    }
+
+    private func details(_ a: Extras.HueAutomation) -> String {
+        var room = hue.rooms.first { $0.id == a.group }?.name ?? "–"
+        if a.groups > 1 { room += " +\(a.groups - 1)" }
+        return ([HueAutomationDetail.dayText(a.days), room] + (a.kind.map { [$0] } ?? []) + [String(localized: "in the Hue app")]).joined(separator: " · ")
+    }
+}
+
+/// Hva en Hue-automasjon gjør: når, hvor og hvilke lys og scener.
+struct HueAutomationDetail: View {
+    @EnvironmentObject var hue: HueStore
+    @Environment(\.dismiss) private var dismiss
+    let item: Extras.HueAutomation
+
+    static func dayText(_ d: Set<Int>) -> String {
+        d.count == 7 ? String(localized: "Every day") : d == Set(0..<5) ? String(localized: "Weekdays")
+            : d == [5, 6] ? String(localized: "Weekends") : d.sorted().map { Calendar.current.shortWeekdaySymbols[($0 + 1) % 7] }.joined(separator: " ")
+    }
+
+    private var groups: [HueRoom] {
+        let ids = (item.refs["room"] ?? []).union(item.refs["zone"] ?? [])
+        return hue.rooms.filter { ids.contains($0.id) }
+    }
+    private var lights: [HueLight] {
+        var ids = item.refs["light"] ?? []
+        for g in groups { ids.formUnion(g.lightIds) }
+        return ids.compactMap { hue.lights[$0] }.sorted { $0.name < $1.name }
+    }
+    private var scenes: [HueScene] { hue.scenes.filter { (item.refs["scene"] ?? []).contains($0.id) } }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    if !item.when.isEmpty { LabeledContent(String(localized: "When"), value: item.when) }
+                    LabeledContent(String(localized: "Days"), value: Self.dayText(item.days))
+                    if let k = item.kind { LabeledContent(String(localized: "Type"), value: k) }
+                }
+                if !groups.isEmpty {
+                    Section(String(localized: "Rooms and zones")) { ForEach(groups) { Label($0.name, systemImage: Symbols.room($0.archetype, zone: $0.isZone)) } }
+                }
+                if !scenes.isEmpty {
+                    Section(String(localized: "Scenes")) { ForEach(scenes) { Text($0.name) } }
+                }
+                Section(String(localized: "Lights")) {
+                    if lights.isEmpty { Text(String(localized: "No lights found.")).foregroundStyle(.secondary) }
+                    ForEach(lights) { l in
+                        HStack {
+                            LightGlyph(symbol: Symbols.light(l.archetype), on: l.on, color: l.color, size: 28)
+                            Text(l.name)
+                            Spacer()
+                            Button(String(localized: "Blink")) { hue.identify(l.id) }.font(.caption).buttonStyle(.bordered)
+                        }
+                    }
+                }
+                Section { Text(String(localized: "Made in the Hue app – edit it there. You can turn it on and off here.")).font(.footnote).foregroundStyle(.secondary) }
+            }
+            .navigationTitle(item.name)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(String(localized: "Done")) { dismiss() } } }
+        }
     }
 }
 

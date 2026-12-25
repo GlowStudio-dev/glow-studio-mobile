@@ -115,7 +115,8 @@ struct RoomsView: View {
                 HStack(spacing: 10) {
                     // favorittene dine først (stjerne i scenemenyen), så de du har brukt sist
                     let favs = Favorites.ids
-                    let list = hue.scenes.filter { favs.contains($0.id) } + hue.scenes.filter { !favs.contains($0.id) }
+                    let recent = SceneUsage.recent(hue.scenes)         // sist brukte – bare her på Hjem
+                    let list = recent.filter { favs.contains($0.id) } + recent.filter { !favs.contains($0.id) }
                     ForEach(list.prefix(12)) { s in
                         Button { withAnimation { hue.recall(s) } } label: { ScenePill(scene: s, room: hue.rooms.first { $0.id == s.groupId }?.name) }
                             .buttonStyle(PressableStyle())

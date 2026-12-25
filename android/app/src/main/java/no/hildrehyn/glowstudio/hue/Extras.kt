@@ -139,17 +139,50 @@ object Extras {
     }
 
     // ---- Hue-appens automasjoner
-    data class HueAutomation(val id: String, val name: String, val kind: String, val enabled: Boolean, val group: String?, val time: String)
+    data class HueAutomation(val id: String, val name: String, val kind: String?, val enabled: Boolean, val group: String?, val time: String,
+                             val groups: Int = 1, val days: Set<Int> = (0..6).toSet(), val sun: Boolean = false,
+                             val refs: Map<String, Set<String>> = emptyMap())
 
+    /** Alt automasjonen peker på: rtype -> id-er (rom, soner, lamper, scener). */
+    fun references(v: Any?, out: MutableMap<String, MutableSet<String>> = mutableMapOf()): MutableMap<String, MutableSet<String>> {
+        when (v) {
+            is JSONObject -> {
+                if (v.has("rid") && v.has("rtype")) out.getOrPut(v.optString("rtype")) { mutableSetOf() } += v.optString("rid")
+                v.keys().forEach { references(v.opt(it), out) }
+            }
+            is JSONArray -> for (i in 0 until v.length()) references(v.opt(i), out)
+        }
+        return out
+    }
+
+    /** Hue-appens egne typenavn, oversatt. null = intern eller ukjent (vises ikke som type). */
     fun scriptName(raw: String) = when (raw.lowercase()) {
         "basic goto scene" -> tr("Scene at a set time")
+        "schedule" -> tr("Schedule")
         "natural light" -> tr("Natural light")
         "coming home" -> tr("Coming home")
         "leaving home" -> tr("Leaving home")
         "timers", "countdown timer" -> tr("Timer")
         "lights out" -> tr("Lights off")
-        else -> raw.ifEmpty { tr("Hue automation") }
+        else -> null
     }
+
+    /** Hue sine interne automasjoner som ikke skal vises (f.eks. lyset etter Entertainment-strømming). */
+    fun isInternal(script: String, name: String): Boolean {
+        val s = script.lowercase(); val n = name.lowercase()
+        return "streaming" in s || "streaming" in n || ("_" in n && " " !in n)
+    }
+
+    fun timeText(tp: JSONObject?): String = when (tp?.optString("type")) {
+        "time" -> tp.optJSONObject("time")?.let { "%02d:%02d".format(it.optInt("hour"), it.optInt("minute")) } ?: ""
+        "sunset", "sunrise" -> {
+            val off = tp.optJSONObject("offset")?.optInt("minutes") ?: 0
+            (if (tp.optString("type") == "sunset") tr("Sunset") else tr("Sunrise")) + if (off != 0) " ${if (off > 0) "+" else "−"}${abs(off)} min" else ""
+        }
+        else -> ""
+    }
+
+    private val weekdays = listOf("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 
     fun hueAutomations(inst: List<JSONObject>, scripts: List<JSONObject>): List<HueAutomation> = inst.mapNotNull { i ->
         val cfg = i.optJSONObject("configuration") ?: JSONObject()
@@ -157,19 +190,19 @@ object Extras {
         val sname = scripts.firstOrNull { it.optString("id") == i.optString("script_id") }?.optJSONObject("metadata")?.optString("name") ?: ""
         val ln = sname.lowercase()
         if ("wake" in ln || "sleep" in ln || ln.startsWith("timer")) return@mapNotNull null
-        val group = cfg.optJSONArray("where")?.optJSONObject(0)?.optJSONObject("group")?.optString("rid")
+        val iname = i.optJSONObject("metadata")?.optString("name") ?: ""
+        if (isInternal(sname, iname)) return@mapNotNull null
+        val groups = (cfg.optJSONArray("where") ?: JSONArray()).objs().mapNotNull { it.optJSONObject("group")?.optString("rid") }
         val wh = cfg.optJSONObject("when") ?: cfg.optJSONObject("when_extended") ?: JSONObject()
-        val tp = wh.optJSONObject("time_point") ?: wh.optJSONObject("start_at")?.optJSONObject("time_point") ?: JSONObject()
-        val time = when (tp.optString("type")) {
-            "time" -> tp.optJSONObject("time")?.let { "%02d:%02d".format(it.optInt("hour"), it.optInt("minute")) } ?: ""
-            "sunset", "sunrise" -> {
-                val off = tp.optJSONObject("offset")?.optInt("minutes") ?: 0
-                (if (tp.optString("type") == "sunset") tr("Sunset") else tr("Sunrise")) + if (off != 0) " ${if (off > 0) "+" else "−"}${abs(off)} min" else ""
-            }
-            else -> ""
-        }
-        HueAutomation(i.optString("id"), i.optJSONObject("metadata")?.optString("name")?.ifEmpty { null } ?: scriptName(sname),
-            scriptName(sname), i.optBoolean("enabled", true), group, time)
+        val start = wh.optJSONObject("time_point") ?: wh.optJSONObject("start_at")?.optJSONObject("time_point")
+        val end = wh.optJSONObject("end_at")?.optJSONObject("time_point")
+        var time = timeText(start)
+        val et = timeText(end)
+        if (et.isNotEmpty()) time += (if (time.isEmpty()) "" else " – ") + et
+        val days = (wh.optJSONArray("recurrence_days") ?: JSONArray()).let { a -> (0 until a.length()).mapNotNull { weekdays.indexOf(a.optString(it)).takeIf { d -> d >= 0 } } }.toSet()
+        val sun = listOf(start, end).any { it?.optString("type") in setOf("sunset", "sunrise") }
+        HueAutomation(i.optString("id"), iname.ifEmpty { scriptName(sname) ?: tr("Hue automation") }, scriptName(sname), i.optBoolean("enabled", true),
+            groups.firstOrNull(), time, maxOf(1, groups.size), days.ifEmpty { (0..6).toSet() }, sun, references(cfg))
     }
 
     val powerupPresets = listOf("safety" to "Normal light (recommended)", "powerfail" to "As before the power cut", "last_on_state" to "Last colour and brightness")

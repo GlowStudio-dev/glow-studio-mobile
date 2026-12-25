@@ -508,3 +508,14 @@
 "Photo on the floor" = "Photo on the floor";
 "Photo on the wall" = "Photo on the wall";
 "Tip: hold your finger on a wall or floor to put your own photo on it." = "Tip: hold your finger on a wall or floor to put your own photo on it.";
+"Schedule" = "Schedule";
+
+/* Hue-automasjoner */
+"Pause" = "Pause";
+"Turn on" = "Turn on";
+"When" = "When";
+"Days" = "Days";
+"Type" = "Type";
+"Rooms and zones" = "Rooms and zones";
+"No lights found." = "No lights found.";
+"Made in the Hue app – edit it there. You can turn it on and off here." = "Made in the Hue app – edit it there. You can turn it on and off here.";

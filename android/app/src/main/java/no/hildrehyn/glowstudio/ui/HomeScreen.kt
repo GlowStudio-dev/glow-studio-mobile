@@ -60,7 +60,8 @@ fun HomeScreen(store: HueStore, onScenes: () -> Unit = {}, onRoom: (Room) -> Uni
             }
             // favorittene dine først (stjerne i scenemenyen), så de du har brukt sist
             val favs = favIds
-            val roomScenes = (st.scenes.filter { it.id in favs } + st.scenes.filter { it.id !in favs }).take(8)
+            val recent = st.scenes.byLastUsed()                   // sist brukte – bare her på Hjem
+            val roomScenes = (recent.filter { it.id in favs } + recent.filter { it.id !in favs }).take(8)
             if (roomScenes.isNotEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle(tr("Scenes")) }
                 item(span = { GridItemSpan(maxLineSpan) }) {

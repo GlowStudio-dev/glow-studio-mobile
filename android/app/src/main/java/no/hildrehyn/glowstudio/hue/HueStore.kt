@@ -35,6 +35,8 @@ data class Scene(val id: String, val name: String, val group: String, val colors
 
 /** Sist brukte scener først, så alfabetisk. */
 fun List<Scene>.byLastUsed() = sortedWith(compareByDescending<Scene> { it.lastUsed }.thenBy { it.name.lowercase() })
+/** Alfabetisk overalt – sist brukte (byLastUsed) vises bare på Hjem, likt i alle appene. */
+fun List<Scene>.byName() = sortedBy { it.name.lowercase() }
 
 data class HueState(
     val rooms: List<Room> = emptyList(),
@@ -321,7 +323,7 @@ class HueStore(app: Application) : AndroidViewModel(app) {
                     val bridgeUsed = runCatching { java.time.Instant.parse(x.optJSONObject("status")?.optString("last_recall") ?: "").toEpochMilli() }.getOrDefault(0L)
                     Scene(sid, x.optJSONObject("metadata")?.optString("name") ?: "", grp, cols.ifEmpty { listOf(Color(0xFFFFA040)) },
                         max(bridgeUsed, usage.getLong(sid, 0L)), x.optString("id_v1").ifEmpty { null })
-                }.byLastUsed()
+                }.byName()
                 sceneActions = s.await().associate { x ->
                     x.optString("id") to (x.optJSONArray("actions") ?: JSONArray()).objs().mapNotNull { a ->
                         val lid = a.optJSONObject("target")?.optString("rid") ?: return@mapNotNull null
@@ -528,7 +530,7 @@ class HueStore(app: Application) : AndroidViewModel(app) {
     fun recall(s: Scene) {
         val now = System.currentTimeMillis()
         usage.edit().putLong(s.id, now).apply()
-        state.value = state.value.let { st -> st.copy(scenes = st.scenes.map { if (it.id == s.id) it.copy(lastUsed = now) else it }.byLastUsed()) }
+        state.value = state.value.let { st -> st.copy(scenes = st.scenes.map { if (it.id == s.id) it.copy(lastUsed = now) else it }) }
         if (demo.value) {
             val st = state.value
             val r = st.rooms.firstOrNull { it.id == s.group } ?: return

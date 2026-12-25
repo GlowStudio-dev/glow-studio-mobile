@@ -47,6 +47,10 @@ struct HueScene: Identifiable, Hashable {
 
 /// Sist brukte scener først: tidspunkt fra Bridge (status.last_recall, gjelder også Philips Hue-appen) eller fra denne appen.
 enum SceneUsage {
+    /// Sist brukte først (bare til Hjem).
+    static func recent(_ a: [HueScene]) -> [HueScene] {
+        a.sorted { $0.lastUsed != $1.lastUsed ? $0.lastUsed > $1.lastUsed : $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
     private static let key = "sceneLastUsed"
     static func local() -> [String: Double] { UserDefaults.standard.dictionary(forKey: key) as? [String: Double] ?? [:] }
     static func mark(_ id: String) {
@@ -62,7 +66,8 @@ enum SceneUsage {
         return f.date(from: s)?.timeIntervalSince1970 ?? 0
     }
     static func sort(_ a: [HueScene]) -> [HueScene] {
-        a.sorted { $0.lastUsed != $1.lastUsed ? $0.lastUsed > $1.lastUsed : $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        // alfabetisk overalt – sist brukte vises bare på Hjem (recent), likt i alle appene
+        a.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 }
 

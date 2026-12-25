@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -38,32 +39,69 @@ private fun PillButton(text: String, modifier: Modifier = Modifier, accent: Bool
 }
 
 // ------------------------------------------------------------ Hue-appens automasjoner
+/** Automasjoner laget i Hue-appen (f.eks. utelys fra solnedgang til soloppgang) – ser ut som tidsplanene og står i samme liste. */
 @Composable
-fun HueAutomationsSection(store: HueStore) {
+fun HueAutomationRows(store: HueStore, dayText: (Set<Int>) -> String) {
     val st by store.state.collectAsState()
     val demo by store.demo.collectAsState()
     var items by remember { mutableStateOf<List<Extras.HueAutomation>>(emptyList()) }
+    var open by remember { mutableStateOf<Extras.HueAutomation?>(null) }
     LaunchedEffect(demo) { store.loadHueAutomations { items = it } }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SectionTitle(tr("From the Hue app"))
-        if (items.isEmpty()) Hint(tr("No other automations from the Hue app."))
+    open?.let { a -> HueAutomationDialog(store, a, dayText) { open = null } }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         items.forEach { a ->
-            Row(Modifier.fillMaxWidth().glassCard().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().glassCard().clickable { open = a }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                val room = (st.rooms.firstOrNull { it.id == a.group }?.name ?: "–") + if (a.groups > 1) " +${a.groups - 1}" else ""
+                LightGlyph(if (a.sun) androidx.compose.material.icons.Icons.Rounded.WbTwilight else androidx.compose.material.icons.Icons.Rounded.AutoAwesome,
+                    a.enabled, Glow.accent, size = 40.dp)
+                Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (a.time.isNotEmpty()) { Text(a.time, fontWeight = FontWeight.Bold, fontSize = 17.sp); Spacer(Modifier.width(8.dp)) }
-                        Text(a.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        if (a.time.isNotEmpty()) { Text(a.time, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1); Spacer(Modifier.width(8.dp)) }
+                        Text(a.name, color = Color.White.copy(alpha = 0.65f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    Text(listOfNotNull(a.kind, st.rooms.firstOrNull { it.id == a.group }?.name).joinToString(" · "), fontSize = 12.sp, color = Muted)
+                    Text(listOfNotNull(dayText(a.days), room, a.kind, tr("in the Hue app")).joinToString(" · "), fontSize = 12.sp, color = Color.White.copy(alpha = 0.55f))
                 }
-                GlowSwitch(a.enabled) { on ->
-                    items = items.map { if (it.id == a.id) it.copy(enabled = on) else it }
-                    store.setHueAutomation(a.id, on)
+                IconButton({
+                    items = items.map { if (it.id == a.id) it.copy(enabled = !a.enabled) else it }
+                    store.setHueAutomation(a.id, !a.enabled)
+                }) {
+                    androidx.compose.material3.Icon(if (a.enabled) androidx.compose.material.icons.Icons.Rounded.CheckCircle else androidx.compose.material.icons.Icons.Rounded.PauseCircle,
+                        if (a.enabled) tr("Pause") else tr("Turn on"), tint = if (a.enabled) Glow.accent else Color.White.copy(alpha = 0.4f))
                 }
             }
         }
-        Hint(tr("Automations you made in the Hue app. Turn them on and off here – edit them in the Hue app."))
     }
+}
+
+/** Hva en Hue-automasjon gjør: når, hvor og hvilke lys og scener. */
+@Composable
+fun HueAutomationDialog(store: HueStore, a: Extras.HueAutomation, dayText: (Set<Int>) -> String, onDone: () -> Unit) {
+    val st by store.state.collectAsState()
+    val gids = a.refs["room"].orEmpty() + a.refs["zone"].orEmpty()
+    val groups = st.rooms.filter { it.id in gids }
+    val lights = (a.refs["light"].orEmpty() + groups.flatMap { it.lightIds }).mapNotNull { st.lights[it] }.sortedBy { it.name }
+    val scenes = st.scenes.filter { it.id in a.refs["scene"].orEmpty() }
+    AlertDialog(onDismissRequest = onDone, title = { Text(a.name) },
+        text = {
+            Column(Modifier.heightIn(max = 480.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (a.time.isNotEmpty()) Text(a.time, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text(listOfNotNull(dayText(a.days), a.kind).joinToString(" · "), color = Muted)
+                if (groups.isNotEmpty()) { Text(tr("Rooms and zones"), fontWeight = FontWeight.SemiBold); groups.forEach { Text("• " + it.name) } }
+                if (scenes.isNotEmpty()) { Text(tr("Scenes"), fontWeight = FontWeight.SemiBold); scenes.forEach { Text("• " + it.name) } }
+                Text(tr("Lights"), fontWeight = FontWeight.SemiBold)
+                if (lights.isEmpty()) Text(tr("No lights found."), color = Muted)
+                lights.forEach { l ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(12.dp).clip(CircleShape).background(if (l.on) l.color else Color.Gray))
+                        Spacer(Modifier.width(8.dp)); Text(l.name, Modifier.weight(1f))
+                        TextButton({ store.identify(l.id) }) { Text(tr("Blink")) }
+                    }
+                }
+                Hint(tr("Made in the Hue app – edit it there. You can turn it on and off here."))
+            }
+        },
+        confirmButton = { TextButton(onDone) { Text(tr("Done")) } })
 }
 
 // ------------------------------------------------------------ ferie-modus

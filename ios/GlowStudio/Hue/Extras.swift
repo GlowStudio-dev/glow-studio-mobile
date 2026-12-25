@@ -162,23 +162,59 @@ enum Extras {
     struct HueAutomation: Identifiable {
         let id: String
         var name: String
-        var kind: String
+        var kind: String?          // oversatt type (Tidsplan, Naturlig lys …), nil når den ikke sier noe nyttig
         var enabled: Bool
         var group: String?
-        var when: String
+        var groups = 1
+        var when: String           // «19:30», «Solnedgang – Soloppgang» …
+        var days: Set<Int> = Set(0..<7)
+        var icon = "sparkles"
+        var refs: [String: Set<String>] = [:]   // alt automasjonen peker på: rtype -> id-er (rom, soner, lamper, scener)
     }
 
-    static func scriptName(_ raw: String) -> String {
+    /// Finner alle {rid, rtype} i oppsettet til en automasjon (rom, soner, lamper og scener den bruker).
+    static func references(_ v: Any, into out: inout [String: Set<String>]) {
+        if let d = v as? [String: Any] {
+            if let rid = d["rid"] as? String, let rt = d["rtype"] as? String { out[rt, default: []].insert(rid) }
+            for x in d.values { references(x, into: &out) }
+        } else if let a = v as? [Any] { for x in a { references(x, into: &out) } }
+    }
+
+    /// Hue-appens egne navn på automasjonstypene, oversatt. nil = intern eller ukjent (vises ikke som type).
+    static func scriptName(_ raw: String) -> String? {
         switch raw.lowercased() {
         case "basic goto scene": return String(localized: "Scene at a set time")
+        case "schedule": return String(localized: "Schedule")
         case "natural light": return String(localized: "Natural light")
         case "coming home": return String(localized: "Coming home")
         case "leaving home": return String(localized: "Leaving home")
         case "timers", "countdown timer": return String(localized: "Timer")
         case "lights out": return String(localized: "Lights off")
-        default: return raw.isEmpty ? String(localized: "Hue automation") : raw
+        default: return nil
         }
     }
+
+    /// Hue sine interne automasjoner som ikke skal vises (f.eks. lyset etter Entertainment-strømming).
+    static func isInternal(_ script: String, _ name: String) -> Bool {
+        let s = script.lowercased(), n = name.lowercased()
+        return s.contains("streaming") || n.contains("streaming") || (n.contains("_") && !n.contains(" "))
+    }
+
+    static func timeText(_ tp: [String: Any]) -> String {
+        switch tp["type"] as? String {
+        case "time":
+            let t = tp["time"] as? [String: Any] ?? [:]
+            return String(format: "%02d:%02d", t["hour"] as? Int ?? 0, t["minute"] as? Int ?? 0)
+        case "sunset", "sunrise":
+            let off = (tp["offset"] as? [String: Any])?["minutes"] as? Int ?? 0
+            var text = (tp["type"] as? String == "sunset") ? String(localized: "Sunset") : String(localized: "Sunrise")
+            if off != 0 { text += " \(off > 0 ? "+" : "−")\(abs(off)) min" }
+            return text
+        default: return ""
+        }
+    }
+
+    static let weekdays = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
 
     /// Alle automasjoner fra Hue-appen som ikke er vekking/leggetid/tidtaker (de vises allerede) eller hører til en bryter/sensor.
     static func hueAutomations(instances: [[String: Any]], scripts: [[String: Any]], known: Set<String>) -> [HueAutomation] {
@@ -191,23 +227,25 @@ enum Extras {
             let sname = ((script?["metadata"] as? [String: Any])?["name"] as? String) ?? ""
             let lname = sname.lowercased()
             if lname.contains("wake") || lname.contains("sleep") || lname.hasPrefix("timer") { return nil }
+            let iname = ((inst["metadata"] as? [String: Any])?["name"] as? String) ?? ""
+            if isInternal(sname, iname) { return nil }
             let whereList = cfg["where"] as? [[String: Any]] ?? []
-            let group = (whereList.first?["group"] as? [String: Any])?["rid"] as? String
+            let groups = whereList.compactMap { ($0["group"] as? [String: Any])?["rid"] as? String }
             let when = cfg["when"] as? [String: Any] ?? cfg["when_extended"] as? [String: Any] ?? [:]
-            let tp = when["time_point"] as? [String: Any] ?? ((when["start_at"] as? [String: Any])?["time_point"] as? [String: Any]) ?? [:]
-            var text = ""
-            switch tp["type"] as? String {
-            case "time":
-                let t = tp["time"] as? [String: Any] ?? [:]
-                text = String(format: "%02d:%02d", t["hour"] as? Int ?? 0, t["minute"] as? Int ?? 0)
-            case "sunset", "sunrise":
-                let off = (tp["offset"] as? [String: Any])?["minutes"] as? Int ?? 0
-                text = (tp["type"] as? String == "sunset") ? String(localized: "Sunset") : String(localized: "Sunrise")
-                if off != 0 { text += " \(off > 0 ? "+" : "−")\(abs(off)) min" }
-            default: break
-            }
-            return HueAutomation(id: id, name: ((inst["metadata"] as? [String: Any])?["name"] as? String) ?? scriptName(sname),
-                                 kind: scriptName(sname), enabled: inst["enabled"] as? Bool ?? true, group: group, when: text)
+            let start = when["time_point"] as? [String: Any] ?? ((when["start_at"] as? [String: Any])?["time_point"] as? [String: Any]) ?? [:]
+            let end = (when["end_at"] as? [String: Any])?["time_point"] as? [String: Any] ?? [:]
+            var text = timeText(start)
+            let endText = timeText(end)
+            if !endText.isEmpty { text += (text.isEmpty ? "" : " – ") + endText }
+            let rd = (when["recurrence_days"] as? [String]) ?? []
+            let days = Set(rd.compactMap { weekdays.firstIndex(of: $0) })
+            let isSun = ["sunset", "sunrise"].contains(start["type"] as? String ?? "") || ["sunset", "sunrise"].contains(end["type"] as? String ?? "")
+            let icon = isSun ? "sunset.fill" : lname.contains("natural") ? "sun.max.fill" : lname.contains("home") ? "house.fill"
+                : iname.lowercased().contains("tilstede") || lname.contains("presence") ? "person.fill.questionmark" : "sparkles"
+            return HueAutomation(id: id, name: iname.isEmpty ? (scriptName(sname) ?? String(localized: "Hue automation")) : iname,
+                                 kind: scriptName(sname), enabled: inst["enabled"] as? Bool ?? true, group: groups.first,
+                                 groups: max(1, groups.count), when: text, days: days.isEmpty ? Set(0..<7) : days, icon: icon,
+                                 refs: { var r: [String: Set<String>] = [:]; references(cfg, into: &r); return r }())
         }
     }
 

@@ -707,3 +707,11 @@
 "Photo on the floor" = "Фото на полу";
 "Photo on the wall" = "Фото на стене";
 "Tip: hold your finger on a wall or floor to put your own photo on it." = "Совет: удерживайте палец на стене или полу, чтобы наложить своё фото.";
+"Schedule" = "Расписание";
+
+/* Hue-automasjoner */
+"Pause" = "Пауза";
+"When" = "Когда";
+"Rooms and zones" = "Комнаты и зоны";
+"No lights found." = "Лампы не найдены.";
+"Made in the Hue app – edit it there. You can turn it on and off here." = "Создано в приложении Hue – изменяйте там. Здесь можно включать и выключать.";

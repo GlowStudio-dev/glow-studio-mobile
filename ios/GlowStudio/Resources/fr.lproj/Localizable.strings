@@ -707,3 +707,11 @@
 "Photo on the floor" = "Photo au sol";
 "Photo on the wall" = "Photo sur le mur";
 "Tip: hold your finger on a wall or floor to put your own photo on it." = "Astuce : maintenez le doigt sur un mur ou le sol pour y mettre votre propre photo.";
+"Schedule" = "Programmation";
+
+/* Hue-automasjoner */
+"Pause" = "Pause";
+"When" = "Quand";
+"Rooms and zones" = "Pièces et zones";
+"No lights found." = "Aucune lampe trouvée.";
+"Made in the Hue app – edit it there. You can turn it on and off here." = "Créée dans l’app Hue – modifiez-la là-bas. Vous pouvez l’activer ou la désactiver ici.";

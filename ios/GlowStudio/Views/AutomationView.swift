@@ -62,6 +62,7 @@ struct AutomationView: View {
                                 }
                             }
                     }
+                    HueAutomationRows()            // automasjoner laget i Hue-appen (f.eks. utelys), i samme liste
                     Button { editing = GlowSchedule(group: hue.rooms.first?.id) } label: {
                         HStack(spacing: 12) {
                             IconBadge(symbol: "plus", color: Theme.accent, size: 36)
@@ -71,7 +72,6 @@ struct AutomationView: View {
                 } header: { Text(String(localized: "Schedules")) }
                 footer: { Text(String(localized: "Wake-ups, bedtimes and timers are regular Hue automations, so they also show in the Hue app – and the ones you made there show here. Scenes and lights on/off at a fixed time are stored on the Bridge and show only in Glow Studio.")) }
 
-                HueAutomationsSection()
 
                 SensorsSection()
 
