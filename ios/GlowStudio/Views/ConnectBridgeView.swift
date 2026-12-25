@@ -151,10 +151,8 @@ struct ConnectBridgeView: View {
                     ZStack {
                         Color.black.opacity(0.5).ignoresSafeArea()
                         VStack(spacing: 18) {
-                            Image(systemName: "button.programmable").font(.system(size: 54)).foregroundStyle(Theme.accent)
-                                .symbolEffect(.pulse, isActive: true)
+                            BridgePulse()            // samme Bridge-tegning som i Windows-appen
                             Text(String(localized: "Press the button on the Bridge …")).font(.headline).multilineTextAlignment(.center)
-                            ProgressView()
                             Button(String(localized: "Cancel")) { pairing = false }.buttonStyle(.bordered)
                         }
                         .padding(28)
@@ -195,5 +193,49 @@ struct ConnectBridgeView: View {
                 return
             }
         }
+    }
+}
+
+/// Hue Bridge sett ovenfra med pulserende ringer rundt knappen – samme tegning som i Windows-appen.
+struct BridgePulse: View {
+    enum State { case wait, ok, fail }
+    var state: State = .wait
+    var body: some View {
+        TimelineView(.animation) { tl in
+            Canvas { ctx, size in
+                let t = tl.date.timeIntervalSinceReferenceDate
+                let c = CGPoint(x: size.width / 2, y: size.height / 2)
+                let col: Color = state == .ok ? Color(red: 0.24, green: 0.86, blue: 0.59) : state == .fail ? Color(red: 1, green: 0.35, blue: 0.43) : Theme.accent
+                func circle(_ r: CGFloat) -> Path { Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)) }
+                if state == .wait {
+                    for k in 0..<3 {
+                        let ph = (t * 0.55 * 1.1 + Double(k) / 3).truncatingRemainder(dividingBy: 1)
+                        ctx.stroke(circle(34 + ph * 52), with: .color(col.opacity(0.67 * (1 - ph))), lineWidth: 2.2)
+                    }
+                }
+                ctx.fill(circle(80), with: .radialGradient(Gradient(colors: [col.opacity(0.28), .clear]), center: c, startRadius: 0, endRadius: 80))
+                let body = CGRect(x: c.x - 46, y: c.y - 46, width: 92, height: 92)
+                ctx.fill(Path(roundedRect: body.offsetBy(dx: 0, dy: 5), cornerRadius: 22), with: .color(.black.opacity(0.35)))
+                ctx.fill(Path(roundedRect: body, cornerRadius: 22),
+                         with: .linearGradient(Gradient(colors: [Color(red: 0.96, green: 0.96, blue: 0.97), Color(red: 0.79, green: 0.80, blue: 0.83)]),
+                                               startPoint: body.origin, endPoint: CGPoint(x: body.maxX, y: body.maxY)))
+                ctx.fill(circle(21), with: .color(Color(red: 0.89, green: 0.90, blue: 0.92)))
+                ctx.stroke(circle(21), with: .color(Color(red: 0.68, green: 0.70, blue: 0.74)), lineWidth: 1.2)
+                let br: CGFloat = state == .wait ? 19 - 1.5 * (0.5 + 0.5 * sin(t * 9 * 1.1)) : 19
+                ctx.fill(circle(br), with: .radialGradient(Gradient(colors: [col.opacity(0.75), col]), center: c, startRadius: 0, endRadius: br))
+                switch state {
+                case .wait: ctx.fill(circle(4), with: .color(.white.opacity(0.9)))
+                case .ok:
+                    var p = Path(); p.move(to: CGPoint(x: c.x - 8, y: c.y)); p.addLine(to: CGPoint(x: c.x - 2, y: c.y + 6)); p.addLine(to: CGPoint(x: c.x + 9, y: c.y - 6))
+                    ctx.stroke(p, with: .color(.white), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+                case .fail:
+                    var p = Path(); p.move(to: CGPoint(x: c.x - 6, y: c.y - 6)); p.addLine(to: CGPoint(x: c.x + 6, y: c.y + 6))
+                    p.move(to: CGPoint(x: c.x + 6, y: c.y - 6)); p.addLine(to: CGPoint(x: c.x - 6, y: c.y + 6))
+                    ctx.stroke(p, with: .color(.white), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                }
+            }
+        }
+        .frame(width: 220, height: 170)
+        .accessibilityHidden(true)
     }
 }

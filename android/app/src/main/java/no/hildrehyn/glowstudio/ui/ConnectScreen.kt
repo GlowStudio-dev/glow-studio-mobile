@@ -115,12 +115,45 @@ fun ConnectScreen(store: HueStore) {
 
     pairing?.let {
         AlertDialog(onDismissRequest = { pairing = null },
-            icon = { Icon(Icons.Rounded.TouchApp, null) },
             title = { Text(tr("Press the button on the Bridge")) },
-            text = { Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(tr("Press the round link button on top of the Hue Bridge. Glow Studio connects automatically."))
-                Spacer(Modifier.height(16.dp)); LinearProgressIndicator(Modifier.fillMaxWidth())
+            text = { Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                BridgePulse()                    // samme Bridge-tegning som i Windows-appen
+                Text(tr("Press the round link button on top of the Hue Bridge. Glow Studio connects automatically."), textAlign = TextAlign.Center)
             } },
             confirmButton = {}, dismissButton = { TextButton({ pairing = null }) { Text(tr("Cancel")) } })
+    }
+}
+
+/** Hue Bridge sett ovenfra med pulserende ringer rundt knappen – samme tegning som i Windows- og iPhone-appen. */
+@Composable
+fun BridgePulse(modifier: Modifier = Modifier, state: String = "wait") {
+    val t by androidx.compose.animation.core.rememberInfiniteTransition(label = "bridge").animateFloat(0f, 1000f,
+        androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1_000_000, easing = androidx.compose.animation.core.LinearEasing)), label = "t")
+    val col = when (state) { "ok" -> Color(0xFF3DDC97); "fail" -> Color(0xFFFF5A6E); else -> Glow.accent }
+    androidx.compose.foundation.Canvas(modifier.size(220.dp, 170.dp)) {
+        val d = density
+        val c = center
+        val time = t.toDouble()
+        if (state == "wait") for (k in 0 until 3) {
+            val ph = ((time * 0.6 + k / 3.0) % 1.0).toFloat()
+            drawCircle(col.copy(alpha = 0.67f * (1 - ph)), (34 + ph * 52) * d, c, style = androidx.compose.ui.graphics.drawscope.Stroke(2.2f * d))
+        }
+        drawCircle(androidx.compose.ui.graphics.Brush.radialGradient(listOf(col.copy(alpha = 0.28f), Color.Transparent), c, 80 * d), 80 * d, c)
+        val tl = androidx.compose.ui.geometry.Offset(c.x - 46 * d, c.y - 46 * d)
+        val sz = androidx.compose.ui.geometry.Size(92 * d, 92 * d)
+        val cr = androidx.compose.ui.geometry.CornerRadius(22 * d)
+        drawRoundRect(Color.Black.copy(alpha = 0.35f), tl.copy(y = tl.y + 5 * d), sz, cr)
+        drawRoundRect(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFFF4F5F7), Color(0xFFC9CDD4)), tl, tl + androidx.compose.ui.geometry.Offset(sz.width, sz.height)), tl, sz, cr)
+        drawCircle(Color(0xFFE2E5EA), 21 * d, c)
+        drawCircle(Color(0xFFAEB3BC), 21 * d, c, style = androidx.compose.ui.graphics.drawscope.Stroke(1.2f * d))
+        val br = if (state == "wait") (19 - 1.5 * (0.5 + 0.5 * kotlin.math.sin(time * 9.9))).toFloat() else 19f
+        drawCircle(androidx.compose.ui.graphics.Brush.radialGradient(listOf(col.copy(alpha = 0.75f), col), c, br * d), br * d, c)
+        when (state) {
+            "ok" -> drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(c.x - 8 * d, c.y); lineTo(c.x - 2 * d, c.y + 6 * d); lineTo(c.x + 9 * d, c.y - 6 * d) },
+                Color.White, style = androidx.compose.ui.graphics.drawscope.Stroke(3 * d, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+            "fail" -> { drawLine(Color.White, c + androidx.compose.ui.geometry.Offset(-6 * d, -6 * d), c + androidx.compose.ui.geometry.Offset(6 * d, 6 * d), 3 * d)
+                        drawLine(Color.White, c + androidx.compose.ui.geometry.Offset(6 * d, -6 * d), c + androidx.compose.ui.geometry.Offset(-6 * d, 6 * d), 3 * d) }
+            else -> drawCircle(Color.White.copy(alpha = 0.9f), 4 * d, c)
+        }
     }
 }
