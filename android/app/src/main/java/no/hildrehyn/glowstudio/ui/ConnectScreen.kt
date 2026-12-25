@@ -1,6 +1,7 @@
 package no.hildrehyn.glowstudio.ui
 
 import android.os.Build
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
