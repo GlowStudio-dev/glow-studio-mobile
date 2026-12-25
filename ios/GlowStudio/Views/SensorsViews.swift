@@ -244,7 +244,8 @@ struct LiveEffectsRow: View {
         Haptics.tap()
         if !isPro { showPro(); return }
         let active = fx.running?.room == room.id && fx.running?.effect == e.id
-        if active { fx.stop() } else { fx.start(hue, room: room, effect: e.id, speed: speed, mode: mode) }
+        // samme effekt og samme modus = stopp; en annen modus (f.eks. fra strømmemodus til slow) = bytt
+        if active && fx.mode == mode { fx.stop() } else { fx.start(hue, room: room, effect: e.id, speed: speed, mode: mode) }
     }
 
     var body: some View {

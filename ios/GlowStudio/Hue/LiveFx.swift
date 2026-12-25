@@ -11,11 +11,24 @@ final class LiveFx: ObservableObject {
     static let shared = LiveFx()
     struct Running: Equatable { let room: String; let effect: String }
     @Published private(set) var running: Running?
+    @Published private(set) var mode = "stream"     // valgt modus for effekten som går: "stream" eller "slow"
     private var task: Task<Void, Never>?
     /// Farten kan endres mens effekten går (0–100).
     var speed: Double = 75
     private var gen = 0               // hvilken kjøring dette er
     private var noRestoreGen = -1     // kjøringen som ble avbrutt av deg (skal ikke sette lysene tilbake)
+    private var stoppedGen = -1       // kjøringer til og med denne skal stoppe (uten Task.cancel, så tilbakestillingen får gå ferdig)
+
+    private func alive(_ g: Int) -> Bool { gen == g && stoppedGen < g }
+    /// Venter, men våkner med en gang effekten stoppes.
+    private func nap(_ secs: Double, _ g: Int) async {
+        var left = secs
+        while left > 0 && alive(g) {
+            let d = min(0.1, left)
+            try? await Task.sleep(nanoseconds: UInt64(d * 1_000_000_000))
+            left -= d
+        }
+    }
 
     static let effects: [LiveEffect] = [
         LiveEffect(id: "Wave", desc: "Colour wave gliding through the lights in the room.", a: "27CFFF", b: "A900FF"),
@@ -147,20 +160,29 @@ final class LiveFx: ObservableObject {
 
     /// mode: "stream" = strømmemodus (raskt, faller tilbake til vanlig om det ikke går) · "slow" = rolige overganger
     func start(_ hue: HueStore, room: HueRoom, effect: String, speed: Double = 75, intensity: Double = 65, minutes: Double = 30, mode: String = "stream") {
+        let prev = task
         stop()
         let cfg = Self.sides(room: room.id)
-        let lights = room.lightIds.compactMap { hue.lights[$0] }
-            .filter { cfg[$0.id] != .off }
-            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-        guard !lights.isEmpty else { return }
-        let sides: [Int?]? = cfg.isEmpty ? nil : lights.enumerated().map { i, l in
-            switch cfg[l.id] { case .a: return 0; case .b: return 1; default: return i % 2 }
+        func pick() -> [HueLight] {
+            room.lightIds.compactMap { hue.lights[$0] }
+                .filter { cfg[$0.id] != .off }
+                .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         }
+        guard !pick().isEmpty else { return }
         running = Running(room: room.id, effect: effect)
+        self.mode = mode
         self.speed = speed
         gen += 1
         let myGen = gen
         task = Task { [weak self] in
+            // Bytter du fra strømmemodus til slow (eller omvendt): vent til den forrige har sluppet lampene og satt dem
+            // tilbake – ellers ignorerer Bridgen de nye kommandoene, og slow så ut til å ikke virke.
+            if let prev { await prev.value; try? await Task.sleep(nanoseconds: 300_000_000) }
+            guard self?.alive(myGen) == true else { return }
+            let lights = pick()
+            let sides: [Int?]? = cfg.isEmpty ? nil : lights.enumerated().map { i, l in
+                switch cfg[l.id] { case .a: return 0; case .b: return 1; default: return i % 2 }
+            }
             let until = Date().addingTimeInterval(minutes * 60)
             // Hjemme: prøv strømmemodus først (samme som musikk-synk) – mye raskere
             if mode != "slow", let c = hue.client, !hue.demo, !c.isRemote,
@@ -168,7 +190,7 @@ final class LiveFx: ObservableObject {
                 self?.streaming = true
                 self?.interruptWaitNs = 1_500_000_000
                 var pos = 0.0, last = Date(), frameNo = 0
-                while !Task.isCancelled && Date() < until {
+                while self?.alive(myGen) == true && Date() < until {
                     let now = Date()
                     pos += now.timeIntervalSince(last) * Self.beatsPerSecond(self?.speed ?? speed)
                     last = now
@@ -200,11 +222,11 @@ final class LiveFx: ObservableObject {
                 return
             }
             var step = 0
-            while !Task.isCancelled && Date() < until {
+            while self?.alive(myGen) == true && Date() < until {
                 let t0 = Date()
                 let period = Self.interval(self?.speed ?? speed)
                 for (i, (hex, bri)) in Self.frame(effect, step: step, intensity: intensity, count: lights.count, sides: sides).enumerated() {
-                    if Task.isCancelled { break }
+                    if self?.alive(myGen) != true { break }
                     let l = lights[i]
                     let hard = effect == "Strobe" || effect == "Police"
                     var body: [String: Any] = ["on": ["on": true], "dimming": ["brightness": bri], "dynamics": ["duration": hard ? 0 : Int(period * 1000)]]
@@ -215,7 +237,7 @@ final class LiveFx: ObservableObject {
                 }
                 step += 1
                 let wait = period - Date().timeIntervalSince(t0)
-                if wait > 0 { try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000)) }
+                if wait > 0 { await self?.nap(wait, myGen) }
             }
             // Sett lysene tilbake slik de var – men ikke når du selv har valgt en scene eller slått av imens
             for l in lights where self?.noRestoreGen != myGen {
@@ -229,12 +251,12 @@ final class LiveFx: ObservableObject {
         }
     }
 
-    func stop() { task?.cancel(); task = nil }
+    func stop() { stoppedGen = gen; running = nil }
 
     /// Du valgte en scene eller slo av lyset mens effekten gikk: stopp uten å sette lysene tilbake. True hvis en gikk.
     @discardableResult
     func interrupt() -> Bool {
-        guard running != nil, task != nil else { return false }
+        guard running != nil, alive(gen) else { return false }
         noRestoreGen = gen
         stop()
         running = nil

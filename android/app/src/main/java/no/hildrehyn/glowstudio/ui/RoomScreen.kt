@@ -126,7 +126,8 @@ fun RoomScreen(store: HueStore, roomId: String, openLight: String? = null, openM
                     val fxCtx = androidx.compose.ui.platform.LocalContext.current
                     fun runFx(id: String, mode: String, active: Boolean) {
                         Haptics.tap(view)
-                        when { !proOk -> showPro = true; active -> LiveFx.stop()
+                        // samme effekt og samme modus = stopp; en annen modus (f.eks. strømmemodus -> slow) = bytt
+                        when { !proOk -> showPro = true; active && LiveFx.mode.value == mode -> LiveFx.stop()
                             else -> LiveFx.start(store, store.viewModelScopeForFx(), r, id, LiveFx.speed.value, mode = mode, cfg = LiveSides.get(fxCtx, r.id)) }
                     }
                     androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

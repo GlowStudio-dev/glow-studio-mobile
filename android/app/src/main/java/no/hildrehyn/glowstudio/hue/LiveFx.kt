@@ -35,6 +35,7 @@ object LiveFx {
     @Volatile var interruptWaitMs = 600L
         private set
     val running = MutableStateFlow<Pair<String, String>?>(null)   // (rom, effekt)
+    val mode = MutableStateFlow("stream")                           // "stream" eller "slow" for effekten som går
     private var job: Job? = null
     /** Farten kan endres mens effekten går (0–100). */
     val speed = MutableStateFlow(75.0)
@@ -141,17 +142,24 @@ object LiveFx {
     /** mode: "stream" = strømmemodus (raskt) · "slow" = rolige overganger. cfg: lampe-ID -> "A" | "B" | "off". */
     fun start(store: HueStore, scope: CoroutineScope, r: Room, effect: String, speed: Double = 75.0, intensity: Double = 65.0, minutes: Int = 30,
               mode: String = "stream", cfg: Map<String, String> = emptyMap()) {
+        val prev = job
         stop()
-        val lights = store.state.value.lightsIn(r).filter { cfg[it.id] != "off" }.sortedBy { it.name.lowercase() }
-        if (lights.isEmpty()) return
-        val sides: List<Int?>? = if (cfg.isEmpty()) null else lights.mapIndexed { i, l ->
-            when (cfg[l.id]) { "A" -> 0; "B" -> 1; else -> i % 2 }
-        }
+        fun pick() = store.state.value.lightsIn(r).filter { cfg[it.id] != "off" }.sortedBy { it.name.lowercase() }
+        if (pick().isEmpty()) return
         running.value = r.id to effect
-        val prior = lights.associate { it.id to it }
+        this.mode.value = mode
         this.speed.value = speed
         val myGen = ++gen
         job = scope.launch {
+            // Bytter du fra strømmemodus til slow (eller omvendt): vent til den forrige har sluppet lampene og satt dem
+            // tilbake – ellers ignorerer Bridgen de nye kommandoene, og slow så ut til å ikke virke.
+            if (prev != null) { prev.join(); delay(300) }
+            if (gen != myGen) return@launch
+            val lights = pick()
+            val sides: List<Int?>? = if (cfg.isEmpty()) null else lights.mapIndexed { i, l ->
+                when (cfg[l.id]) { "A" -> 0; "B" -> 1; else -> i % 2 }
+            }
+            val prior = lights.associate { it.id to it }
             val until = System.currentTimeMillis() + minutes * 60_000L
             var step = 0
             // Hjemme: prøv strømmemodus først (samme som musikk-synk) – mye raskere
@@ -229,7 +237,7 @@ object LiveFx {
         }
     }
 
-    fun stop() { job?.cancel(); job = null }
+    fun stop() { job?.cancel(); running.value = null }
 
     /** Du valgte en scene eller slo av lyset mens effekten gikk: stopp uten å sette lysene tilbake. True hvis en gikk. */
     fun interrupt(): Boolean {
