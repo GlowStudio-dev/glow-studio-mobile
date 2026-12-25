@@ -12,6 +12,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.PauseCircle
+import androidx.compose.material.icons.rounded.WbTwilight
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,7 +57,7 @@ fun HueAutomationRows(store: HueStore, dayText: (Set<Int>) -> String) {
         items.forEach { a ->
             Row(Modifier.fillMaxWidth().glassCard().clickable { open = a }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 val room = (st.rooms.firstOrNull { it.id == a.group }?.name ?: "–") + if (a.groups > 1) " +${a.groups - 1}" else ""
-                LightGlyph(if (a.sun) androidx.compose.material.icons.Icons.Rounded.WbTwilight else androidx.compose.material.icons.Icons.Rounded.AutoAwesome,
+                LightGlyph(if (a.sun) Icons.Rounded.WbTwilight else Icons.Rounded.AutoAwesome,
                     a.enabled, Glow.accent, size = 40.dp)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
@@ -66,7 +71,7 @@ fun HueAutomationRows(store: HueStore, dayText: (Set<Int>) -> String) {
                     items = items.map { if (it.id == a.id) it.copy(enabled = !a.enabled) else it }
                     store.setHueAutomation(a.id, !a.enabled)
                 }) {
-                    androidx.compose.material3.Icon(if (a.enabled) androidx.compose.material.icons.Icons.Rounded.CheckCircle else androidx.compose.material.icons.Icons.Rounded.PauseCircle,
+                    androidx.compose.material3.Icon(if (a.enabled) Icons.Rounded.CheckCircle else Icons.Rounded.PauseCircle,
                         if (a.enabled) tr("Pause") else tr("Turn on"), tint = if (a.enabled) Glow.accent else Color.White.copy(alpha = 0.4f))
                 }
             }
