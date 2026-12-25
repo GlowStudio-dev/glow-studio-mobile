@@ -37,6 +37,8 @@ class MainActivity : ComponentActivity() {
     private fun handleLink(i: Intent?) {
         val u = i?.data ?: return
         if (u.scheme == "glowstudio" && u.host == "hue-auth") { store.finishRemote(u); i.data = null }
+        // QR-koden fra PC-en (Innstillinger → Koble til mobil) åpnes med kameraet og kobler til Glow Sync
+        if (u.scheme == "glowstudio" && u.host == "pair") { no.hildrehyn.glowstudio.plan.GlowSync.pendingPair.value = u.toString(); i.data = null }
     }
 
     override fun onStop() {

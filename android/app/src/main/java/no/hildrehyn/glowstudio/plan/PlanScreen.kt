@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import no.hildrehyn.glowstudio.hue.*
+import kotlinx.coroutines.launch
 import no.hildrehyn.glowstudio.tr
 import no.hildrehyn.glowstudio.ui.*
 import kotlin.math.*
@@ -65,9 +66,25 @@ fun PlanScreen(store: HueStore, home: HomeStore, start3D: Boolean = false, start
     var shapeRoom by remember { mutableStateOf<String?>(null) }       // rom som viser hjørnene (endre form)
     LaunchedEffect(plan, st.rooms) { home.keepLampsInRooms(st) }      // stue-lamper i stua, kjøkken-lamper i kjøkkenet
     var adding by remember { mutableStateOf(false) }
+    var arScan by remember { mutableStateOf(false) }
+    var scanned by remember { mutableStateOf<List<Pair<Double, Double>>?>(null) }
+    val canScan = remember { ArScanSupport.available(ctx) }
     var menu by remember { mutableStateOf(false) }
     var confirmDeleteHome by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf<String?>(null) }
+    // Glow Sync med PC-en: koble til med QR-koden (kameraet åpner lenken) eller lim inn lenken
+    var pairing by remember { mutableStateOf(false) }
+    var pairText by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    val syncStatus by GlowSync.status.collectAsState()
+    val syncBusy by GlowSync.busy.collectAsState()
+    val pending by GlowSync.pendingPair.collectAsState()
+    LaunchedEffect(pending) {
+        val link = pending ?: return@LaunchedEffect
+        GlowSync.pendingPair.value = null
+        if (GlowSync.pair(ctx, link)) GlowSync.fetch(ctx, home)
+    }
+    LaunchedEffect(syncStatus) { syncStatus?.let { msg = it; GlowSync.status.value = null } }
     val cam = remember { Camera3D() }
     var walking by remember { mutableStateOf(startWalk) }
     var previewScene by remember { mutableStateOf<Scene?>(null) }        // scenen som forhåndsvises i 3D
@@ -96,6 +113,14 @@ fun PlanScreen(store: HueStore, home: HomeStore, start3D: Boolean = false, start
     }
 
     GlowBackground(st.lights.values.filter { it.on }.map { it.color }) {
+        if (pairing) AlertDialog(onDismissRequest = { pairing = false }, title = { Text(tr("Connect to PC")) },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(tr("On the PC: open Glow Studio → Settings → Mobile app → Connect a phone …. Scan the QR code with the camera on this phone – or paste the link here."), fontSize = 13.sp)
+                OutlinedTextField(pairText, { pairText = it }, singleLine = true, placeholder = { Text("glowstudio://pair?…") }, modifier = Modifier.fillMaxWidth())
+                if (syncBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            } },
+            confirmButton = { TextButton({ scope.launch { if (GlowSync.pair(ctx, pairText)) { pairing = false; GlowSync.fetch(ctx, home) } } }, enabled = pairText.isNotBlank() && !syncBusy) { Text(tr("Connect")) } },
+            dismissButton = { TextButton({ pairing = false }) { Text(tr("Cancel")) } })
         if (confirmDeleteHome) AlertDialog(onDismissRequest = { confirmDeleteHome = false }, title = { Text(tr("Delete my home?")) },
             text = { Text(tr("All floors, rooms and lamp positions in My home are deleted from this device. Your lights, rooms and scenes on the Hue Bridge are not affected.")) },
             confirmButton = { TextButton({ confirmDeleteHome = false; home.deleteAll() }) { Text(tr("Delete my home"), color = Color(0xFFFF8A80)) } },
@@ -107,8 +132,22 @@ fun PlanScreen(store: HueStore, home: HomeStore, start3D: Boolean = false, start
                     IconButton({ menu = true }) { Icon(Icons.Rounded.MoreVert, tr("More")) }
                     DropdownMenu(menu, { menu = false }) {
                         DropdownMenuItem({ Text(tr("Add room")) }, { menu = false; adding = true }, leadingIcon = { Icon(Icons.Rounded.Add, null) })
+                        if (canScan) DropdownMenuItem({ Text(tr("Scan a room with the camera")) }, { menu = false; arScan = true },
+                            leadingIcon = { Icon(Icons.Rounded.CameraAlt, null) })
                         DropdownMenuItem({ Text(tr("Import plan from PC or iPhone")) }, { menu = false; importer.launch(arrayOf("application/json", "*/*")) },
                             leadingIcon = { Icon(Icons.Rounded.FolderOpen, null) })
+                        HorizontalDivider()
+                        if (GlowSync.peer(ctx) == null) DropdownMenuItem({ Text(tr("Connect to PC …")) }, { menu = false; pairing = true },
+                            leadingIcon = { Icon(Icons.Rounded.Computer, null) })
+                        else {
+                            DropdownMenuItem({ Text(tr("Send to PC")) }, { menu = false; scope.launch { GlowSync.send(ctx, home) } },
+                                leadingIcon = { Icon(Icons.Rounded.CloudUpload, null) })
+                            DropdownMenuItem({ Text(tr("Fetch from PC")) }, { menu = false; scope.launch { GlowSync.fetch(ctx, home) } },
+                                leadingIcon = { Icon(Icons.Rounded.CloudDownload, null) })
+                            DropdownMenuItem({ Text(tr("Disconnect from PC")) }, { menu = false; GlowSync.forget(ctx); msg = tr("Disconnected.") },
+                                leadingIcon = { Icon(Icons.Rounded.LinkOff, null) })
+                        }
+                        HorizontalDivider()
                         if (floor != null) DropdownMenuItem({ Text(tr("Save plan as file")) }, { menu = false; exporter.launch("home_plan.json") },
                             leadingIcon = { Icon(Icons.Rounded.Save, null) })
                         if (floor != null) DropdownMenuItem({ Text(tr("Delete my home"), color = Color(0xFFFF8A80)) }, { menu = false; confirmDeleteHome = true },
@@ -122,7 +161,9 @@ fun PlanScreen(store: HueStore, home: HomeStore, start3D: Boolean = false, start
                     Text(tr("Measure your rooms"), fontWeight = FontWeight.SemiBold, fontSize = 18.sp, modifier = Modifier.padding(top = 8.dp))
                     Text(tr("Add each room with its width and length (a tape measure is enough), then put the lamps where they are. Or import the plan you scanned on iPhone or made on the PC."),
                         fontSize = 13.sp, color = Color.White.copy(alpha = 0.65f), modifier = Modifier.padding(vertical = 8.dp))
-                    Button({ adding = true }) { Icon(Icons.Rounded.Add, null); Spacer(Modifier.width(6.dp)); Text(tr("Add room")) }
+                    if (canScan) Button({ arScan = true }) { Icon(Icons.Rounded.CameraAlt, null); Spacer(Modifier.width(6.dp)); Text(tr("Scan a room with the camera")) }
+                    if (canScan) OutlinedButton({ adding = true }) { Icon(Icons.Rounded.Add, null); Spacer(Modifier.width(6.dp)); Text(tr("Add room")) }
+                    else Button({ adding = true }) { Icon(Icons.Rounded.Add, null); Spacer(Modifier.width(6.dp)); Text(tr("Add room")) }
                     TextButton({ importer.launch(arrayOf("application/json", "*/*")) }) { Text(tr("Import plan from PC or iPhone")) }
                 }
                 msg?.let { Text(it, color = Glow.warm, modifier = Modifier.padding(16.dp)) }
@@ -199,6 +240,17 @@ fun PlanScreen(store: HueStore, home: HomeStore, start3D: Boolean = false, start
             }) { Text(tr("Remove photo"), color = Color(0xFFFF8A80)) } })
     }
 
+    // scanning med kameraet (ARCore): fullskjerm, så navn og Hue-rom
+    if (arScan) ArScanScreen(onCancel = { arScan = false }) { pts -> arScan = false; scanned = cleanCorners(pts).takeIf { it.size >= 3 } }
+    scanned?.let { pts ->
+        val sw = pts.maxOf { it.first } - pts.minOf { it.first }; val sh = pts.maxOf { it.second } - pts.minOf { it.second }
+        AddRoomDialog(st, { scanned = null }, initW = sw, initH = sh, measured = true) { name, _, _, ch, gids ->
+            home.addScannedRoom(name, pts, ch, gids)
+            home.floor?.rooms?.lastOrNull()?.let { r -> gids.forEach { g -> st.rooms.firstOrNull { it.id == g }?.let { home.spreadLamps(it, r.id, st) } } }
+            scanned = null
+            msg = tr("The room is scanned. Drag the lamps to where they are.")
+        }
+    }
     if (adding) AddRoomDialog(st, { adding = false }) { name, w, h, ch, gids ->
         home.addRoom(name, w, h, ch, gids)
         home.floor?.rooms?.lastOrNull()?.let { r -> gids.forEach { g -> st.rooms.firstOrNull { it.id == g }?.let { home.spreadLamps(it, r.id, st) } } }
@@ -494,10 +546,11 @@ private fun HeightPanel(store: HueStore, home: HomeStore, floor: Floor, st: HueS
 }
 
 @Composable
-private fun AddRoomDialog(st: HueState, onDismiss: () -> Unit, onAdd: (String, Double, Double, Double, List<String>) -> Unit) {
+private fun AddRoomDialog(st: HueState, onDismiss: () -> Unit, initW: Double = 4.0, initH: Double = 3.5, measured: Boolean = false,
+                          onAdd: (String, Double, Double, Double, List<String>) -> Unit) {
     var name by remember { mutableStateOf("") }
-    var w by remember { mutableStateOf("4.0") }
-    var h by remember { mutableStateOf("3.5") }
+    var w by remember { mutableStateOf("%.1f".format(java.util.Locale.ROOT, initW)) }
+    var h by remember { mutableStateOf("%.1f".format(java.util.Locale.ROOT, initH)) }
     var ch by remember { mutableStateOf("2.5") }
     var gids by remember { mutableStateOf(listOf<String>()) }
     fun num(s: String) = s.replace(',', '.').toDoubleOrNull()
@@ -514,7 +567,8 @@ private fun AddRoomDialog(st: HueState, onDismiss: () -> Unit, onAdd: (String, D
                     }, { Text(r.name) }) }
                 }
                 OutlinedTextField(name, { name = it }, label = { Text(tr("Name")) }, singleLine = true)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (measured) Text(tr("Measured with the camera: %@ × %@ m", w, h), fontSize = 13.sp, color = Glow.accent)
+                else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(w, { w = it }, Modifier.weight(1f), label = { Text(tr("Width (m)")) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                     OutlinedTextField(h, { h = it }, Modifier.weight(1f), label = { Text(tr("Length (m)")) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 }

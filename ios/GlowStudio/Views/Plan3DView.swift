@@ -56,6 +56,8 @@ struct Plan3DView: UIViewRepresentable {
         look.require(toFail: pan)
         for g in v.gestureRecognizers ?? [] where g is UITapGestureRecognizer && g !== tap && g !== double { g.require(toFail: double) }
         c.view = v
+        v.delegate = c
+        v.isPlaying = true                          // tegner hver gang kameraet flyttes, så veggene følger med
         c.build(floor)
         return v
     }
@@ -77,7 +79,10 @@ struct Plan3DView: UIViewRepresentable {
     }
 
     @MainActor
-    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate, SCNSceneRendererDelegate {
+        /// Veggene og hvilken side som er inne – vegger mellom kameraet og rommet blir nesten borte (dukkehus, som PC og Android).
+        private struct WallFade { let node: SCNNode; let nx: Float; let nz: Float; let mx: Float; let mz: Float; let side: Float }
+        private var fades: [WallFade] = []
         var hue: HueStore
         var home: HomeStore
         var selected: Binding<String?>
@@ -240,8 +245,16 @@ struct Plan3DView: UIViewRepresentable {
                 root.addChildNode(fn)
                 if r.outdoor != true { root.addChildNode(ceilingNode(r)) }
             }
+            fades = []
             for w in wallSegments(f) where !inMesh((w.x1 + w.x2) / 2, (w.y1 + w.y2) / 2) {
                 guard let n = wallNode(w) else { continue }
+                let ln = Float(hypot(w.x2 - w.x1, w.y2 - w.y1))
+                if ln > 0.05 {
+                    let mx = Float(w.x1 + w.x2) / 2, mz = Float(w.y1 + w.y2) / 2
+                    let nx = -Float(w.y2 - w.y1) / ln, nz = Float(w.x2 - w.x1) / ln
+                    let side: Float = ((cx - mx) * nx + (cz - mz) * nz) > 0 ? 1 : -1
+                    fades.append(WallFade(node: n, nx: nx, nz: nz, mx: mx, mz: mz, side: side))
+                }
                 if w.kind == "wall" {
                     n.name = "surface:wall:\(w.x1),\(w.y1),\(w.x2),\(w.y2)"
                     surfaces[n.name!] = .wall(w.x1, w.y1, w.x2, w.y2)
@@ -275,6 +288,19 @@ struct Plan3DView: UIViewRepresentable {
                 view?.pointOfView = cam
             }
             updateLights()
+        }
+
+        func renderer(_ r: SCNSceneRenderer, updateAtTime time: TimeInterval) {
+            guard let pov = r.pointOfView else { return }
+            let e = pov.presentation.worldPosition
+            let walk = isWalking
+            for w in fades {
+                let tx = e.x - w.mx, tz = e.z - w.mz
+                let l = max(0.01, (tx * tx + tz * tz).squareRoot())
+                let facing = (w.nx * tx + w.nz * tz) / l
+                let target: CGFloat = !walk && abs(facing) > 0.3 && facing * w.side < 0 ? 0.08 : 1
+                if abs(w.node.opacity - target) > 0.01 { w.node.opacity = target }
+            }
         }
 
         private func material(_ color: UIColor, rough: CGFloat = 0.85) -> SCNMaterial {

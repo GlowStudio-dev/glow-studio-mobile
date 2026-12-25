@@ -210,6 +210,20 @@ class HomeStore(ctx: Context) {
         f.copy(rooms = f.rooms + PlanRoom(name = name, x = x, y = y, w = w, h = h, height = height).withGids(gids), walls = f.walls + walls)
     }
 
+    /** Rom målt opp med kameraet (ARCore): hjørnene i meter. Legges ved siden av de andre rommene. */
+    fun addScannedRoom(name: String, pts0: List<Pair<Double, Double>>, height: Double, gids: List<String>) = updateFloor { f ->
+        val minX = pts0.minOf { it.first }; val minY = pts0.minOf { it.second }
+        val b = f.bounds
+        val empty = f.rooms.isEmpty() && f.walls.isEmpty()
+        val ox = (if (empty) 0.0 else b[2] + 0.5) - minX; val oy = (if (empty) 0.0 else b[1]) - minY
+        val pts = pts0.map { (it.first + ox) to (it.second + oy) }
+        val xs = pts.map { it.first }; val ys = pts.map { it.second }
+        val walls = pts.indices.map { i -> val a = pts[i]; val c = pts[(i + 1) % pts.size]; Wall(a.first, a.second, c.first, c.second) }
+        val r = PlanRoom(name = name, x = xs.min(), y = ys.min(), w = (xs.max() - xs.min()).coerceAtLeast(0.5), h = (ys.max() - ys.min()).coerceAtLeast(0.5),
+            height = height, poly = pts).withGids(gids)
+        f.copy(rooms = f.rooms + r, walls = f.walls + walls)
+    }
+
     fun removeRoom(id: String) = updateFloor { f ->
         val r = f.rooms.firstOrNull { it.id == id } ?: return@updateFloor f
         fun inside(x: Double, y: Double) = x >= r.x - 0.01 && x <= r.x + r.w + 0.01 && y >= r.y - 0.01 && y <= r.y + r.h + 0.01

@@ -727,5 +727,20 @@
 "Stop the colours": "Farben anhalten",
 "The colours glide slowly between the lights, like dynamic scenes in the Hue app. Saved on the Bridge, so it works in every app.": "Die Farben gleiten ruhig zwischen den Lampen, wie dynamische Szenen in der Hue-App. Auf der Bridge gespeichert, gilt also in allen Apps.",
 "⚡ Streaming": "⚡ Streaming",
-"🌙 Slow": "🌙 Langsam"
+"🌙 Slow": "🌙 Langsam",
+"Connect to PC …": "Mit PC verbinden …",
+"Disconnect from PC": "Vom PC trennen",
+"Disconnected.": "Getrennt.",
+"On the PC: open Glow Studio → Settings → Mobile app → Connect a phone …. Scan the QR code with the camera on this phone – or paste the link here.": "Am PC: Glow Studio → Einstellungen → Telefon verbinden öffnen. Scanne den QR-Code mit der Kamera dieses Telefons – oder füge den Link hier ein.",
+"Move the phone slowly so it can see the room.": "Bewege das Telefon langsam, damit es den Raum erkennt.",
+"Point the phone at the floor and move it slowly until the floor is found.": "Richte das Telefon auf den Boden und bewege es langsam, bis der Boden erkannt ist.",
+"Tilt the phone down towards the corner on the floor.": "Neige das Telefon zur Ecke am Boden.",
+"Aim the dot at a corner of the room on the floor and tap Corner.": "Richte den Punkt auf eine Raumecke am Boden und tippe auf Ecke.",
+"Go to the next corner. Tap Done when you have been round the whole room.": "Geh zur nächsten Ecke. Tippe auf Fertig, wenn du einmal rundherum warst.",
+"This phone can't scan with the camera (Google Play Services for AR is missing or not supported).": "Dieses Telefon kann nicht mit der Kamera scannen (Google Play-Dienste für AR fehlen oder werden nicht unterstützt).",
+"Starting the camera …": "Kamera startet …",
+"%lld corners · %@ m of wall": "%lld Ecken · %@ m Wand",
+"Scan a room with the camera": "Raum mit der Kamera scannen",
+"Measured with the camera: %@ × %@ m": "Mit der Kamera gemessen: %@ × %@ m",
+"The room is scanned. Drag the lamps to where they are.": "Der Raum ist gescannt. Zieh die Lampen dorthin, wo sie stehen."
 }

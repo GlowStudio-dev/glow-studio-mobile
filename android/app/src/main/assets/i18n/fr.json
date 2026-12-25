@@ -727,5 +727,20 @@
 "Stop the colours": "Arrêter les couleurs",
 "The colours glide slowly between the lights, like dynamic scenes in the Hue app. Saved on the Bridge, so it works in every app.": "Les couleurs glissent doucement entre les lampes, comme les scènes dynamiques de l’app Hue. Enregistré sur le Bridge, donc dans toutes les apps.",
 "⚡ Streaming": "⚡ Streaming",
-"🌙 Slow": "🌙 Lent"
+"🌙 Slow": "🌙 Lent",
+"Connect to PC …": "Connecter au PC …",
+"Disconnect from PC": "Déconnecter du PC",
+"Disconnected.": "Déconnecté.",
+"On the PC: open Glow Studio → Settings → Mobile app → Connect a phone …. Scan the QR code with the camera on this phone – or paste the link here.": "Sur le PC : ouvrez Glow Studio → Réglages → Connecter le téléphone. Scannez le QR code avec l’appareil photo de ce téléphone – ou collez le lien ici.",
+"Move the phone slowly so it can see the room.": "Bougez lentement le téléphone pour qu’il voie la pièce.",
+"Point the phone at the floor and move it slowly until the floor is found.": "Visez le sol et bougez lentement jusqu’à ce que le sol soit trouvé.",
+"Tilt the phone down towards the corner on the floor.": "Inclinez le téléphone vers le coin au sol.",
+"Aim the dot at a corner of the room on the floor and tap Corner.": "Visez un coin de la pièce au sol avec le point et touchez Coin.",
+"Go to the next corner. Tap Done when you have been round the whole room.": "Passez au coin suivant. Touchez Terminé après avoir fait le tour.",
+"This phone can't scan with the camera (Google Play Services for AR is missing or not supported).": "Ce téléphone ne peut pas scanner avec l’appareil photo (Services Google Play pour la RA absents ou non pris en charge).",
+"Starting the camera …": "Démarrage de l’appareil photo …",
+"%lld corners · %@ m of wall": "%lld coins · %@ m de mur",
+"Scan a room with the camera": "Scanner une pièce avec l’appareil photo",
+"Measured with the camera: %@ × %@ m": "Mesuré avec l’appareil photo : %@ × %@ m",
+"The room is scanned. Drag the lamps to where they are.": "La pièce est scannée. Faites glisser les lampes à leur place."
 }

@@ -727,5 +727,20 @@
 "Stop the colours": "Detener los colores",
 "The colours glide slowly between the lights, like dynamic scenes in the Hue app. Saved on the Bridge, so it works in every app.": "Los colores se deslizan suavemente entre las luces, como las escenas dinámicas de la app Hue. Se guarda en el Bridge, así que vale en todas las apps.",
 "⚡ Streaming": "⚡ Streaming",
-"🌙 Slow": "🌙 Lento"
+"🌙 Slow": "🌙 Lento",
+"Connect to PC …": "Conectar al PC …",
+"Disconnect from PC": "Desconectar del PC",
+"Disconnected.": "Desconectado.",
+"On the PC: open Glow Studio → Settings → Mobile app → Connect a phone …. Scan the QR code with the camera on this phone – or paste the link here.": "En el PC: abre Glow Studio → Ajustes → Conectar móvil. Escanea el código QR con la cámara de este móvil o pega el enlace aquí.",
+"Move the phone slowly so it can see the room.": "Mueve el móvil despacio para que vea la habitación.",
+"Point the phone at the floor and move it slowly until the floor is found.": "Apunta al suelo y mueve el móvil despacio hasta que encuentre el suelo.",
+"Tilt the phone down towards the corner on the floor.": "Inclina el móvil hacia la esquina del suelo.",
+"Aim the dot at a corner of the room on the floor and tap Corner.": "Apunta el punto a una esquina de la habitación en el suelo y toca Esquina.",
+"Go to the next corner. Tap Done when you have been round the whole room.": "Ve a la siguiente esquina. Toca Listo cuando hayas recorrido toda la habitación.",
+"This phone can't scan with the camera (Google Play Services for AR is missing or not supported).": "Este móvil no puede escanear con la cámara (faltan los Servicios de Google Play para RA o no son compatibles).",
+"Starting the camera …": "Iniciando la cámara …",
+"%lld corners · %@ m of wall": "%lld esquinas · %@ m de pared",
+"Scan a room with the camera": "Escanear una habitación con la cámara",
+"Measured with the camera: %@ × %@ m": "Medido con la cámara: %@ × %@ m",
+"The room is scanned. Drag the lamps to where they are.": "La habitación está escaneada. Arrastra las luces a su sitio."
 }

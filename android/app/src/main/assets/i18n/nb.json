@@ -727,5 +727,20 @@
 "Stop the colours": "Stopp fargene",
 "The colours glide slowly between the lights, like dynamic scenes in the Hue app. Saved on the Bridge, so it works in every app.": "Fargene glir rolig mellom lampene, som dynamiske scener i Hue-appen. Lagres på Bridgen, så det gjelder alle apper.",
 "⚡ Streaming": "⚡ Strømmemodus",
-"🌙 Slow": "🌙 Slow"
+"🌙 Slow": "🌙 Slow",
+"Connect to PC …": "Koble til PC …",
+"Disconnect from PC": "Koble fra PC",
+"Disconnected.": "Koblet fra.",
+"On the PC: open Glow Studio → Settings → Mobile app → Connect a phone …. Scan the QR code with the camera on this phone – or paste the link here.": "På PC-en: åpne Glow Studio → Innstillinger → Mobilappen → Koble til telefon …. Scann QR-koden med kameraet på denne telefonen – eller lim inn lenken her.",
+"Move the phone slowly so it can see the room.": "Beveg telefonen sakte så den ser rommet.",
+"Point the phone at the floor and move it slowly until the floor is found.": "Pek telefonen mot gulvet og beveg den sakte til gulvet er funnet.",
+"Tilt the phone down towards the corner on the floor.": "Vipp telefonen ned mot hjørnet på gulvet.",
+"Aim the dot at a corner of the room on the floor and tap Corner.": "Sikt prikken på et hjørne av rommet nede ved gulvet og trykk Hjørne.",
+"Go to the next corner. Tap Done when you have been round the whole room.": "Gå til neste hjørne. Trykk Ferdig når du har vært rundt hele rommet.",
+"This phone can't scan with the camera (Google Play Services for AR is missing or not supported).": "Denne telefonen kan ikke scanne med kameraet (Google Play-tjenester for AR mangler eller støttes ikke).",
+"Starting the camera …": "Starter kameraet …",
+"%lld corners · %@ m of wall": "%lld hjørner · %@ m vegg",
+"Scan a room with the camera": "Scann et rom med kameraet",
+"Measured with the camera: %@ × %@ m": "Målt med kameraet: %@ × %@ m",
+"The room is scanned. Drag the lamps to where they are.": "Rommet er scannet. Dra lampene dit de står."
 }

@@ -52,5 +52,6 @@ dependencies {
     implementation("org.bouncycastle:bcprov-jdk18on:1.79")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("com.android.billingclient:billing:9.2.1")
-    implementation("com.google.android.gms:play-services-location:21.3.0")     // hjemme/borte (geofence)         // Glow Studio Pro (Google Play Billing)
+    implementation("com.google.android.gms:play-services-location:21.3.0")
+    implementation("com.google.ar:core:1.44.0")          // scanning av rom med kameraet (ARCore)     // hjemme/borte (geofence)         // Glow Studio Pro (Google Play Billing)
 }
