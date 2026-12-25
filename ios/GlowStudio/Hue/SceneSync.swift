@@ -74,28 +74,34 @@ enum SceneSync {
                 let ia = a["id"] as? String ?? "", ib = b["id"] as? String ?? ""
                 let na = acts[ia]?.count ?? 0, nb = acts[ib]?.count ?? 0
                 return na != nb ? na < nb : (lastUsed[ia] ?? 0) < (lastUsed[ib] ?? 0)
-            }), let sid = src["id"] as? String, let sa = acts[sid] else { continue }
-            let order = sa.keys.sorted().compactMap { sa[$0] }
-            for t in group {
-                guard let tid = t["id"] as? String, tid != sid, var ta = acts[tid] else { continue }
-                var diff = false
-                let own = ta.keys.filter { sa[$0] == nil }.sorted()
-                for (lid, a) in ta {
-                    let want: [String: Any]
-                    if let s = sa[lid] { want = s }
-                    else if !order.isEmpty, let i = own.firstIndex(of: lid) { want = fit(order[i % order.count], caps[lid]) }
-                    else { continue }
-                    if !same(a, want) { ta[lid] = want; diff = true }
-                }
-                var body: [String: Any] = [:]
-                if let pal = src["palette"] as? [String: Any], !NSDictionary(dictionary: pal).isEqual(t["palette"] as? [String: Any] ?? [:]) {
-                    body["palette"] = pal
-                    if let sp = src["speed"] { body["speed"] = sp }
-                }
-                if !diff && body.isEmpty { continue }
-                body["actions"] = ta.map { ["target": ["rid": $0.key, "rtype": "light"], "action": $0.value] }
-                out.append(Change(id: tid, body: body))
+            }) else { continue }
+            // Er gruppen allerede lik ut fra én av scenene, gjør vi ingenting – ellers kunne PC og telefon
+            // rette på hverandre i ring, fordi de ser hverandres endringer som «endret av deg».
+            if group.contains(where: { changes(from: $0, group: group, acts: acts, caps: caps).isEmpty }) { continue }
+            out += changes(from: src, group: group, acts: acts, caps: caps)
+        }
+        return out
+    }
+
+    /// Hva som må endres for at de andre scenene skal bli lik `src`. Paletten kopieres ikke (Bridge skriver den om).
+    static func changes(from src: [String: Any], group: [[String: Any]], acts: [String: [String: [String: Any]]],
+                        caps: [String: (Bool, Bool)]) -> [Change] {
+        guard let sid = src["id"] as? String, let sa = acts[sid] else { return [] }
+        let order = sa.keys.sorted().compactMap { sa[$0] }
+        var out: [Change] = []
+        for t in group {
+            guard let tid = t["id"] as? String, tid != sid, var ta = acts[tid] else { continue }
+            var diff = false
+            let own = ta.keys.filter { sa[$0] == nil }.sorted()
+            for (lid, a) in ta {
+                let want: [String: Any]
+                if let s = sa[lid] { want = s }
+                else if !order.isEmpty, let i = own.firstIndex(of: lid) { want = fit(order[i % order.count], caps[lid]) }
+                else { continue }
+                if !same(a, want) { ta[lid] = want; diff = true }
             }
+            if !diff { continue }
+            out.append(Change(id: tid, body: ["actions": ta.map { ["target": ["rid": $0.key, "rtype": "light"], "action": $0.value] }]))
         }
         return out
     }
@@ -105,6 +111,9 @@ extension HueStore {
     /// Kjøres etter hver oppdatering: gjør scener med samme navn like (kan slås av i Innstillinger).
     func keepScenesAlike(_ raw: [[String: Any]]) async {
         guard !demo, let c = client, UserDefaults.standard.object(forKey: "GlowKeepAlike") as? Bool ?? true, !alikeBusy else { return }
+        // bremse: høyst én runde i minuttet, så to apper aldri kan rette på hverandre i ring
+        let last = UserDefaults.standard.double(forKey: "GlowAlikeLast")
+        if Date().timeIntervalSince1970 - last < 60 { return }
         let snap = UserDefaults.standard.dictionary(forKey: "GlowAlikeSnap") as? [String: String] ?? [:]
         let used = Dictionary(uniqueKeysWithValues: scenes.map { ($0.id, $0.lastUsed) })
         let caps = lights.mapValues { ($0.hasColor, $0.hasCT) }
@@ -117,6 +126,7 @@ extension HueStore {
         guard !todo.isEmpty else { save(raw); return }
         alikeBusy = true
         defer { alikeBusy = false }
+        UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "GlowAlikeLast")
         for ch in todo { try? await c.put("scene", ch.id, ch.body) }
         if let fresh = try? await c.get("scene") { save(fresh) }
         setLink(String(localized: "\(todo.count) scenes with the same name were made alike."), hideAfter: 3)

@@ -614,6 +614,8 @@ class HueStore(app: Application) : AndroidViewModel(app) {
     private suspend fun keepScenesAlike(raw: List<JSONObject>) {
         val c = client ?: return
         if (demo.value || !keepAlike.value || alikeBusy || raw.isEmpty()) return
+        // bremse: høyst én runde i minuttet, så to apper aldri kan rette på hverandre i ring
+        if (System.currentTimeMillis() - alike.getLong("last", 0L) < 60_000) return
         val snap = runCatching { JSONObject(alike.getString("snap", "{}") ?: "{}") }.getOrDefault(JSONObject())
         val snapshot = snap.keys().asSequence().associateWith { snap.optString(it) }
         val used = state.value.scenes.associate { it.id to it.lastUsed }
@@ -625,6 +627,7 @@ class HueStore(app: Application) : AndroidViewModel(app) {
         }
         if (todo.isEmpty()) { save(raw); return }
         alikeBusy = true
+        alike.edit().putLong("last", System.currentTimeMillis()).apply()
         try {
             for (ch in todo) runCatching { c.put("scene", ch.id, ch.body) }
             runCatching { c.get("scene") }.getOrNull()?.let { save(it) }

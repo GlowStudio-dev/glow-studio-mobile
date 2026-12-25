@@ -74,26 +74,31 @@ object SceneSync {
             val changed = group.filter { s -> snapshot[s.optString("id")]?.let { it != fingerprint(s) } ?: false }
             val pool = changed.ifEmpty { group }
             val src = pool.maxWith(compareBy<JSONObject>({ acts[it.optString("id")]?.size ?: 0 }, { lastUsed[it.optString("id")] ?: 0L }))
-            val sid = src.optString("id"); val sa = acts[sid] ?: continue
-            val order = sa.keys.sorted().mapNotNull { sa[it] }
-            for (t in group) {
-                val tid = t.optString("id"); if (tid == sid) continue
-                val ta = acts[tid]?.toMutableMap() ?: continue
-                var diff = false
-                val own = ta.keys.filter { it !in sa }.sorted()
-                for ((lid, a) in ta.toMap()) {
-                    val want = sa[lid] ?: if (order.isNotEmpty() && lid in own) fit(order[own.indexOf(lid) % order.size], caps[lid]) else continue
-                    if (!same(a, want)) { ta[lid] = want; diff = true }
-                }
-                val body = JSONObject()
-                val pal = src.optJSONObject("palette")
-                if (pal != null && canon(pal) != canon(t.optJSONObject("palette") ?: JSONObject())) {
-                    body.put("palette", pal); src.opt("speed")?.let { body.put("speed", it) }
-                }
-                if (!diff && body.length() == 0) continue
-                body.put("actions", JSONArray(ta.map { (lid, a) -> json("target" to json("rid" to lid, "rtype" to "light"), "action" to a) }))
-                out += Change(tid, body)
+            // Er gruppen allerede lik ut fra én av scenene, gjør vi ingenting – ellers kunne PC og telefon
+            // rette på hverandre i ring, fordi de ser hverandres endringer som «endret av deg».
+            if (group.any { changes(it, group, acts, caps).isEmpty() }) continue
+            out += changes(src, group, acts, caps)
+        }
+        return out
+    }
+
+    /** Hva som må endres for at de andre scenene skal bli lik [src]. Paletten kopieres ikke (Bridge skriver den om). */
+    fun changes(src: JSONObject, group: List<JSONObject>, acts: Map<String, Map<String, JSONObject>>,
+                caps: Map<String, Pair<Boolean, Boolean>>): List<Change> {
+        val sid = src.optString("id"); val sa = acts[sid] ?: return emptyList()
+        val order = sa.keys.sorted().mapNotNull { sa[it] }
+        val out = mutableListOf<Change>()
+        for (t in group) {
+            val tid = t.optString("id"); if (tid == sid) continue
+            val ta = acts[tid]?.toMutableMap() ?: continue
+            var diff = false
+            val own = ta.keys.filter { it !in sa }.sorted()
+            for ((lid, a) in ta.toMap()) {
+                val want = sa[lid] ?: if (order.isNotEmpty() && lid in own) fit(order[own.indexOf(lid) % order.size], caps[lid]) else continue
+                if (!same(a, want)) { ta[lid] = want; diff = true }
             }
+            if (!diff) continue
+            out += Change(tid, json("actions" to JSONArray(ta.map { (lid, a) -> json("target" to json("rid" to lid, "rtype" to "light"), "action" to a) })))
         }
         return out
     }
