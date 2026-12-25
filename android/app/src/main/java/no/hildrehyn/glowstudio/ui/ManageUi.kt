@@ -189,7 +189,7 @@ fun SceneEditorDialog(store: HueStore, s: Scene, onDone: () -> Unit) {
     var lamps by remember { mutableStateOf<Map<String, SceneLamp>>(emptyMap()) }
     var live by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf<String?>(null) }
-    val palette = listOf("FF3B30", "FF9500", "FFCC00", "34C759", "00C7BE", "32ADE6", "007AFF", "5856D6", "AF52DE", "FF2D55", "FFB46B", "FFD6A0", "FFFFFF")
+    val whites = listOf("FF9F46", "FFB46B", "FFD6A0", "FFF1E0", "F4F7FF", "D6E4FF")
     LaunchedEffect(s.id) {
         store.rawScene(s.id) { raw ->
             val m = mutableMapOf<String, SceneLamp>()
@@ -221,8 +221,12 @@ fun SceneEditorDialog(store: HueStore, s: Scene, onDone: () -> Unit) {
                             Spacer(Modifier.width(8.dp))
                             Switch(d.on, { change(id, d.copy(on = it)) })
                         }
-                        if (picking == id) Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            palette.forEach { h -> Box(Modifier.size(20.dp).clip(CircleShape).background(ColorMath.hex(h)).clickable { change(id, d.copy(hex = h)); picking = null }) }
+                        if (picking == id) Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            // samme fargehjul som i lampevinduet – pluss varme og kalde hvitfarger
+                            ColorWheel(ColorMath.hex(d.hex), Modifier.size(200.dp)) { c -> change(id, d.copy(hex = ColorMath.toHex(c))) }
+                            Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                whites.forEach { h -> Box(Modifier.size(24.dp).clip(CircleShape).background(ColorMath.hex(h)).clickable { change(id, d.copy(hex = h)) }) }
+                            }
                         }
                         Slider(d.bri.toFloat(), { change(id, d.copy(bri = it.toDouble())) }, valueRange = 1f..100f, enabled = d.on)
                     }

@@ -56,6 +56,8 @@ fun RoomScreen(store: HueStore, roomId: String, openLight: String? = null, openM
     var newSceneName by remember { mutableStateOf("") }
     var sceneNote by remember { mutableStateOf<String?>(null) }
     var sceneMenu by remember { mutableStateOf<Scene?>(null) }
+    var lampMenu by remember { mutableStateOf<String?>(null) }
+    var lampEdit by remember { mutableStateOf<String?>(null) }
     androidx.activity.compose.BackHandler(enabled = selecting) { selecting = false; selected = emptySet() }
 
     GlowBackground(lights.filter { it.on }.map { it.color }) {
@@ -164,7 +166,7 @@ fun RoomScreen(store: HueStore, roomId: String, openLight: String? = null, openM
                     }
                 }
                 if (!selecting && groups.isEmpty() && lights.size > 1) item(span = { GridItemSpan(maxLineSpan) }) {
-                    Text(tr("Tip: long-press a lamp to select several, then set them all at once or stack them together."),
+                    Text(tr("Tip: long-press a lamp to rename it, move it or select several – then set them all at once or stack them together."),
                         fontSize = 11.sp, color = Color.White.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 4.dp))
                 }
                 // Stabler: flere lamper som styres som én
@@ -194,8 +196,8 @@ fun RoomScreen(store: HueStore, roomId: String, openLight: String? = null, openM
                         .combinedClickable(onClick = {
                             if (selecting) { Haptics.tap(view); selected = if (chosen) selected - l.id else selected + l.id } else sheet = l.id
                         }, onLongClick = {
-                            // langt trykk: begynn å velge flere, med denne lampen valgt
-                            Haptics.tap(view); selecting = true; selected = selected + l.id
+                            // langt trykk: meny som på iPhone – velg flere, nytt navn/rom/soner, blink
+                            Haptics.tap(view); if (selecting) selected = selected + l.id else lampMenu = l.id
                         }), horizontalAlignment = Alignment.CenterHorizontally) {
                         Column(Modifier.padding(top = 16.dp, start = 10.dp, end = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             Icon(Symbols.light(l.archetype), null, tint = if (l.on) l.color else Color.White, modifier = Modifier.size(30.dp))
@@ -228,6 +230,14 @@ fun RoomScreen(store: HueStore, roomId: String, openLight: String? = null, openM
         }, enabled = newSceneName.isNotBlank()) { Text(tr("Save")) } },
         dismissButton = { TextButton({ askNewScene = false }) { Text(tr("Cancel")) } })
     sceneMenu?.let { s -> SceneActionsSheet(store, s, { sceneMenu = null }) { sceneNote = it } }
+    lampMenu?.let { id -> AlertDialog(onDismissRequest = { lampMenu = null }, title = { Text(st.lights[id]?.name ?: "") },
+        text = { Column {
+            TextButton({ lampMenu = null; lampEdit = id }) { Text(tr("Rename, room and zones")) }
+            TextButton({ lampMenu = null; selecting = true; selected = setOf(id) }) { Text(tr("Select")) }
+            TextButton({ store.identify(id); lampMenu = null }) { Text(tr("Blink")) }
+        } },
+        confirmButton = { TextButton({ lampMenu = null }) { Text(tr("Cancel")) } }) }
+    lampEdit?.let { id -> LampEditDialog(store, id) { lampEdit = null } }
     if (music) MusicSheet(store, r) { music = false }
     if (showPro) ProDialog { showPro = false }
 }

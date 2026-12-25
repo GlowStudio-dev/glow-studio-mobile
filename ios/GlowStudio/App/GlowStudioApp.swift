@@ -8,12 +8,14 @@ struct GlowStudioApp: App {
     @StateObject private var music = MusicSync()
     @StateObject private var apple = AppleHomeStore()
     @Environment(\.scenePhase) private var phase
+    @AppStorage("GlowAccent") private var accent = "violet"
 
     init() { WatchBridge.shared.activate(); _ = ProStore.shared; _ = HomeAway.shared }   // HomeAway må lages ved oppstart for å få beskjed om hjemme/borte
 
     var body: some Scene {
         WindowGroup {
             RootView()
+                .id(accent)          // ny aksentfarge tegnes over alt med en gang
                 .environmentObject(hue)
                 .environmentObject(home)
                 .environmentObject(sync)
@@ -46,13 +48,14 @@ struct GlowStudioApp: App {
 
 struct RootView: View {
     @EnvironmentObject var hue: HueStore
-    @State private var tab = UserDefaults.standard.integer(forKey: "GlowTab")
+    // Fanen huskes, så den står der den var når skjermen tegnes på nytt (f.eks. etter ny aksentfarge).
+    @State private var tab = (UserDefaults.standard.object(forKey: "GlowTabNow") as? Int) ?? UserDefaults.standard.integer(forKey: "GlowTab")
 
     var body: some View {
         if (hue.bridge == nil && !hue.demo) || hue.adding {
             ConnectBridgeView()
         } else {
-            TabView(selection: $tab) {
+            TabView(selection: Binding(get: { tab }, set: { tab = $0; UserDefaults.standard.set($0, forKey: "GlowTabNow") })) {
                 RoomsView().tag(0).tabItem { Label(String(localized: "Home"), systemImage: "house.fill") }
                 ScenesView().tag(1).tabItem { Label(String(localized: "Scenes"), systemImage: "sparkles") }
                 ProGate(symbol: "bolt.fill", color: .orange, title: String(localized: "Automation"),

@@ -4,6 +4,8 @@ import android.content.Context
 import android.util.Base64
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -17,11 +19,13 @@ import java.util.zip.Inflater
  */
 object Favorites {
     private fun p(ctx: Context) = ctx.getSharedPreferences("glow_favorites", Context.MODE_PRIVATE)
-    fun ids(ctx: Context): List<String> = p(ctx).getString("ids", "")!!.split(',').filter { it.isNotEmpty() }
+    // Compose-tilstand: Hjem oppdateres med en gang du stjernemerker en scene
+    private var cache by androidx.compose.runtime.mutableStateOf<List<String>?>(null)
+    fun ids(ctx: Context): List<String> = cache ?: p(ctx).getString("ids", "")!!.split(',').filter { it.isNotEmpty() }.also { cache = it }
     fun has(ctx: Context, id: String) = id in ids(ctx)
     fun toggle(ctx: Context, id: String) {
         val l = ids(ctx).toMutableList(); if (!l.remove(id)) l += id
-        p(ctx).edit().putString("ids", l.joinToString(",")).apply()
+        p(ctx).edit().putString("ids", l.joinToString(",")).apply(); cache = l
     }
 }
 
