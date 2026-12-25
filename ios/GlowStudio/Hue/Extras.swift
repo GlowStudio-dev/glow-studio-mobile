@@ -321,7 +321,7 @@ extension HueStore {
             for (id, raw) in obj {
                 guard let r = raw as? [String: Any], let name = r["name"] as? String else { continue }
                 let desc = (r["description"] as? String) ?? ""
-                if desc.hasPrefix(GlowSchedule.tag) || desc == Extras.vacationTag || desc.lowercased().contains("glow") { continue }
+                if desc.hasPrefix(ScheduleCodec.tag) || desc == Extras.vacationTag || desc.lowercased().contains("glow") { continue }
                 if Extras.isInternal("", name) { continue }
                 let lt = (r["localtime"] as? String) ?? ""
                 var when = ""
