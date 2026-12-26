@@ -46,7 +46,7 @@ fun LightSheet(store: HueStore, stackIds: List<String>, onDismiss: () -> Unit) {
     // I en stabel (f.eks. Ensis opp + ned) kan du velge å styre bare én av lampene
     var only by remember { mutableStateOf<String?>(null) }
     val ids = only?.let { listOf(it) } ?: stackIds
-    fun shortName(x: Light): String {
+    fun shortName(x: no.hildrehyn.glowstudio.hue.Light): String {
         val a = x.archetype.lowercase(); val n = x.name.lowercase()
         return when { a.endsWith("_up") || " up" in n -> tr("Up"); a.endsWith("_down") || " down" in n -> tr("Down"); else -> x.name }
     }
