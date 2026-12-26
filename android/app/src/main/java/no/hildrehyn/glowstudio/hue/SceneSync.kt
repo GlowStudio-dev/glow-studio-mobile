@@ -72,7 +72,8 @@ object SceneSync {
             if (group.size < 2) continue
             val acts = group.associate { it.optString("id") to actions(it) }
             // scenen du nettopp lagret er alltid fasit – ellers kunne en annen «endret» scene skrive over det du lagret
-            group.firstOrNull { it.optString("id") == preferred }?.let { out += changes(it, group, acts, caps); continue }
+            val mine = group.firstOrNull { it.optString("id") == preferred }
+            if (mine != null) { out += changes(mine, group, acts, caps); continue }
             val changed = group.filter { s -> snapshot[s.optString("id")]?.let { it != fingerprint(s) } ?: false }
             val pool = changed.ifEmpty { group }
             val src = pool.maxWith(compareBy<JSONObject>({ acts[it.optString("id")]?.size ?: 0 }, { lastUsed[it.optString("id")] ?: 0L }))
