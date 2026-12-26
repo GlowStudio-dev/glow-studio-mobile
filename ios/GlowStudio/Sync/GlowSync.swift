@@ -107,12 +107,23 @@ final class SyncStore: ObservableObject {
             let sent = Set(UserDefaults.standard.stringArray(forKey: "syncSentFiles") ?? [])
             var done = sent
             let models = home.plan.syncFiles
-            for m in models where !sent.contains(m) {
+            var missing: [String] = []
+            for (i, m) in models.enumerated() where !sent.contains(m) {
                 let url = HomeStore.scans.appendingPathComponent(m)
-                guard let data = try? Data(contentsOf: url) else { continue }
-                _ = try await GlowSync.request(peer, "file.put", ["name": m, "data": data.base64EncodedString()], timeout: 120)
+                guard let data = try? Data(contentsOf: url) else { missing.append(m); continue }
+                // store scanninger (bilder til foto-modus, 3D-nett) sendes i biter på 4 MB, så de aldri blir for store
+                let chunk = 4 * 1024 * 1024
+                var off = 0
+                repeat {
+                    let part = data.subdata(in: off..<min(data.count, off + chunk))
+                    status = String(localized: "Sending \(i + 1) of \(models.count) … \(Int(Double(min(data.count, off + chunk)) / Double(max(1, data.count)) * 100)) %")
+                    _ = try await GlowSync.request(peer, "file.put", ["name": m, "data": part.base64EncodedString(),
+                                                                      "offset": off, "total": data.count], timeout: 120)
+                    off += chunk
+                } while off < data.count
                 done.insert(m)
             }
+            if !missing.isEmpty { print("GlowSync: mangler filer", missing) }
             UserDefaults.standard.set(Array(done), forKey: "syncSentFiles")
             let planObj = try JSONSerialization.jsonObject(with: JSONEncoder().encode(home.plan))
             _ = try await GlowSync.request(peer, "plan.put", ["plan": planObj, "device": deviceName])

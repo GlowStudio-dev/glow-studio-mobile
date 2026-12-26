@@ -602,3 +602,4 @@
 "Light settings" = "Light settings";
 "Change" = "Change";
 "Made in the Hue app. You can change the scene and turn it on and off here – the rest is edited in the Hue app." = "Made in the Hue app. You can change the scene and turn it on and off here – the rest is edited in the Hue app.";
+"Sending %lld of %lld … %lld %%" = "Sending %lld of %lld … %lld %%";

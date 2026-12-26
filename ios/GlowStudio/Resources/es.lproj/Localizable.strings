@@ -796,3 +796,4 @@
 "Light settings" = "Ajustes de luces";
 "Change" = "Cambiar";
 "Made in the Hue app. You can change the scene and turn it on and off here – the rest is edited in the Hue app." = "Creada en la app Hue. Aquí puedes cambiar la escena y activarla o desactivarla; el resto se edita en la app Hue.";
+"Sending %lld of %lld … %lld %%" = "Enviando %lld de %lld … %lld %%";

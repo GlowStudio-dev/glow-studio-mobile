@@ -151,7 +151,15 @@ object GlowSync {
             for (name in files(home.plan.value)) {
                 if (name in sent) continue
                 val f = File(home.texDir, name); if (!f.exists()) continue
-                request(peer, "file.put", JSONObject().put("name", name).put("data", Base64.encodeToString(f.readBytes(), Base64.NO_WRAP)), 120_000)
+                // store filer sendes i biter på 4 MB, så de aldri blir for store for PC-en
+                val bytes = f.readBytes(); val chunk = 4 * 1024 * 1024; var off = 0
+                do {
+                    val end = minOf(bytes.size, off + chunk)
+                    request(peer, "file.put", JSONObject().put("name", name)
+                        .put("data", Base64.encodeToString(bytes.copyOfRange(off, end), Base64.NO_WRAP))
+                        .put("offset", off).put("total", bytes.size), 120_000)
+                    off = end
+                } while (off < bytes.size)
                 sent += name
             }
             prefs.edit().putStringSet("sent", sent).apply()
