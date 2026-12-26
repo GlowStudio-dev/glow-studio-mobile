@@ -555,7 +555,12 @@ class HueStore(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             while (true) {
                 val b = lightPending.remove(id) ?: break
-                runCatching { c.put("light", id, b) }
+                // Bridge kan avvise kommandoer når mange lamper styres samtidig – prøv igjen, ellers blir én lampe stående
+                for (attempt in 0 until 4) {
+                    if (runCatching { c.put("light", id, b) }.isSuccess) break
+                    delay(300L * (attempt + 1))
+                    if (id in lightPending) break
+                }
                 delay(maxOf(every, 100L * recentIds.size.coerceIn(1, 8)))
             }
             lightBusy -= id

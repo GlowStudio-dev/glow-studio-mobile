@@ -299,7 +299,15 @@ final class HueStore: ObservableObject {
             if wait > 0 { try? await Task.sleep(nanoseconds: UInt64(wait * 1e9)) }
             guard let self, let b = self.pending.removeValue(forKey: id) else { return }
             self.lastSent[id] = Date()
-            try? await c.put("light", id, b)
+            // Bridge kan avvise kommandoer når mange lamper styres samtidig (for mange i sekundet). Da ble én lampe
+            // stående med gammel farge. Prøv igjen litt senere – med mindre du alt har valgt noe nytt for lampen.
+            for attempt in 0..<4 {
+                do { try await c.put("light", id, b); break }
+                catch {
+                    try? await Task.sleep(nanoseconds: UInt64(300_000_000 * (attempt + 1)))
+                    if self.pending[id] != nil { break }
+                }
+            }
         }
     }
 
