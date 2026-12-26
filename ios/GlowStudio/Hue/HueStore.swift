@@ -34,6 +34,7 @@ struct HueLight: Identifiable, Hashable {
     var gradientPoints = 0       // gradient-lamper (Play-lysstripe, Festavia …): hvor mange farger lampen kan vise samtidig
     var gradient: [Color] = []
     var powerup = false          // støtter innstilling for hva lampen gjør etter strømbrudd
+    var reachable = true         // false når lampen ikke svarer (f.eks. strømmen er slått av på veggbryteren) – «Ikke tilkoblet»
 }
 
 struct HueScene: Identifiable, Hashable {
@@ -179,6 +180,7 @@ final class HueStore: ObservableObject {
     // Vi samler dem og oppdaterer skjermen maks ca. 6 ganger i sekundet – i stedet for ved hver enkelt –
     // så Hjem ikke henger mens lysene endrer seg.
     private var bufLights: [String: HueLight] = [:]
+    private(set) var offlineDevices = Set<String>()
     private var bufOn: [String: Bool] = [:]
     private var bufBri: [String: Double] = [:]
     private var flushTask: Task<Void, Never>?
@@ -216,7 +218,7 @@ final class HueStore: ObservableObject {
         if recentlyTouched(id) { return }
         switch d["type"] as? String {
         case "light" where type == "update":
-            guard var l = bufLights[id] ?? lights[id] else { return }
+            guard var l = bufLights[id] ?? lights[id], l.reachable else { return }
             if let on = (d["on"] as? [String: Any])?["on"] as? Bool { l.on = on }
             if let b = (d["dimming"] as? [String: Any])?["brightness"] as? Double { l.brightness = b }
             if let xy = (d["color"] as? [String: Any])?["xy"] as? [String: Any], let x = xy["x"] as? Double, let y = xy["y"] as? Double {
@@ -227,6 +229,19 @@ final class HueStore: ObservableObject {
             if let fx = (d["effects"] as? [String: Any])?["status"] as? String { l.effect = fx }
             bufLights[id] = l
             scheduleFlush()
+        case "zigbee_connectivity" where type == "update":
+            // en lampe mistet eller fikk tilbake strømmen (veggbryteren)
+            guard let dev = (d["owner"] as? [String: Any])?["rid"] as? String, let st = d["status"] as? String else { return }
+            let ok = st == "connected"
+            if ok { offlineDevices.remove(dev) } else { offlineDevices.insert(dev) }
+            for (lid, l0) in lights where l0.device == dev {
+                var l = bufLights[lid] ?? l0
+                l.reachable = ok
+                if !ok { l.on = false }
+                bufLights[lid] = l
+            }
+            scheduleFlush()
+            if ok { Task { await refresh() } }       // hent riktig av/på og farge når den er tilbake
         case "grouped_light" where type == "update":
             if let on = (d["on"] as? [String: Any])?["on"] as? Bool { bufOn[id] = on }
             if let b = (d["dimming"] as? [String: Any])?["brightness"] as? Double { bufBri[id] = b }
@@ -374,7 +389,15 @@ final class HueStore: ObservableObject {
             async let g = c.get("grouped_light")
             async let s = c.get("scene")
             async let d = c.get("device")
+            async let zc = c.get("zigbee_connectivity")
             let (rooms, zones, lights, groups, scenes, devices) = try await (r, z, l, g, s, d)
+            // enheter som ikke svarer (strøm av på bryteren e.l.) – vises som «Ikke tilkoblet», som i Hue-appen
+            var offline = Set<String>()
+            for x in (try? await zc) ?? [] {
+                let st = x["status"] as? String ?? "connected"
+                if st != "connected", let o = (x["owner"] as? [String: Any])?["rid"] as? String { offline.insert(o) }
+            }
+            self.offlineDevices = offline
             var lightOfDevice: [String: [String]] = [:]
             for dev in devices {
                 let id = dev["id"] as? String ?? ""
@@ -433,6 +456,7 @@ final class HueStore: ObservableObject {
                     }
                 }
                 ls[id]?.powerup = l["powerup"] != nil
+                if let dev = ls[id]?.device, offline.contains(dev) { ls[id]?.reachable = false; ls[id]?.on = false }
             }
             self.lights = ls
             for g in groups {

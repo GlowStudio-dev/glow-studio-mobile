@@ -279,7 +279,7 @@ struct LightTile: View {
                 .buttonStyle(.plain)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(light.name).font(.subheadline.weight(.semibold)).lineLimit(1)
-                    Text(light.on ? "\(Int(light.brightness.rounded())) %" : String(localized: "Off"))
+                    Text(!light.reachable ? String(localized: "Not connected") : light.on ? "\(Int(light.brightness.rounded())) %" : String(localized: "Off"))
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)

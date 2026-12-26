@@ -789,5 +789,7 @@
 "Made in the Hue app. You can change the scene and turn it on and off here – the rest is edited in the Hue app.": "Laget i Hue-appen. Her kan du bytte scene og slå den av og på – resten endres i Hue-appen.",
 "Up": "Opp",
 "Down": "Ned",
-"All": "Alle"
+"All": "Alle",
+"Not connected": "Ikke tilkoblet",
+"%lld not connected": "%lld ikke tilkoblet"
 }

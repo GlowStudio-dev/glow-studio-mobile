@@ -104,7 +104,9 @@ fun RoomCard(store: HueStore, st: HueState, r: Room, onClick: () -> Unit) {
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(r.name, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val sub = if (!on) (if (lights.isEmpty()) tr("No lights") else tr("Off"))
+                val gone = lights.count { !it.reachable }      // strøm av på bryteren → «Ikke tilkoblet», som i Hue-appen
+                val sub = if (!on) (if (lights.isEmpty()) tr("No lights") else if (gone == lights.size) tr("Not connected")
+                                    else if (gone > 0) tr("Off") + " · " + tr("%lld not connected", gone) else tr("Off"))
                           else listOfNotNull(last?.name, "${bri.toInt()} %", if (lit.size < lights.size) tr("%lld of %lld on", lit.size, lights.size) else null).joinToString(" · ")
                 Text(sub, color = Color.White.copy(alpha = 0.65f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }

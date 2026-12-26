@@ -789,5 +789,7 @@
 "Made in the Hue app. You can change the scene and turn it on and off here – the rest is edited in the Hue app.": "In der Hue-App erstellt. Hier kannst du die Szene wechseln und sie ein- und ausschalten – den Rest änderst du in der Hue-App.",
 "Up": "Oben",
 "Down": "Unten",
-"All": "Alle"
+"All": "Alle",
+"Not connected": "Nicht verbunden",
+"%lld not connected": "%lld nicht verbunden"
 }

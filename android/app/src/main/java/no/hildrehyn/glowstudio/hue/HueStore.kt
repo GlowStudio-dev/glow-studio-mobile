@@ -28,7 +28,8 @@ data class Light(
     val id: String, val name: String, val on: Boolean, val brightness: Double, val color: Color,
     val hasColor: Boolean = true, val hasCT: Boolean = true, val mirekMin: Double = 153.0, val mirekMax: Double = 500.0,
     val archetype: String = "", val effects: List<String> = emptyList(), val device: String = "",
-    val gradientPoints: Int = 0, val gradient: List<Color> = emptyList(), val powerup: Boolean = false
+    val gradientPoints: Int = 0, val gradient: List<Color> = emptyList(), val powerup: Boolean = false,
+    val reachable: Boolean = true      // false når lampen ikke svarer (strømmen av på veggbryteren) – «Ikke tilkoblet»
 )
 
 data class Scene(val id: String, val name: String, val group: String, val colors: List<Color>, val lastUsed: Long = 0, val idV1: String? = null,
@@ -298,6 +299,7 @@ class HueStore(app: Application) : AndroidViewModel(app) {
             coroutineScope {
                 val r = async { c.get("room") }; val z = async { c.get("zone") }; val l = async { c.get("light") }
                 val g = async { c.get("grouped_light") }; val s = async { c.get("scene") }; val d = async { c.get("device") }
+                val zc = async { runCatching { c.get("zigbee_connectivity") }.getOrDefault(emptyList()) }
                 val byDevice = d.await().associate { dv ->
                     dv.optString("id") to (dv.optJSONArray("services") ?: JSONArray()).objs()
                         .filter { it.optString("rtype") == "light" }.map { it.optString("rid") }
@@ -317,7 +319,12 @@ class HueStore(app: Application) : AndroidViewModel(app) {
                     val n = dv.optJSONObject("metadata")?.optString("name").orEmpty()
                     if (ls.size == 1 && n.isNotEmpty()) ls[0] to n else null
                 }.toMap()
-                val lights = l.await().associate { it.optString("id") to parseLight(it).let { pl -> devName[pl.id]?.let { n -> pl.copy(name = n) } ?: pl } }
+                // enheter som ikke svarer (strøm av på bryteren e.l.) – vises som «Ikke tilkoblet», som i Hue-appen
+                val offline = zc.await().filter { it.optString("status", "connected") != "connected" }
+                    .mapNotNull { it.optJSONObject("owner")?.optString("rid") }.toSet()
+                offlineDevices = offline
+                val lights = l.await().associate { it.optString("id") to parseLight(it).let { pl -> devName[pl.id]?.let { n -> pl.copy(name = n) } ?: pl }
+                    .let { pl -> if (pl.device in offline) pl.copy(reachable = false, on = false) else pl } }
                 val gOn = mutableMapOf<String, Boolean>(); val gBri = mutableMapOf<String, Double>()
                 for (x in g.await()) {
                     gOn[x.optString("id")] = x.optJSONObject("on")?.optBoolean("on") == true
@@ -436,6 +443,8 @@ class HueStore(app: Application) : AndroidViewModel(app) {
             groupBri = if (nb.isEmpty()) st.groupBri else st.groupBri + nb)
     }
 
+    @Volatile var offlineDevices: Set<String> = emptySet()
+
     private fun applyEvent(ev: JSONObject) {
         val type = ev.optString("type")
         for (d in (ev.optJSONArray("data") ?: JSONArray()).objs()) {
@@ -443,7 +452,19 @@ class HueStore(app: Application) : AndroidViewModel(app) {
             if (recentlyTouched(id)) continue
             val st = state.value
             when (d.optString("type")) {
-                "light" -> if (type == "update") (bufLights[id] ?: st.lights[id])?.let { l ->
+                "zigbee_connectivity" -> if (type == "update") {
+                    // en lampe mistet eller fikk tilbake strømmen (veggbryteren)
+                    val dev = d.optJSONObject("owner")?.optString("rid") ?: continue
+                    val ok = d.optString("status") == "connected"
+                    offlineDevices = if (ok) offlineDevices - dev else offlineDevices + dev
+                    st.lights.values.filter { it.device == dev }.forEach { l0 ->
+                        val l = bufLights[l0.id] ?: l0
+                        bufLights[l0.id] = if (ok) l.copy(reachable = true) else l.copy(reachable = false, on = false)
+                    }
+                    scheduleFlush()
+                    if (ok) { refreshSoon?.cancel(); refreshSoon = viewModelScope.launch { delay(800); refresh() } }
+                }
+                "light" -> if (type == "update") (bufLights[id] ?: st.lights[id])?.takeIf { it.reachable }?.let { l ->
                     var n = l
                     d.optJSONObject("on")?.let { n = n.copy(on = it.optBoolean("on")) }
                     d.optJSONObject("dimming")?.let { n = n.copy(brightness = it.optDouble("brightness")) }

@@ -789,5 +789,7 @@
 "Made in the Hue app. You can change the scene and turn it on and off here – the rest is edited in the Hue app.": "Создано в приложении Hue. Здесь можно сменить сцену и включить или выключить её – остальное меняется в приложении Hue.",
 "Up": "Вверх",
 "Down": "Вниз",
-"All": "Все"
+"All": "Все",
+"Not connected": "Не подключено",
+"%lld not connected": "%lld не подключено"
 }

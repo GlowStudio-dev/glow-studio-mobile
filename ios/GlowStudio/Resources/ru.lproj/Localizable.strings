@@ -809,3 +809,5 @@
 "This iPhone can’t make photo 3D (needs LiDAR and iOS 17)." = "Этот iPhone не может создать фото-3D (нужны LiDAR и iOS 17).";
 "The photos from the scan are missing. Scan the room thoroughly again." = "Нет фото сканирования. Отсканируйте комнату подробно ещё раз.";
 "Couldn’t make a 3D model from the photos. Try scanning slower, with more angles." = "Не удалось создать 3D-модель. Сканируйте медленнее и с разных углов.";
+"Not connected" = "Не подключено";
+"%lld not connected" = "%lld не подключено";

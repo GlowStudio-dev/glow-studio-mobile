@@ -809,3 +809,5 @@
 "This iPhone can’t make photo 3D (needs LiDAR and iOS 17)." = "Este iPhone no puede crear 3D con fotos (requiere LiDAR e iOS 17).";
 "The photos from the scan are missing. Scan the room thoroughly again." = "Faltan las fotos del escaneo. Escanea la habitación a fondo otra vez.";
 "Couldn’t make a 3D model from the photos. Try scanning slower, with more angles." = "No se pudo crear un modelo 3D. Escanea más despacio y desde más ángulos.";
+"Not connected" = "No conectada";
+"%lld not connected" = "%lld sin conexión";

@@ -120,7 +120,12 @@ struct RoomCard: View {
                                 Text(lastScene.map { "\($0.name) · " } ?? "") + Text("\(Int(bri.rounded())) %")
                                     + Text(lit.count < lights.count ? " · " + String(localized: "\(lit.count) of \(lights.count) on") : "")
                             } else {
-                                Text(lights.isEmpty ? String(localized: "No lights") : String(localized: "Off"))
+                                // som i Hue-appen: strømmen er slått av på bryteren → «Ikke tilkoblet»
+                                let gone = lights.filter { !$0.reachable }.count
+                                Text(lights.isEmpty ? String(localized: "No lights")
+                                     : gone == lights.count ? String(localized: "Not connected")
+                                     : gone > 0 ? String(localized: "Off") + " · " + String(localized: "\(gone) not connected")
+                                     : String(localized: "Off"))
                             }
                         }
                         .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
