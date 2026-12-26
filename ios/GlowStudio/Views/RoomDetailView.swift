@@ -94,40 +94,10 @@ struct RoomDetailView: View {
                         }
                     }
 
-                    // Legg til en scene du har i et annet rom, eller lag en fra et bilde
-                    RoomSceneExtras(room: room)
-
-                    let fx = hue.effectsIn(room)
-                    if !fx.isEmpty {
-                        VStack(alignment: .leading, spacing: 10) {
-                            SectionTitle(text: String(localized: "Effects in the lights"))
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 8) {
-                                    ForEach(["no_effect"] + fx, id: \.self) { e in
-                                        Button { hue.setEffect(room: room, e) } label: {
-                                            Label(EffectNames.name(e), systemImage: e == "no_effect" ? "xmark" : "sparkles")
-                                                .font(.subheadline.weight(.medium))
-                                                .padding(.horizontal, 14).padding(.vertical, 9)
-                                                .glassCard(corner: 18)
-                                        }
-                                        .buttonStyle(PressableStyle())
-                                    }
-                                }
-                            }
-                            Text(String(localized: "The effects run inside the lights and keep going even if the phone is off."))
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
+                    // Ryddig som i Hue-appen: scener, så lampene – verktøyene ligger samlet og kan foldes ut
+                    CollapsibleSection(title: String(localized: "Create scenes"), systemImage: "wand.and.stars", key: "GlowRoomCreateOpen") {
+                        RoomSceneExtras(room: room)
                     }
-
-                    VStack(alignment: .leading, spacing: 10) {
-                        SectionTitle(text: String(localized: "Live effects"))
-                        LiveEffectsRow(room: room, isPro: pro.isPro) { showPro = true }
-                        Text(String(localized: "Effects run from the phone while the app is open and stop by themselves after 30 minutes. The lights go back to how they were."))
-                            .font(.caption).foregroundStyle(.secondary)
-                        Label(String(localized: "Some light effects and music sync change colour and brightness quickly. This can cause discomfort and, in rare cases, trigger seizures in people with photosensitive epilepsy."),
-                              systemImage: "exclamationmark.triangle").font(.caption2).foregroundStyle(.orange)
-                    }
-
                     VStack(alignment: .leading, spacing: 10) {
                         HStack {
                             SectionTitle(text: String(localized: "Lights"))
@@ -183,6 +153,40 @@ struct RoomDetailView: View {
                         }
                     }
                     .sheet(isPresented: $setSelected) { LightControlSheet(lightIds: lights.map(\.id).filter(selected.contains), roomId: room.id) }
+                    CollapsibleSection(title: String(localized: "Effects"), systemImage: "sparkles", key: "GlowRoomEffectsOpen") {
+                        VStack(alignment: .leading, spacing: 20) {
+                            let fx = hue.effectsIn(room)
+                            if !fx.isEmpty {
+                                VStack(alignment: .leading, spacing: 10) {
+                                    SectionTitle(text: String(localized: "Effects in the lights"))
+                                    ScrollView(.horizontal, showsIndicators: false) {
+                                        HStack(spacing: 8) {
+                                            ForEach(["no_effect"] + fx, id: \.self) { e in
+                                                Button { hue.setEffect(room: room, e) } label: {
+                                                    Label(EffectNames.name(e), systemImage: e == "no_effect" ? "xmark" : "sparkles")
+                                                        .font(.subheadline.weight(.medium))
+                                                        .padding(.horizontal, 14).padding(.vertical, 9)
+                                                        .glassCard(corner: 18)
+                                                }
+                                                .buttonStyle(PressableStyle())
+                                            }
+                                        }
+                                    }
+                                    Text(String(localized: "The effects run inside the lights and keep going even if the phone is off."))
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+
+                            VStack(alignment: .leading, spacing: 10) {
+                                SectionTitle(text: String(localized: "Live effects"))
+                                LiveEffectsRow(room: room, isPro: pro.isPro) { showPro = true }
+                                Text(String(localized: "Effects run from the phone while the app is open and stop by themselves after 30 minutes. The lights go back to how they were."))
+                                    .font(.caption).foregroundStyle(.secondary)
+                                Label(String(localized: "Some light effects and music sync change colour and brightness quickly. This can cause discomfort and, in rare cases, trigger seizures in people with photosensitive epilepsy."),
+                                      systemImage: "exclamationmark.triangle").font(.caption2).foregroundStyle(.orange)
+                            }
+                        }
+                    }
                     RoomAutomationsSection(room: room)          // som i Hue-appen: automatiseringene som gjelder rommet
                 }
                 .padding(.horizontal, 16)

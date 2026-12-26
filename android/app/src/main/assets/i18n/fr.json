@@ -799,5 +799,7 @@
 "Main slider": "Curseur principal",
 "Main slider: all lights": "Curseur principal : toutes les lampes",
 "Main slider: %lld lights": "Curseur principal : %lld lampes",
-"Choose which lights change brightness when you drag the room slider. On and off still applies to the whole room.": "Choisissez les lampes dont la luminosité change quand vous faites glisser le curseur de la pièce. Allumer et éteindre concerne toujours toute la pièce."
+"Choose which lights change brightness when you drag the room slider. On and off still applies to the whole room.": "Choisissez les lampes dont la luminosité change quand vous faites glisser le curseur de la pièce. Allumer et éteindre concerne toujours toute la pièce.",
+"Create scenes": "Créer des scènes",
+"Effects": "Effets"
 }

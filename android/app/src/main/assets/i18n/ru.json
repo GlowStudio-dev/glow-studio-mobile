@@ -799,5 +799,7 @@
 "Main slider": "Главный регулятор",
 "Main slider: all lights": "Главный регулятор: все лампы",
 "Main slider: %lld lights": "Главный регулятор: ламп — %lld",
-"Choose which lights change brightness when you drag the room slider. On and off still applies to the whole room.": "Выберите, какие лампы меняют яркость, когда вы двигаете регулятор комнаты. Включение и выключение по-прежнему действует на всю комнату."
+"Choose which lights change brightness when you drag the room slider. On and off still applies to the whole room.": "Выберите, какие лампы меняют яркость, когда вы двигаете регулятор комнаты. Включение и выключение по-прежнему действует на всю комнату.",
+"Create scenes": "Создать сцены",
+"Effects": "Эффекты"
 }

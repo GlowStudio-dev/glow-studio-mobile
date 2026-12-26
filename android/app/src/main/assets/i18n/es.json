@@ -799,5 +799,7 @@
 "Main slider": "Control principal",
 "Main slider: all lights": "Control principal: todas las luces",
 "Main slider: %lld lights": "Control principal: %lld luces",
-"Choose which lights change brightness when you drag the room slider. On and off still applies to the whole room.": "Elige qué luces cambian de brillo al mover el control de la habitación. Encender y apagar sigue afectando a toda la habitación."
+"Choose which lights change brightness when you drag the room slider. On and off still applies to the whole room.": "Elige qué luces cambian de brillo al mover el control de la habitación. Encender y apagar sigue afectando a toda la habitación.",
+"Create scenes": "Crear escenas",
+"Effects": "Efectos"
 }

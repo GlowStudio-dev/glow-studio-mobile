@@ -334,3 +334,36 @@ struct KeepAwake: ViewModifier {
 extension View {
     func keepScreenAwake() -> some View { modifier(KeepAwake()) }
 }
+
+
+/// Seksjon som kan foldes inn/ut (husker valget). Holder sidene rene, men alt er fortsatt der.
+struct CollapsibleSection<Content: View>: View {
+    let title: String
+    var systemImage: String? = nil
+    @AppStorage private var open: Bool
+    @ViewBuilder var content: () -> Content
+
+    init(title: String, systemImage: String? = nil, key: String, startOpen: Bool = false, @ViewBuilder content: @escaping () -> Content) {
+        self.title = title; self.systemImage = systemImage; self.content = content
+        _open = AppStorage(wrappedValue: startOpen, key)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Button { withAnimation(.snappy) { open.toggle() } } label: {
+                HStack(spacing: 10) {
+                    if let systemImage { Image(systemName: systemImage).foregroundStyle(Theme.accent) }
+                    Text(title).font(.headline)
+                    Spacer()
+                    Image(systemName: "chevron.down").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(open ? 0 : -90))
+                }
+                .padding(.horizontal, 14).padding(.vertical, 12)
+                .contentShape(Rectangle())
+                .glassCard(corner: 16)
+            }
+            .buttonStyle(.plain)
+            if open { content().transition(.opacity.combined(with: .move(edge: .top))) }
+        }
+    }
+}

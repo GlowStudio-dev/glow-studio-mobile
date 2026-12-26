@@ -55,6 +55,9 @@ fun RoomScreen(store: HueStore, roomId: String, openLight: String? = null, openM
     var multiSheet by remember { mutableStateOf<List<String>?>(null) }
     var stackMenu by remember { mutableStateOf<List<String>?>(null) }
     var dimmerSheet by remember { mutableStateOf(false) }
+    val foldPrefs = remember { ctx.getSharedPreferences("room_fold", android.content.Context.MODE_PRIVATE) }
+    var createOpen by remember { mutableStateOf(foldPrefs.getBoolean("create", false)) }
+    var fxOpen by remember { mutableStateOf(foldPrefs.getBoolean("fx", false)) }
     if (dimmerSheet) MainDimmerDialog(r, lights) { dimmerSheet = false }
     var askNewScene by remember { mutableStateOf(false) }
     var newSceneName by remember { mutableStateOf("") }
@@ -126,8 +129,73 @@ fun RoomScreen(store: HueStore, roomId: String, openLight: String? = null, openM
                         }
                     }
                 }
+                // Ryddig som i Hue-appen: scener, så lampene – verktøyene ligger samlet og kan foldes ut
+                item(span = { GridItemSpan(maxLineSpan) }) { FoldHeader(tr("Create scenes"), "✨", createOpen) { createOpen = it; foldPrefs.edit().putBoolean("create", it).apply() } }
+                if (createOpen) {
                 // Legg til en scene fra et annet rom, eller lag en fra et bilde
                 item(span = { GridItemSpan(maxLineSpan) }) { RoomSceneExtras(store, r) }
+                }
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) { SectionTitle(tr("Lights")) }
+                        if (lights.size > 1) TextButton({ selecting = !selecting; selected = emptySet() }) { Text(if (selecting) tr("Cancel") else tr("Select")) }
+                    }
+                }
+                if (selecting) item(span = { GridItemSpan(maxLineSpan) }) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button({ multiSheet = lights.map { it.id }.filter { it in selected } }, Modifier.weight(1f), enabled = selected.isNotEmpty()) {
+                            Text(tr("Set %lld at once", selected.size), maxLines = 1) }
+                        OutlinedButton({ Haptics.tap(view); LampStacks.merge(lights.map { it.id }.filter { it in selected }, r.id); selecting = false; selected = emptySet() },
+                            Modifier.weight(1f), enabled = selected.size >= 2) { Text(tr("Stack together"), maxLines = 1) }
+                    }
+                }
+                if (!selecting && groups.isEmpty() && lights.size > 1) item(span = { GridItemSpan(maxLineSpan) }) {
+                    Text(tr("Tip: long-press a lamp to rename it, move it or select several – then set them all at once or stack them together."),
+                        fontSize = 11.sp, color = Color.White.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 4.dp))
+                }
+                // Stabler: flere lamper som styres som én
+                if (!selecting) items(groups, key = { "stack-" + it.joinToString() }, span = { GridItemSpan(if (maxLineSpan >= 4) 2 else maxLineSpan) }) { g ->
+                    val ls = g.mapNotNull { st.lights[it] }
+                    val lit = ls.filter { it.on }
+                    val c = ColorMath.blend(lit.map { it.color })
+                    Box(Modifier.fillMaxWidth()) {
+                        Box(Modifier.matchParentSize().padding(start = 6.dp, top = 6.dp).offset(4.dp, 4.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp)).background(Color(0x12FFFFFF)))
+                        Row(Modifier.fillMaxWidth().glassCard(tint = if (lit.isNotEmpty()) c.copy(alpha = 0.2f) else null, corner = 20.dp)
+                            .combinedClickable(onClick = { multiSheet = g }, onLongClick = { Haptics.tap(view); stackMenu = g }).padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Icon(androidx.compose.material.icons.Icons.Rounded.Layers, null, tint = if (lit.isNotEmpty()) c else Color.White, modifier = Modifier.size(30.dp))
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(tr("%lld lights together", ls.size), fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                Text(ls.joinToString { it.name }, fontSize = 12.sp, color = Color.White.copy(alpha = 0.6f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            GlowSwitch(lit.isNotEmpty(), c) { on -> ls.filter { it.on != on }.forEach { store.toggleLight(it.id) } }
+                        }
+                    }
+                }
+                // Lampefliser som i Hue: ikon og navn øverst, bryter nederst – trykk på flisen for farge og lysstyrke
+                items(lights.filter { selecting || it.id !in inStack }, key = { it.id }, span = { GridItemSpan(if (maxLineSpan >= 4) 1 else maxOf(1, maxLineSpan / 2)) }) { l ->
+                    val chosen = l.id in selected
+                    Column(Modifier.fillMaxWidth().glassCard(tint = if (selecting && chosen) Glow.accent.copy(alpha = 0.3f) else if (l.on) l.color.copy(alpha = 0.18f) else null, corner = 20.dp)
+                        .combinedClickable(onClick = {
+                            if (selecting) { Haptics.tap(view); selected = if (chosen) selected - l.id else selected + l.id } else sheet = l.id
+                        }, onLongClick = {
+                            // langt trykk: meny som på iPhone – velg flere, nytt navn/rom/soner, blink
+                            Haptics.tap(view); if (selecting) selected = selected + l.id else lampMenu = l.id
+                        }), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Column(Modifier.padding(top = 16.dp, start = 10.dp, end = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(Symbols.light(l.archetype), null, tint = if (l.on) l.color else Color.White, modifier = Modifier.size(30.dp))
+                            Spacer(Modifier.height(8.dp))
+                            Text(l.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(if (!l.reachable) tr("Unreachable") else if (l.on) "${l.brightness.toInt()} %" else tr("Off"), fontSize = 12.sp, color = Color.White.copy(alpha = 0.6f))
+                        }
+                        Box(Modifier.fillMaxWidth().padding(top = 10.dp).background(Color(0x0FFFFFFF)).padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
+                            GlowSwitch(l.on, l.color) { store.toggleLight(l.id) }
+                        }
+                    }
+                }
+                item(span = { GridItemSpan(maxLineSpan) }) { FoldHeader(tr("Effects"), "🎆", fxOpen) { fxOpen = it; foldPrefs.edit().putBoolean("fx", it).apply() } }
+                if (fxOpen) {
                 // Levende effekter (som på PC): fyrverkeri, stearinlys, julelys, snøfall …
                 item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle(tr("Live effects")) }
                 item(span = { GridItemSpan(maxLineSpan) }) {
@@ -197,64 +265,6 @@ fun RoomScreen(store: HueStore, roomId: String, openLight: String? = null, openM
                         fontSize = 11.sp, color = Color(0xFFFFB74D), modifier = Modifier.padding(horizontal = 4.dp))
                     }
                 }
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.weight(1f)) { SectionTitle(tr("Lights")) }
-                        if (lights.size > 1) TextButton({ selecting = !selecting; selected = emptySet() }) { Text(if (selecting) tr("Cancel") else tr("Select")) }
-                    }
-                }
-                if (selecting) item(span = { GridItemSpan(maxLineSpan) }) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Button({ multiSheet = lights.map { it.id }.filter { it in selected } }, Modifier.weight(1f), enabled = selected.isNotEmpty()) {
-                            Text(tr("Set %lld at once", selected.size), maxLines = 1) }
-                        OutlinedButton({ Haptics.tap(view); LampStacks.merge(lights.map { it.id }.filter { it in selected }, r.id); selecting = false; selected = emptySet() },
-                            Modifier.weight(1f), enabled = selected.size >= 2) { Text(tr("Stack together"), maxLines = 1) }
-                    }
-                }
-                if (!selecting && groups.isEmpty() && lights.size > 1) item(span = { GridItemSpan(maxLineSpan) }) {
-                    Text(tr("Tip: long-press a lamp to rename it, move it or select several – then set them all at once or stack them together."),
-                        fontSize = 11.sp, color = Color.White.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 4.dp))
-                }
-                // Stabler: flere lamper som styres som én
-                if (!selecting) items(groups, key = { "stack-" + it.joinToString() }, span = { GridItemSpan(if (maxLineSpan >= 4) 2 else maxLineSpan) }) { g ->
-                    val ls = g.mapNotNull { st.lights[it] }
-                    val lit = ls.filter { it.on }
-                    val c = ColorMath.blend(lit.map { it.color })
-                    Box(Modifier.fillMaxWidth()) {
-                        Box(Modifier.matchParentSize().padding(start = 6.dp, top = 6.dp).offset(4.dp, 4.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp)).background(Color(0x12FFFFFF)))
-                        Row(Modifier.fillMaxWidth().glassCard(tint = if (lit.isNotEmpty()) c.copy(alpha = 0.2f) else null, corner = 20.dp)
-                            .combinedClickable(onClick = { multiSheet = g }, onLongClick = { Haptics.tap(view); stackMenu = g }).padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Icon(androidx.compose.material.icons.Icons.Rounded.Layers, null, tint = if (lit.isNotEmpty()) c else Color.White, modifier = Modifier.size(30.dp))
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(tr("%lld lights together", ls.size), fontWeight = FontWeight.SemiBold, maxLines = 1)
-                                Text(ls.joinToString { it.name }, fontSize = 12.sp, color = Color.White.copy(alpha = 0.6f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                            GlowSwitch(lit.isNotEmpty(), c) { on -> ls.filter { it.on != on }.forEach { store.toggleLight(it.id) } }
-                        }
-                    }
-                }
-                // Lampefliser som i Hue: ikon og navn øverst, bryter nederst – trykk på flisen for farge og lysstyrke
-                items(lights.filter { selecting || it.id !in inStack }, key = { it.id }, span = { GridItemSpan(if (maxLineSpan >= 4) 1 else maxOf(1, maxLineSpan / 2)) }) { l ->
-                    val chosen = l.id in selected
-                    Column(Modifier.fillMaxWidth().glassCard(tint = if (selecting && chosen) Glow.accent.copy(alpha = 0.3f) else if (l.on) l.color.copy(alpha = 0.18f) else null, corner = 20.dp)
-                        .combinedClickable(onClick = {
-                            if (selecting) { Haptics.tap(view); selected = if (chosen) selected - l.id else selected + l.id } else sheet = l.id
-                        }, onLongClick = {
-                            // langt trykk: meny som på iPhone – velg flere, nytt navn/rom/soner, blink
-                            Haptics.tap(view); if (selecting) selected = selected + l.id else lampMenu = l.id
-                        }), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Column(Modifier.padding(top = 16.dp, start = 10.dp, end = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(Symbols.light(l.archetype), null, tint = if (l.on) l.color else Color.White, modifier = Modifier.size(30.dp))
-                            Spacer(Modifier.height(8.dp))
-                            Text(l.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(if (!l.reachable) tr("Unreachable") else if (l.on) "${l.brightness.toInt()} %" else tr("Off"), fontSize = 12.sp, color = Color.White.copy(alpha = 0.6f))
-                        }
-                        Box(Modifier.fillMaxWidth().padding(top = 10.dp).background(Color(0x0FFFFFFF)).padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
-                            GlowSwitch(l.on, l.color) { store.toggleLight(l.id) }
-                        }
-                    }
                 }
                 // som i Hue-appen: automatiseringene som gjelder rommet, med av/på rett på raden
                 if (!selecting) item(span = { GridItemSpan(maxLineSpan) }) { RoomAutomations(store, r) }
@@ -331,4 +341,19 @@ fun LiveLampsDialog(store: HueStore, r: Room, onDone: () -> Unit) {
         confirmButton = { androidx.compose.material3.TextButton({ LiveSides.set(ctx, r.id, sides.toMap()); onDone() }) { Text(tr("Save")) } },
         dismissButton = { androidx.compose.material3.TextButton(onDone) { Text(tr("Cancel")) } },
     )
+}
+
+
+/** Overskrift som folder en seksjon inn/ut – holder rom-siden ren, men alt er fortsatt der. */
+@Composable
+fun FoldHeader(title: String, icon: String, open: Boolean, onChange: (Boolean) -> Unit) {
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
+    Row(Modifier.fillMaxWidth().clip(shape).background(Color.White.copy(alpha = 0.07f))
+        .border(1.dp, Color.White.copy(alpha = 0.10f), shape).clickable { onChange(!open) }
+        .padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(icon, fontSize = 16.sp)
+        Spacer(Modifier.width(10.dp))
+        Text(title, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, modifier = Modifier.weight(1f))
+        Text(if (open) "▾" else "▸", fontSize = 18.sp, color = Color.White.copy(alpha = 0.6f))
+    }
 }
