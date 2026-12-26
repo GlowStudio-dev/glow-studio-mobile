@@ -87,7 +87,7 @@ final class HueStore: ObservableObject {
     @Published var groupBri: [String: Double] = [:]
     @Published var scenes: [HueScene] = []
     @Published var error: String?
-    @Published private(set) var loading = false          // henter fra Bridgen nå
+    private(set) var loading = false                     // henter fra Bridgen nå (ikke @Published: ingen visning bruker den, og hver henting tegnet alt på nytt)
     @Published private(set) var hasLoaded = false        // har fått svar minst én gang siden appen startet
     /// Liten statuslinje nederst: «Kobler til Hue Bridge …», «Tilkoblet …» (forsvinner av seg selv) eller «Mistet kontakten …».
     @Published private(set) var linkText: String?
@@ -173,7 +173,11 @@ final class HueStore: ObservableObject {
     /// Det du nettopp har endret selv: da ignorerer vi Bridge sine (eldre) beskjeder om det et par sekunder,
     /// så glidebrytere og brytere ikke hopper tilbake mens Bridge henger etter.
     private var touched: [String: Date] = [:]
-    private func touch(_ ids: [String]) { let now = Date(); for i in ids { touched[i] = now } }
+    private func touch(_ ids: [String]) {
+        let now = Date()
+        for i in ids { touched[i] = now }
+        if touched.count > 200 { touched = touched.filter { now.timeIntervalSince($0.value) < 5 } }   // ikke la listen vokse for alltid
+    }
     private func recentlyTouched(_ id: String) -> Bool { (touched[id].map { Date().timeIntervalSince($0) } ?? 99) < 2.5 }
 
     // Bridge sender mange små oppdateringer i sekundet (særlig med dynamiske scener og effekter).
@@ -411,7 +415,7 @@ final class HueStore: ObservableObject {
                 let st = x["status"] as? String ?? "connected"
                 if st != "connected", let o = (x["owner"] as? [String: Any])?["rid"] as? String { offline.insert(o) }
             }
-            self.offlineDevices = offline
+            if offline != self.offlineDevices { self.offlineDevices = offline }
             var lightOfDevice: [String: [String]] = [:]
             for dev in devices {
                 let id = dev["id"] as? String ?? ""
@@ -438,8 +442,10 @@ final class HueStore: ObservableObject {
                 return HueRoom(id: g["id"] as? String ?? "", name: meta["name"] as? String ?? "", archetype: meta["archetype"] as? String ?? "",
                                groupedLight: gl, lightIds: ids, isZone: zone, idV1: g["id_v1"] as? String)
             }
-            self.rooms = rooms.map { parseGroup($0, zone: false) }.sorted { $0.name < $1.name } +
-                         zones.map { parseGroup($0, zone: true) }.sorted { $0.name < $1.name }
+            // bare publiser det som faktisk er endret – ellers tegnes alle skjermene på nytt ved hver henting
+            let newRooms = rooms.map { parseGroup($0, zone: false) }.sorted { $0.name < $1.name } +
+                           zones.map { parseGroup($0, zone: true) }.sorted { $0.name < $1.name }
+            if newRooms != self.rooms { self.rooms = newRooms }
             var ls: [String: HueLight] = [:]
             for l in lights {
                 let id = l["id"] as? String ?? ""
@@ -472,14 +478,20 @@ final class HueStore: ObservableObject {
                 ls[id]?.powerup = l["powerup"] != nil
                 if let dev = ls[id]?.device, offline.contains(dev) { ls[id]?.reachable = false }
             }
-            self.lights = ls
+            // det du nettopp har endret selv beholdes (Bridge kan svare med eldre verdier et øyeblikk)
+            for (id, l) in self.lights where recentlyTouched(id) && ls[id] != nil { ls[id] = l }
+            if ls != self.lights { self.lights = ls }
+            var gOn = groupOn, gBri = groupBri
             for g in groups {
                 let id = g["id"] as? String ?? ""
-                groupOn[id] = (g["on"] as? [String: Any])?["on"] as? Bool ?? false
-                groupBri[id] = (g["dimming"] as? [String: Any])?["brightness"] as? Double ?? 0
+                if recentlyTouched(id) { continue }
+                gOn[id] = (g["on"] as? [String: Any])?["on"] as? Bool ?? false
+                gBri[id] = (g["dimming"] as? [String: Any])?["brightness"] as? Double ?? 0
             }
+            if gOn != groupOn { groupOn = gOn }
+            if gBri != groupBri { groupBri = gBri }
             let used = SceneUsage.local()
-            self.scenes = scenes.compactMap { s in
+            let newScenes: [HueScene] = scenes.compactMap { s in
                 guard let id = s["id"] as? String, let grp = (s["group"] as? [String: Any])?["rid"] as? String else { return nil }
                 let name = (s["metadata"] as? [String: Any])?["name"] as? String ?? ""
                 let cols: [Color] = (s["actions"] as? [[String: Any]] ?? []).prefix(5).compactMap { a in
@@ -496,7 +508,8 @@ final class HueStore: ObservableObject {
                                 dynamic: ((s["status"] as? [String: Any])?["active"] as? String) == "dynamic_palette",
                                 active: ["static", "dynamic_palette"].contains(((s["status"] as? [String: Any])?["active"] as? String) ?? ""))
             }
-            self.scenes = SceneUsage.sort(self.scenes)
+            let sortedScenes = SceneUsage.sort(newScenes)
+            if sortedScenes != self.scenes { self.scenes = sortedScenes }
             var acts: [String: [String: [String: Any]]] = [:]
             for sc in scenes {
                 guard let id = sc["id"] as? String else { continue }
@@ -507,7 +520,10 @@ final class HueStore: ObservableObject {
                 acts[id] = m
             }
             sceneActions = acts
-            sceneConflicts = findSceneConflicts()
+            let conflicts = findSceneConflicts()
+            if conflicts.map(\.id) != sceneConflicts.map(\.id) || conflicts.map { $0.scenes.map(\.id) } != sceneConflicts.map { $0.scenes.map(\.id) } {
+                sceneConflicts = conflicts
+            }
             let rawScenes = scenes
             Task { await self.keepScenesAlike(rawScenes) }
             error = nil

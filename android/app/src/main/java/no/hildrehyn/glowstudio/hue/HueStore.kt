@@ -352,8 +352,15 @@ class HueStore(app: Application) : AndroidViewModel(app) {
                         lid to act
                     }.toMap()
                 }
-                state.value = HueState(rooms, lights, gOn, gBri, scenes, null)
-                sceneConflicts.value = findConflicts(scenes)
+                // det du nettopp har endret selv beholdes (Bridge kan svare med eldre verdier et øyeblikk), så glidere ikke hopper
+                val prev = state.value
+                val keptLights = lights.mapValues { (k, v) -> if (recentlyTouched(k)) prev.lights[k] ?: v else v }
+                val keptOn = gOn.mapValues { (k, v) -> if (recentlyTouched(k)) prev.groupOn[k] ?: v else v }
+                val keptBri = gBri.mapValues { (k, v) -> if (recentlyTouched(k)) prev.groupBri[k] ?: v else v }
+                // StateFlow sender bare videre når noe faktisk er endret – da tegnes ikke skjermene på nytt for ingenting
+                state.value = HueState(rooms, keptLights, keptOn, keptBri, scenes, null)
+                val conflicts = findConflicts(scenes)
+                if (conflicts != sceneConflicts.value) sceneConflicts.value = conflicts
                 rawScenes = s.await()
             }
             viewModelScope.launch { keepScenesAlike(rawScenes) }
@@ -418,7 +425,11 @@ class HueStore(app: Application) : AndroidViewModel(app) {
     }
 
     private fun recentlyTouched(id: String) = System.currentTimeMillis() - (touched[id] ?: 0) < 2500
-    private fun touch(ids: List<String>) { val now = System.currentTimeMillis(); ids.forEach { touched[it] = now } }
+    private fun touch(ids: List<String>) {
+        val now = System.currentTimeMillis()
+        ids.forEach { touched[it] = now }
+        if (touched.size > 200) touched.entries.removeAll { now - it.value > 5000 }   // ikke la listen vokse for alltid
+    }
 
     private var refreshSoon: Job? = null
     // Bridge sender mange små oppdateringer i sekundet (dynamiske scener, effekter). Vi samler dem og
