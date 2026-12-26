@@ -90,7 +90,12 @@ extension HueStore {
         if let old = try? await c.get("scene").first(where: { $0["id"] as? String == s.id }),
            let pal = old["palette"] as? [String: Any], !((pal["color"] as? [Any]) ?? []).isEmpty {
             let on = actions.compactMap { $0["action"] as? [String: Any] }.filter { (($0["on"] as? [String: Any])?["on"] as? Bool) == true }
-            let xys = on.compactMap { ($0["color"] as? [String: Any])?["xy"] }.map { ["color": ["xy": $0]] }
+            // hver farge i paletten må ha sin egen lysstyrke (Bridge krever «dimming» per farge)
+            let xys: [[String: Any]] = on.compactMap { a in
+                guard let xy = (a["color"] as? [String: Any])?["xy"] else { return nil }
+                let b = (a["dimming"] as? [String: Any])?["brightness"] as? Double ?? 100
+                return ["color": ["xy": xy], "dimming": ["brightness": max(1, b)]]
+            }
             let bris = on.compactMap { ($0["dimming"] as? [String: Any])?["brightness"] as? Double }
             if xys.count >= 2 {
                 var np = pal

@@ -813,11 +813,14 @@ class HueStore(app: Application) : AndroidViewModel(app) {
                 if (pal != null && (pal.optJSONArray("color")?.length() ?: 0) > 0) {
                     val on = (0 until acts.length()).mapNotNull { acts.optJSONObject(it)?.optJSONObject("action") }
                         .filter { it.optJSONObject("on")?.optBoolean("on") == true }
-                    val xys = on.mapNotNull { it.optJSONObject("color")?.optJSONObject("xy") }
+                    // hver farge i paletten må ha sin egen lysstyrke (Bridge krever «dimming» per farge)
+                    val xys = on.mapNotNull { a -> a.optJSONObject("color")?.optJSONObject("xy")?.let { xy ->
+                        JSONObject().put("color", JSONObject().put("xy", xy))
+                            .put("dimming", JSONObject().put("brightness", maxOf(1.0, a.optJSONObject("dimming")?.optDouble("brightness") ?: 100.0))) } }
                     val bris = on.mapNotNull { it.optJSONObject("dimming")?.optDouble("brightness") }
                     if (xys.size >= 2) {
                         val np = JSONObject(pal.toString())
-                        np.put("color", JSONArray(xys.take(9).map { JSONObject().put("color", JSONObject().put("xy", it)) }))
+                        np.put("color", JSONArray(xys.take(9)))
                         if (bris.isNotEmpty()) np.put("dimming", JSONArray().put(JSONObject().put("brightness", bris.average())))
                         body.put("palette", np)
                     }
