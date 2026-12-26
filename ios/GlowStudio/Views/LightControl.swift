@@ -4,11 +4,22 @@ import SwiftUI
 struct LightControlSheet: View {
     @EnvironmentObject var hue: HueStore
     @Environment(\.dismiss) private var dismiss
-    let lightIds: [String]
-    init(lightId: String) { lightIds = [lightId] }
-    init(lightIds: [String]) { self.lightIds = lightIds }
+    let stackIds: [String]
+    init(lightId: String) { stackIds = [lightId] }
+    init(lightIds: [String]) { stackIds = lightIds }
+    /// I en stabel (f.eks. Ensis opp + ned) kan du velge å styre bare én av lampene
+    @State private var only: String?
+    private var lightIds: [String] { only.map { [$0] } ?? stackIds }
     private var lightId: String { lightIds.first ?? "" }
     private var all: [HueLight] { lightIds.compactMap { hue.lights[$0] } }
+
+    /// Kort navn i velgeren: «Opp»/«Ned» for opp-og-ned-lamper (Ensis, Ingo …), ellers lampens navn.
+    private func shortName(_ l: HueLight) -> String {
+        let a = l.archetype.lowercased(), n = l.name.lowercased()
+        if a.hasSuffix("_up") || n.contains(" up") { return String(localized: "Up") }
+        if a.hasSuffix("_down") || n.contains(" down") { return String(localized: "Down") }
+        return l.name
+    }
     @State private var bri: Double = 50
     @State private var mode = 0                      // 0 = farge, 1 = hvitt
     @State private var gradient: [Color] = []
@@ -38,6 +49,13 @@ struct LightControlSheet: View {
             NavigationStack {
                 ScrollView {
                     VStack(spacing: 26) {
+                        if stackIds.count > 1 {
+                            Picker("", selection: $only) {
+                                Text(String(localized: "All")).tag(String?.none)
+                                ForEach(stackIds.compactMap { hue.lights[$0] }) { l in Text(shortName(l)).tag(Optional(l.id)) }
+                            }
+                            .pickerStyle(.segmented)
+                        }
                         HStack(alignment: .center, spacing: 22) {
                             BrightnessPill(value: $bri, on: light.on, color: light.color) { v in for id in lightIds { hue.setLight(id, brightness: v) } }
                                 .frame(width: 104, height: 230)
@@ -193,6 +211,7 @@ struct LightControlSheet: View {
                     mode = light.hasColor ? 0 : 1
                     gradient = light.gradient.isEmpty ? [light.color, .purple] : light.gradient
                 }
+                .onChange(of: only) { _, _ in if let l = self.light { bri = max(1, l.brightness) } }
             }
             .presentationDetents([.large])
             .presentationBackground(.clear)

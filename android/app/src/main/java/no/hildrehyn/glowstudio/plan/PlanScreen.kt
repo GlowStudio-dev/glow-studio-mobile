@@ -492,7 +492,9 @@ private fun Plan3D(store: HueStore, home: HomeStore, floor: Floor, st: HueState,
         glView?.show(floor, cam, floor.lamps.map { l ->
             val (c, pw) = Render3D.lightColorOf(st, l.lid)
             val ceil = floor.rooms.firstOrNull { it.contains(l.x, l.y) }?.height ?: 2.5
-            PlanRenderer.LampLight(l.x, l.y, l.z ?: LampStyle.height(st.lights[l.lid]?.archetype ?: "", ceil), c, pw)
+            val lt = st.lights[l.lid]
+            val arch = LampStyle.resolve(lt?.archetype ?: "", lt?.name ?: "")
+            PlanRenderer.LampLight(l.x, l.y, LampStyle.lightZ(arch, l.z ?: LampStyle.height(arch, ceil), ceil), c, pw)
         }, home.texDir)
     }
 }

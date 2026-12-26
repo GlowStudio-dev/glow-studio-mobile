@@ -44,9 +44,14 @@ struct PlanRoom: Codable, Equatable, Identifiable {
     var mesh: String?             // grundig scanning: ekte 3D-nett med farger (fil i scans-mappen)
     var meshRef: [Double]?        // rommets x/y da det ble scannet – nettet flyttes like mye som rommet
     var splat: String?            // bilder og kameraplassering til foto-modus (KI-3D som lages på PC-en)
+    var photoDir: String?         // bildene fra grundig scanning (til Apples fotogrammetri på telefonen)
+    var photo3d: String?          // ekte 3D-modell med bildeteksturer laget av Apples fotogrammetri (usdz)
+    var photoXform: [Float]?      // 4×4 (kolonnevis) fra modellen til scanningens koordinater, gulvet på 0
 
     enum CodingKeys: String, CodingKey {
-        case id, name, gid, gids, x, y, w, h, outdoor, poly, height, model, mesh, splat
+        case id, name, gid, gids, x, y, w, h, outdoor, poly, height, model, mesh, splat, photo3d
+        case photoDir = "photo_dir"
+        case photoXform = "photo_xform"
         case floorTex = "floor_tex"
         case meshRef = "mesh_ref"
     }
@@ -220,6 +225,13 @@ final class HomeStore: ObservableObject {
     var floor: Floor? { plan.floors.indices.contains(floorIndex) ? plan.floors[floorIndex] : nil }
 
     private(set) var isDemo = false
+
+    /// Endrer ett rom (finnes på alle etasjer) og lagrer.
+    func updateRoom(_ id: String, _ change: (inout PlanRoom) -> Void) {
+        for f in plan.floors.indices {
+            if let i = plan.floors[f].rooms.firstIndex(where: { $0.id == id }) { change(&plan.floors[f].rooms[i]); save(); return }
+        }
+    }
 
     func save() {
         if isDemo { return }                                   // eksempelboligen skal aldri lagres over den ekte planen

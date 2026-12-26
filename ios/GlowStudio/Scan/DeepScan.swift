@@ -98,6 +98,20 @@ final class DeepScanner: ObservableObject {
               let jpg = UIImage(cgImage: cg).jpegData(compressionQuality: 0.82) else { return }
         let name = String(format: "images/frame_%03d.jpg", dsFrames.count)
         guard (try? jpg.write(to: dir.appendingPathComponent(name))) != nil else { return }
+        // dybden (LiDAR) til samme bilde: gir Apples fotogrammetri riktig målestokk
+        if let dm = (f.smoothedSceneDepth ?? f.sceneDepth)?.depthMap {
+            CVPixelBufferLockBaseAddress(dm, .readOnly)
+            let w = CVPixelBufferGetWidth(dm), h = CVPixelBufferGetHeight(dm), rb = CVPixelBufferGetBytesPerRow(dm)
+            if let base = CVPixelBufferGetBaseAddress(dm) {
+                var d = Data()
+                var dims = [Int32(w), Int32(h)]
+                d.append(Data(bytes: &dims, count: 8))
+                for y in 0..<h { d.append(Data(bytes: base.advanced(by: y * rb), count: w * 4)) }
+                try? FileManager.default.createDirectory(at: dir.appendingPathComponent("depth"), withIntermediateDirectories: true)
+                try? d.write(to: dir.appendingPathComponent(String(format: "depth/frame_%03d.bin", dsFrames.count)))
+            }
+            CVPixelBufferUnlockBaseAddress(dm, .readOnly)
+        }
         let k = f.camera.intrinsics, sc = Float(scale)
         if dsIntr == nil { dsIntr = (k[0][0] * sc, k[1][1] * sc, k[2][0] * sc, k[2][1] * sc, cg.width, cg.height) }
         // ARKit-kameraet: x høyre, y opp, ser langs -z – samme som Nerfstudio/OpenGL
@@ -278,6 +292,8 @@ final class DeepScanner: ObservableObject {
 
     /// Navnet på pakken med bilder til foto-modus (KI-3D) – sendes til PC-en sammen med planen.
     private(set) var splatFile: String?
+    /// Mappen med bildene som ble beholdt på telefonen (til Apples fotogrammetri).
+    private(set) var photoDir: String?
 
     /// Pakker bildene, kameraplasseringene og et punktsky-utgangspunkt som én zip-fil i scans-mappen.
     private func packDataset(points: [SIMD3<Float>], floorY: Float) async -> String? {
@@ -293,6 +309,11 @@ final class DeepScanner: ObservableObject {
         try? ply.write(to: dir.appendingPathComponent("points3d.ply"), atomically: true, encoding: .utf8)
         let name = dir.lastPathComponent + ".zip"
         let dest = HomeStore.scans.appendingPathComponent(name)
+        // behold bildene på telefonen til Apples fotogrammetri («Lag foto-3D»)
+        let keep = "photo-" + dir.lastPathComponent.replacingOccurrences(of: "splat-", with: "")
+        let keepURL = HomeStore.scans.appendingPathComponent(keep)
+        try? FileManager.default.removeItem(at: keepURL)
+        photoDir = (try? FileManager.default.copyItem(at: dir, to: keepURL)) != nil ? keep : nil
         var ok = false
         var err: NSError?
         NSFileCoordinator().coordinate(readingItemAt: dir, options: [.forUploading], error: &err) { zip in

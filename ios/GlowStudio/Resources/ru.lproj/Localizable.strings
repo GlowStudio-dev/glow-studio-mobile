@@ -797,3 +797,15 @@
 "Change" = "Изменить";
 "Made in the Hue app. You can change the scene and turn it on and off here – the rest is edited in the Hue app." = "Создано в приложении Hue. Здесь можно сменить сцену и включить или выключить её – остальное меняется в приложении Hue.";
 "Sending %lld of %lld … %lld %%" = "Отправка %lld из %lld … %lld %%";
+"Up" = "Вверх";
+"Down" = "Вниз";
+"All" = "Все";
+"Couldn’t send to the PC: " = "Не удалось отправить на ПК: ";
+"Make photo 3D (Apple)" = "Создать фото-3D (Apple)";
+"Making photo 3D … %lld %%" = "Создание фото-3D … %lld %%";
+"Takes a few minutes. Keep the app open." = "Это займёт несколько минут. Не закрывайте приложение.";
+"Photo 3D made – placed roughly in the room." = "Фото-3D готово – размещено в комнате приблизительно.";
+"Photo 3D made! Turn on 3D to see it." = "Фото-3D готово! Включите 3D, чтобы посмотреть.";
+"This iPhone can’t make photo 3D (needs LiDAR and iOS 17)." = "Этот iPhone не может создать фото-3D (нужны LiDAR и iOS 17).";
+"The photos from the scan are missing. Scan the room thoroughly again." = "Нет фото сканирования. Отсканируйте комнату подробно ещё раз.";
+"Couldn’t make a 3D model from the photos. Try scanning slower, with more angles." = "Не удалось создать 3D-модель. Сканируйте медленнее и с разных углов.";

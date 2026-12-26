@@ -125,6 +125,21 @@ object LampStyle {
     enum class Shape { CEILING, PENDANT, FLOOR, TABLE, WALL, STRIP, BAR, ORB, SPOT, GROUND }
     enum class Beam { OMNI, DOWN, UP }
 
+    /** Opp-og-ned-lamper (Ensis, Ingo …): Bridge kaller dem ofte bare «pendant_long» – navnet sier om det er opp eller ned. */
+    fun resolve(a: String, name: String): String {
+        if (a.startsWith("up_and_down_")) return a
+        val n = " " + name.lowercase() + " "
+        if (!(a == "up_and_down" || a == "pendant_long" || "ensis" in n || "ingo" in n)) return a
+        return when { " up " in n || " opp " in n -> "up_and_down_up"; " down " in n || " ned " in n -> "up_and_down_down"; else -> a }
+    }
+
+    /** Høyden lyset regnes fra: opp-lyset sitter mot taket (taket får fargen), ned-lyset under armaturen. */
+    fun lightZ(a: String, z: Double, ceiling: Double) = when (a) {
+        "up_and_down_up" -> minOf(ceiling - 0.12, z + 0.45)
+        "up_and_down_down" -> z - 0.08
+        else -> z
+    }
+
     fun shape(a: String) = when (a) {
         "ceiling_round", "ceiling_square", "ceiling_horizontal", "ceiling_tube", "recessed_ceiling", "hue_centris" -> Shape.CEILING
         "pendant_round", "pendant_long", "pendant_spot", "up_and_down", "up_and_down_up", "up_and_down_down" -> Shape.PENDANT

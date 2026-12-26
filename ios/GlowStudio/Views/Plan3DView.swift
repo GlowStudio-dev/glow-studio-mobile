@@ -226,6 +226,29 @@ struct Plan3DView: UIViewRepresentable {
             var meshIds = Set<String>()
             if real {
                 for r in f.rooms {
+                    // Apples fotogrammetri (ekte bildeteksturer) går foran det fargelagte nettet
+                    if let pf = r.photo3d, let ref = r.meshRef, ref.count >= 2,
+                       let sc = try? SCNScene(url: HomeStore.scans.appendingPathComponent(pf)) {
+                        let holder = SCNNode()
+                        for c in sc.rootNode.childNodes { holder.addChildNode(c) }
+                        if let x = r.photoXform, x.count == 16 {
+                            holder.simdTransform = simd_float4x4(SIMD4(x[0], x[1], x[2], x[3]), SIMD4(x[4], x[5], x[6], x[7]),
+                                                                  SIMD4(x[8], x[9], x[10], x[11]), SIMD4(x[12], x[13], x[14], x[15]))
+                        } else {
+                            // ikke justert: midt i rommet med gulvet på 0
+                            let (lo, hi) = holder.boundingBox
+                            holder.position = SCNVector3(Float(ref[0] + r.w / 2) - (lo.x + hi.x) / 2, -lo.y, Float(ref[1] + r.h / 2) - (lo.z + hi.z) / 2)
+                        }
+                        let n = SCNNode()
+                        n.addChildNode(holder)
+                        n.position = SCNVector3(Float(r.x - ref[0]), 0, Float(r.y - ref[1]))
+                        n.name = "surface:floor:\(r.id)"
+                        surfaces[n.name!] = .floor(r.id)
+                        root.addChildNode(n)
+                        meshRects.append(r.rect.insetBy(dx: -0.3, dy: -0.3))
+                        meshIds.insert(r.id)
+                        continue
+                    }
                     guard let file = r.mesh, let ref = r.meshRef, ref.count >= 2,
                           let g = DeepScanner.geometry(HomeStore.scans.appendingPathComponent(file)) else { continue }
                     let n = SCNNode(geometry: g)
@@ -482,11 +505,12 @@ struct Plan3DView: UIViewRepresentable {
             for n in lampNodes.values { n.removeFromParentNode() }
             lampNodes = [:]
             for l in floor?.lamps ?? [] {
-                let a = hue.planLight(l.lid)?.archetype ?? ""
+                let info = hue.planLight(l.lid)
+                let a = LampStyle.resolve(info?.archetype ?? "", name: info?.name ?? "")
                 let n = lampNode(archetype: a)
                 n.name = l.lid
                 var h = Float(l.z ?? LampStyle.height(a, ceiling: ceiling))
-                if LampStyle.beam(a) == .up && a.hasPrefix("up_and_down") { h += 0.04 }   // Ensis: opp-lyset på oversiden
+                if LampStyle.beam(a) == .up && a.hasPrefix("up_and_down") { h += 0.055 }  // Ensis: opp-lyset på oversiden
                 n.position = SCNVector3(Float(l.x), h, Float(l.y))
                 root.addChildNode(n)
                 lampNodes[l.lid] = n
@@ -548,7 +572,10 @@ struct Plan3DView: UIViewRepresentable {
             switch LampStyle.shape(a) {
             case .ceiling: glow = SCNCylinder(radius: 0.18, height: 0.05)
             case .pendant:
-                glow = a.hasPrefix("up_and_down") || a == "pendant_long" ? SCNCapsule(capRadius: 0.05, height: 0.9) : SCNSphere(radius: 0.15)
+                // Ensis: opp-lyset er en lysende stripe på oversiden, ned-lyset er selve armaturen under –
+                // så rosa opp og rødt ned syns hver for seg, som på ekte
+                glow = a == "up_and_down_up" ? SCNBox(width: 0.92, height: 0.025, length: 0.06, chamferRadius: 0.012)
+                    : a.hasPrefix("up_and_down") || a == "pendant_long" ? SCNCapsule(capRadius: 0.05, height: 0.9) : SCNSphere(radius: 0.15)
                 let cord = SCNNode(geometry: SCNCylinder(radius: 0.006, height: 0.75))
                 cord.position.y = 0.375
                 cord.geometry?.materials = [material(UIColor(white: 0.1, alpha: 1))]

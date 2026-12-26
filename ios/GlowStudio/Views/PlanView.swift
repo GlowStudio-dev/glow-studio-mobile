@@ -8,6 +8,9 @@ struct PlanView: View {
     @EnvironmentObject var home: HomeStore
     @EnvironmentObject var sync: SyncStore
     @EnvironmentObject var apple: AppleHomeStore          // Apple Hjem-lys (f.eks. Plejd) kan også stå i planen
+    @State private var showSyncBanner = false
+    @State private var photoWork: Double?           // Apples fotogrammetri: 0…1 mens den jobber
+    @State private var photoNote: String?
     @State private var editing = false
     @State private var confirmDeleteHome = false
     @State private var confirmDeleteRoom: String?
@@ -108,7 +111,39 @@ struct PlanView: View {
                 } else {
                     empty
                 }
-                if let s = sync.status { Text(s).font(.footnote).foregroundStyle(.secondary).padding(.horizontal) }
+            }
+            // sending til PC vises tydelig øverst (fremdrift, ferdig eller feil) – før sto det nederst og syntes ikke
+            .overlay(alignment: .top) {
+                if let s = sync.status, sync.busy || showSyncBanner {
+                    HStack(spacing: 10) {
+                        if sync.busy { ProgressView() } else if sync.failed { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
+                        else { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
+                        Text(s).font(.subheadline.weight(.semibold)).lineLimit(3)
+                    }
+                    .padding(.horizontal, 16).padding(.vertical, 10)
+                    .background(.ultraThinMaterial, in: Capsule())
+                    .padding(.top, 6).padding(.horizontal)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                }
+            }
+            .overlay(alignment: .bottom) {
+                if let w = photoWork {
+                    VStack(spacing: 6) {
+                        Text(String(localized: "Making photo 3D … \(Int(w * 100)) %")).font(.subheadline.weight(.semibold))
+                        ProgressView(value: w)
+                        Text(String(localized: "Takes a few minutes. Keep the app open.")).font(.caption).foregroundStyle(.secondary)
+                    }
+                    .padding(14).frame(maxWidth: 360)
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18))
+                    .padding(.bottom, 12)
+                } else if let n = photoNote {
+                    Text(n).font(.subheadline).padding(12).background(.ultraThinMaterial, in: Capsule()).padding(.bottom, 12)
+                        .onTapGesture { photoNote = nil }
+                }
+            }
+            .onChange(of: sync.busy) { _, busy in
+                if busy { showSyncBanner = true }
+                else { Task { try? await Task.sleep(nanoseconds: 6_000_000_000); withAnimation { showSyncBanner = false } } }
             }
             .padding(.bottom, 8)
             .background(GlowBackground(colors: hue.glowColors))
@@ -131,6 +166,13 @@ struct PlanView: View {
                         } label: { Label(String(localized: "Add a planned light"), systemImage: "lightbulb.badge.exclamationmark") }
                         if home.plan.floors.contains(where: { $0.lamps.contains { $0.virtual != nil } }) {
                             Button { virtualSheet = true } label: { Label(String(localized: "Planned lights …"), systemImage: "lightbulb.2") }
+                        }
+                        // Apples fotogrammetri: ekte 3D med bildeteksturer av bildene fra en grundig scanning
+                        let photoRooms = home.plan.floors.flatMap(\.rooms).filter { $0.photoDir != nil }
+                        if !photoRooms.isEmpty && PhotoCapture3D.supported && photoWork == nil {
+                            Menu {
+                                ForEach(photoRooms) { r in Button(r.name) { makePhoto3D(r) } }
+                            } label: { Label(String(localized: "Make photo 3D (Apple)"), systemImage: "cube.transparent") }
                         }
                         if home.plan.floors.contains(where: { $0.rooms.contains { $0.mesh != nil } }) {
                             Toggle(isOn: $realRooms) { Label(String(localized: "Real rooms (thorough scan)"), systemImage: "camera.metering.matrix") }
@@ -341,6 +383,26 @@ struct PlanView: View {
             Text(String(localized: "Tap a light to turn it on or off, drag to move it, hold to set its height. Double-tap the floor to walk in."))
                 .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 .padding(.horizontal, 12).padding(.vertical, 8).background(.ultraThinMaterial, in: Capsule()).padding(10)
+        }
+    }
+
+    private func makePhoto3D(_ r: PlanRoom) {
+        guard let dir = r.photoDir else { return }
+        photoWork = 0; photoNote = nil
+        UIApplication.shared.isIdleTimerDisabled = true
+        Task {
+            defer { UIApplication.shared.isIdleTimerDisabled = false }
+            do {
+                let res = try await PhotoCapture3D.make(photoDir: dir) { f in Task { @MainActor in photoWork = f } }
+                home.updateRoom(r.id) { $0.photo3d = res.file; $0.photoXform = res.xform }
+                photoWork = nil
+                photoNote = res.xform == nil ? String(localized: "Photo 3D made – placed roughly in the room.")
+                                             : String(localized: "Photo 3D made! Turn on 3D to see it.")
+                Haptics.success()
+            } catch {
+                photoWork = nil
+                photoNote = error.localizedDescription
+            }
         }
     }
 

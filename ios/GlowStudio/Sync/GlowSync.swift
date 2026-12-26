@@ -74,6 +74,7 @@ final class SyncStore: ObservableObject {
     @Published var peer: SyncPeer? = Keychain.codable(SyncPeer.self, "syncPeer")
     @Published var status: String?
     @Published var busy = false
+    @Published var failed = false
 
     var deviceName: String { UIDeviceName.current }
 
@@ -101,7 +102,7 @@ final class SyncStore: ObservableObject {
     /// Sender planløsningen og 3D-modellene som PC-en ikke har fått ennå.
     func send(home: HomeStore) async {
         guard let peer else { status = SyncError.notPaired.localizedDescription; return }
-        busy = true
+        busy = true; failed = false
         defer { busy = false }
         do {
             let sent = Set(UserDefaults.standard.stringArray(forKey: "syncSentFiles") ?? [])
@@ -129,13 +130,14 @@ final class SyncStore: ObservableObject {
             _ = try await GlowSync.request(peer, "plan.put", ["plan": planObj, "device": deviceName])
             status = String(localized: "Sent to \(peer.name).")
         } catch {
-            status = error.localizedDescription
+            failed = true
+            status = String(localized: "Couldn’t send to the PC: ") + error.localizedDescription
         }
     }
 
     func fetch(home: HomeStore) async {
         guard let peer else { status = SyncError.notPaired.localizedDescription; return }
-        busy = true
+        busy = true; failed = false
         defer { busy = false }
         do {
             let r = try await GlowSync.request(peer, "plan.get", [:])

@@ -797,3 +797,15 @@
 "Change" = "Ändern";
 "Made in the Hue app. You can change the scene and turn it on and off here – the rest is edited in the Hue app." = "In der Hue-App erstellt. Hier kannst du die Szene wechseln und sie ein- und ausschalten – den Rest änderst du in der Hue-App.";
 "Sending %lld of %lld … %lld %%" = "Sende %lld von %lld … %lld %%";
+"Up" = "Oben";
+"Down" = "Unten";
+"All" = "Alle";
+"Couldn’t send to the PC: " = "Senden an den PC fehlgeschlagen: ";
+"Make photo 3D (Apple)" = "Foto-3D erstellen (Apple)";
+"Making photo 3D … %lld %%" = "Foto-3D wird erstellt … %lld %%";
+"Takes a few minutes. Keep the app open." = "Dauert ein paar Minuten. Lass die App geöffnet.";
+"Photo 3D made – placed roughly in the room." = "Foto-3D erstellt – ungefähr im Raum platziert.";
+"Photo 3D made! Turn on 3D to see it." = "Foto-3D erstellt! Schalte 3D ein, um es zu sehen.";
+"This iPhone can’t make photo 3D (needs LiDAR and iOS 17)." = "Dieses iPhone kann kein Foto-3D erstellen (LiDAR und iOS 17 nötig).";
+"The photos from the scan are missing. Scan the room thoroughly again." = "Die Fotos vom Scan fehlen. Scanne den Raum erneut gründlich.";
+"Couldn’t make a 3D model from the photos. Try scanning slower, with more angles." = "Aus den Fotos konnte kein 3D-Modell erstellt werden. Scanne langsamer und aus mehr Winkeln.";

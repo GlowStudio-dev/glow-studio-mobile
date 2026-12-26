@@ -40,9 +40,16 @@ fun LightSheet(store: HueStore, id: String, onDismiss: () -> Unit) = LightSheet(
 /** Samme ark for flere lamper samtidig (en stabel eller lamper du har valgt): alt du gjør, gjelder alle. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LightSheet(store: HueStore, ids: List<String>, onDismiss: () -> Unit) {
+fun LightSheet(store: HueStore, stackIds: List<String>, onDismiss: () -> Unit) {
     val view = androidx.compose.ui.platform.LocalView.current
     val st by store.state.collectAsState()
+    // I en stabel (f.eks. Ensis opp + ned) kan du velge å styre bare én av lampene
+    var only by remember { mutableStateOf<String?>(null) }
+    val ids = only?.let { listOf(it) } ?: stackIds
+    fun shortName(x: Light): String {
+        val a = x.archetype.lowercase(); val n = x.name.lowercase()
+        return when { a.endsWith("_up") || " up" in n -> tr("Up"); a.endsWith("_down") || " down" in n -> tr("Down"); else -> x.name }
+    }
     val all = ids.mapNotNull { st.lights[it] }
     val first = all.firstOrNull() ?: return
     val many = all.size > 1
@@ -56,6 +63,12 @@ fun LightSheet(store: HueStore, ids: List<String>, onDismiss: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Color(0xFF14151C)) {
         Column(Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally) {
+            if (stackIds.size > 1) {
+                Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(only == null, { only = null }, label = { Text(tr("All")) })
+                    stackIds.mapNotNull { st.lights[it] }.forEach { x -> FilterChip(only == x.id, { only = x.id }, label = { Text(shortName(x)) }) }
+                }
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 LightGlyph(Symbols.light(l.archetype), l.on, l.color) { toggle() }
                 Spacer(Modifier.width(12.dp))

@@ -176,9 +176,9 @@ object Render3D {
         }
         for (l in floor.lamps) {
             val lt = st.lights[l.lid]
-            val arch = lt?.archetype ?: ""
+            val arch = LampStyle.resolve(lt?.archetype ?: "", lt?.name ?: "")
             val ceil = roomOf(l.x, l.y)?.height ?: 2.5
-            val z = l.z ?: LampStyle.height(arch, ceil)
+            val z = (l.z ?: LampStyle.height(arch, ceil)) + if (arch == "up_and_down_up") 0.06 else 0.0
             val (c, a) = lightColorOf(st, l.lid)
             val p = V3(l.x, l.y, z)
             items += Glow(p, c, 0.55, a, pr.cam(p).z - 0.01, l.lid, LampStyle.beam(arch), ceil)

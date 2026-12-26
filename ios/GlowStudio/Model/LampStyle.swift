@@ -5,6 +5,17 @@ enum LampStyle {
     enum Shape { case ceiling, pendant, floor, table, wall, strip, bar, orb, spot, ground }
     enum Beam { case omni, down, up }
 
+    /// Opp-og-ned-lamper (Ensis, Ingo …) er to lys i én armatur. Bridge kaller dem ofte bare «pendant_long» –
+    /// navnet («… up 1» / «… down 1») sier hvilken som lyser opp og hvilken som lyser ned.
+    static func resolve(_ a: String, name: String) -> String {
+        if a.hasPrefix("up_and_down_") { return a }
+        let n = " " + name.lowercased() + " "
+        guard a == "up_and_down" || a == "pendant_long" || n.contains("ensis") || n.contains("ingo") else { return a }
+        if n.contains(" up ") || n.contains(" opp ") { return "up_and_down_up" }
+        if n.contains(" down ") || n.contains(" ned ") { return "up_and_down_down" }
+        return a
+    }
+
     static func shape(_ a: String) -> Shape {
         switch a {
         case "ceiling_round", "ceiling_square", "ceiling_horizontal", "ceiling_tube", "recessed_ceiling", "hue_centris": return .ceiling

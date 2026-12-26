@@ -163,6 +163,7 @@ struct ScanRoomView: View {
     @State private var deepStep = false
     @State private var meshFile: String?
     @State private var splatFile: String?
+    @State private var photoDir: String?
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -244,6 +245,7 @@ struct ScanRoomView: View {
                         let fy = PlanBuilder.floorY(room)
                         meshFile = await deepScan.finish(floorY: fy, name: name, into: HomeStore.scans)
                         splatFile = deepScan.splatFile
+                        photoDir = deepScan.photoDir
                         // lampene som ble funnet ved blinkingen havner rett i planen (samme koordinater som veggene)
                         if !deepScan.foundLamps.isEmpty {
                             pointed = deepScan.foundLamps.map { lid, p in PlanLamp(lid: lid, x: Double(p.x), y: Double(p.z), z: Double(max(0.02, p.y))) }
@@ -298,6 +300,7 @@ struct ScanRoomView: View {
                                           textures: controller.textures)
         scanned.lamps = pointed
         if let splatFile { scanned.room.splat = splatFile }
+        if let photoDir { scanned.room.photoDir = photoDir }
         if let meshFile {
             scanned.room.mesh = meshFile
             scanned.room.meshRef = [scanned.room.x, scanned.room.y]
