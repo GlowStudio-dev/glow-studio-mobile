@@ -93,7 +93,29 @@ fun HueAutomationDialog(store: HueStore, a: Extras.HueAutomation, dayText: (Set<
                 if (a.time.isNotEmpty()) Text(a.time, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Text(listOfNotNull(dayText(a.days), a.kind).joinToString(" · "), color = Muted)
                 if (groups.isNotEmpty()) { Text(tr("Rooms and zones"), fontWeight = FontWeight.SemiBold); groups.forEach { Text("• " + it.name) } }
-                if (scenes.isNotEmpty()) { Text(tr("Scenes"), fontWeight = FontWeight.SemiBold); scenes.forEach { Text("• " + it.name) } }
+                if (scenes.isNotEmpty()) {
+                    // trykk på scenen for å bytte den – lagres i automasjonen på Bridge (vises også i Hue-appen)
+                    Text(tr("Scenes"), fontWeight = FontWeight.SemiBold)
+                    scenes.forEach { sc ->
+                        var cur by remember(sc.id) { mutableStateOf(sc.id) }
+                        var open by remember(sc.id) { mutableStateOf(false) }
+                        Box {
+                            Row(Modifier.fillMaxWidth().clickable { open = true }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(st.scenes.firstOrNull { it.id == cur }?.name ?: sc.name, Modifier.weight(1f))
+                                Text(tr("Change"), color = Glow.accent)
+                            }
+                            DropdownMenu(open, { open = false }) {
+                                st.scenes.filter { it.group == sc.group }.forEach { ch ->
+                                    DropdownMenuItem({ Text((if (ch.id == cur) "✓ " else "") + ch.name) }, {
+                                        open = false
+                                        val from = cur
+                                        store.setHueAutomationScene(a.id, from, ch.id) { ok -> if (ok) cur = ch.id }
+                                    })
+                                }
+                            }
+                        }
+                    }
+                }
                 Text(tr("Lights"), fontWeight = FontWeight.SemiBold)
                 if (lights.isEmpty()) Text(tr("No lights found."), color = Muted)
                 lights.forEach { l ->
@@ -103,7 +125,7 @@ fun HueAutomationDialog(store: HueStore, a: Extras.HueAutomation, dayText: (Set<
                         TextButton({ store.identify(l.id) }) { Text(tr("Blink")) }
                     }
                 }
-                Hint(tr("Made in the Hue app – edit it there. You can turn it on and off here."))
+                Hint(tr("Made in the Hue app. You can change the scene and turn it on and off here – the rest is edited in the Hue app."))
             }
         },
         confirmButton = { TextButton(onDone) { Text(tr("Done")) } })
@@ -308,7 +330,7 @@ fun LampWizardScreen(store: HueStore, onClose: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClose) { Text("‹ " + tr("Back")) }
             }
-            Text(tr("Light wizard"), fontSize = 30.sp, fontWeight = FontWeight.Bold)
+            Text(tr("Light settings"), fontSize = 30.sp, fontWeight = FontWeight.Bold)
         }
         item { SectionTitle(tr("Choose lights")) }
         item {

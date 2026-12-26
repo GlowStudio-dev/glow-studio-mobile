@@ -65,12 +65,14 @@ object SceneSync {
 
     /** Lamper som bare finnes i én av scenene får fargene fra kilden etter tur, så scenene ser like ut i alle rom. */
     fun plan(scenes: List<JSONObject>, snapshot: Map<String, String>, lastUsed: Map<String, Long> = emptyMap(),
-             caps: Map<String, Pair<Boolean, Boolean>> = emptyMap()): List<Change> {
+             caps: Map<String, Pair<Boolean, Boolean>> = emptyMap(), preferred: String? = null): List<Change> {
         val out = mutableListOf<Change>()
         val groups = scenes.groupBy { fold(it.optJSONObject("metadata")?.optString("name") ?: "") }.filterKeys { it.isNotEmpty() }
         for (group in groups.values) {
             if (group.size < 2) continue
             val acts = group.associate { it.optString("id") to actions(it) }
+            // scenen du nettopp lagret er alltid fasit – ellers kunne en annen «endret» scene skrive over det du lagret
+            group.firstOrNull { it.optString("id") == preferred }?.let { out += changes(it, group, acts, caps); continue }
             val changed = group.filter { s -> snapshot[s.optString("id")]?.let { it != fingerprint(s) } ?: false }
             val pool = changed.ifEmpty { group }
             val src = pool.maxWith(compareBy<JSONObject>({ acts[it.optString("id")]?.size ?: 0 }, { lastUsed[it.optString("id")] ?: 0L }))

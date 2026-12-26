@@ -265,6 +265,26 @@ fun HueStore.setHueAutomation(id: String, enabled: Boolean) {
     if (!demo.value) viewModelScope.launch { runCatching { c.put("behavior_instance", id, json("enabled" to enabled)) } }
 }
 
+/** Bytter scenen en Hue-automasjon slår på (f.eks. i Utelys) – overalt i oppsettet der den gamle står. */
+fun HueStore.setHueAutomationScene(id: String, from: String, to: String, done: (Boolean) -> Unit) {
+    val c = client ?: return done(false)
+    if (demo.value) return done(true)
+    viewModelScope.launch {
+        done(runCatching {
+            val inst = c.get("behavior_instance").first { it.optString("id") == id }
+            fun swap(v: Any?): Any? = when (v) {
+                is JSONObject -> {
+                    if (v.optString("rtype") == "scene" && v.optString("rid") == from) JSONObject(v.toString()).put("rid", to)
+                    else JSONObject().also { o -> v.keys().forEach { k -> o.put(k, swap(v.get(k))) } }
+                }
+                is JSONArray -> JSONArray().also { a -> for (i in 0 until v.length()) a.put(swap(v.get(i))) }
+                else -> v
+            }
+            c.put("behavior_instance", id, JSONObject().put("configuration", swap(inst.getJSONObject("configuration"))))
+        }.isSuccess)
+    }
+}
+
 /** Kopierer en scene inn i et annet rom/en annen sone: fargene fordeles på lampene der. */
 fun HueStore.copyScene(s: Scene, to: Room, done: (Boolean) -> Unit) {
     val targets = state.value.lightsIn(to).sortedBy { it.name }

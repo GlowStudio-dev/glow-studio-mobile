@@ -170,7 +170,7 @@ struct RoomDetailView: View {
                             }
                             .buttonStyle(PressableStyle())
                         } else if lights.count > 1 && groups.isEmpty {
-                            Text(String(localized: "Tip: drag a lamp onto another to stack them, so you can set them all at once."))
+                            Text(String(localized: "Tip: hold a lamp and choose «Stack with …», tap Select to stack several – or drag a lamp onto another."))
                                 .font(.caption2).foregroundStyle(.secondary)
                         }
                     }
@@ -304,6 +304,17 @@ struct LightTile: View {
         .contextMenu {
             Button { manage = true } label: { Label(String(localized: "Rename, room and zones"), systemImage: "pencil") }
             Button { hue.identify(light.id) } label: { Label(String(localized: "Blink"), systemImage: "light.beacon.max") }
+            // enklere enn å dra: hold inne en lampe og velg hvem den skal stables med
+            if let roomId, let room = hue.rooms.first(where: { $0.id == roomId }) {
+                let others = hue.lightsIn(room).filter { $0.id != light.id }
+                if !others.isEmpty {
+                    Menu {
+                        ForEach(others) { o in
+                            Button(o.name) { Haptics.success(); withAnimation { LampStacks.shared.merge([light.id, o.id], in: roomId) } }
+                        }
+                    } label: { Label(String(localized: "Stack with …"), systemImage: "square.stack.3d.up.fill") }
+                }
+            }
             if !light.effects.isEmpty {
                 Menu {
                     ForEach(["no_effect"] + light.effects.filter { $0 != "no_effect" }, id: \.self) { e in

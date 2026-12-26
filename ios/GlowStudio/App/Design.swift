@@ -27,7 +27,15 @@ struct GlowBackground: View {
 
 private struct GlowBackgroundLayer: View, Equatable {
     var colors: [Color]
-    static func == (a: Self, b: Self) -> Bool { a.colors.map(\.description) == b.colors.map(\.description) }
+    /// Grov fargenøkkel: små endringer (dynamiske scener som glir sakte) tegner ikke den tunge uskarpe bakgrunnen på nytt.
+    static func key(_ c: [Color]) -> [Int] {
+        c.map { col in
+            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+            UIColor(col).getRed(&r, green: &g, blue: &b, alpha: &a)
+            return Int((r * 5).rounded()) * 100 + Int((g * 5).rounded()) * 10 + Int((b * 5).rounded())
+        }
+    }
+    static func == (a: Self, b: Self) -> Bool { key(a.colors) == key(b.colors) }
 
     var body: some View {
         let c = colors.isEmpty ? [Theme.accent, Color(red: 0.2, green: 0.45, blue: 0.9)] : colors
@@ -47,7 +55,7 @@ private struct GlowBackgroundLayer: View, Equatable {
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)
-        .animation(.easeInOut(duration: 0.8), value: colors.map(\.description))
+        .animation(.easeInOut(duration: 0.8), value: Self.key(colors))
     }
 }
 

@@ -54,7 +54,7 @@ fun SettingsScreen(store: HueStore, onDevices: () -> Unit = {}, onAreas: () -> U
                 SRow(Icons.Rounded.Lightbulb, tr("Devices"), tr("%lld lights", st.lights.size), onClick = onDevices)
                 SRow(Icons.Rounded.Tv, tr("Entertainment areas"), onClick = onAreas)
                 SRow(Icons.Rounded.GridView, tr("Lights and rooms"), tr("Rename, room and zones"), onClick = onLights)
-                SRow(Icons.Rounded.AutoFixHigh, tr("Light wizard"), onClick = onWizard)
+                SRow(Icons.Rounded.AutoFixHigh, tr("Light settings"), onClick = onWizard)
                 SRow(Icons.Rounded.Refresh, tr("Refresh")) { scope.launch { store.refresh() } }
                 SRow(Icons.Rounded.LinkOff, if (demo) tr("Leave demo mode") else tr("Forget this Bridge"), tint = Color(0xFFFF8A80)) {
                     if (demo) store.forget() else forget = true

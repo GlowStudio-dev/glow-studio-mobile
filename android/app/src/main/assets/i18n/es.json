@@ -781,5 +781,10 @@
 "Serial number": "Número de serie",
 "QR code read": "Código QR leído",
 "The QR code is on the product, on the box or inside the battery compartment. Scan all the products you want to add, then start the search.": "El código QR está en el producto, la caja o el compartimento de pilas. Escanea todos los productos y luego inicia la búsqueda.",
-"That isn’t a Hue QR code.": "No es un código QR de Hue."
+"That isn’t a Hue QR code.": "No es un código QR de Hue.",
+"Stack with …": "Agrupar con …",
+"Tip: hold a lamp and choose «Stack with …», tap Select to stack several – or drag a lamp onto another.": "Consejo: mantén pulsada una luz y elige «Agrupar con …», toca Seleccionar para varias, o arrastra una luz sobre otra.",
+"Light settings": "Ajustes de luces",
+"Change": "Cambiar",
+"Made in the Hue app. You can change the scene and turn it on and off here – the rest is edited in the Hue app.": "Creada en la app Hue. Aquí puedes cambiar la escena y activarla o desactivarla; el resto se edita en la app Hue."
 }

@@ -791,3 +791,8 @@
 "QR code read" = "QR-Code gelesen";
 "The QR code is on the product, on the box or inside the battery compartment. Scan all the products you want to add, then start the search." = "Der QR-Code ist auf dem Produkt, der Verpackung oder im Batteriefach. Scanne alle Produkte und starte dann die Suche.";
 "That isn’t a Hue QR code." = "Das ist kein Hue-QR-Code.";
+"Stack with …" = "Stapeln mit …";
+"Tip: hold a lamp and choose «Stack with …», tap Select to stack several – or drag a lamp onto another." = "Tipp: Halte eine Lampe gedrückt und wähle «Stapeln mit …», tippe auf Auswählen für mehrere – oder ziehe eine Lampe auf eine andere.";
+"Light settings" = "Lampeneinstellungen";
+"Change" = "Ändern";
+"Made in the Hue app. You can change the scene and turn it on and off here – the rest is edited in the Hue app." = "In der Hue-App erstellt. Hier kannst du die Szene wechseln und sie ein- und ausschalten – den Rest änderst du in der Hue-App.";

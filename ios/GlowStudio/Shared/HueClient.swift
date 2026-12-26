@@ -146,6 +146,12 @@ final class HueClient: NSObject, URLSessionDelegate {
         UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "GlowSceneSavedAt")
     }
 
+    /// Scenen du nettopp lagret: den er fasit når scener med samme navn gjøres like.
+    static func markSceneSaved(id: String) {
+        UserDefaults.standard.set(id, forKey: "GlowSceneSavedId")
+        UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "GlowSceneSavedAt")
+    }
+
     @discardableResult
     func post(_ type: String, _ body: [String: Any]) async throws -> String {
         let obj = try await request("POST", "/clip/v2/resource/\(type)", body: body) as? [String: Any]

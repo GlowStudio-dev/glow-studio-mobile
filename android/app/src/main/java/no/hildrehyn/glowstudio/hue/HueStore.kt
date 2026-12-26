@@ -656,7 +656,8 @@ class HueStore(app: Application) : AndroidViewModel(app) {
         val snapshot = snap.keys().asSequence().associateWith { snap.optString(it) }
         val used = state.value.scenes.associate { it.id to it.lastUsed }
         val caps = state.value.lights.mapValues { (_, l) -> l.hasColor to l.hasCT }
-        val todo = SceneSync.plan(raw, snapshot, used, caps)
+        val todo = SceneSync.plan(raw, snapshot, used, caps, if (mine) SceneSaveMark.savedId else null)
+        if (mine) SceneSaveMark.savedId = null
         fun save(list: List<JSONObject>) {
             val o = JSONObject(); list.forEach { o.put(it.optString("id"), SceneSync.fingerprint(it)) }
             alike.edit().putString("snap", o.toString()).apply()
@@ -778,7 +779,27 @@ class HueStore(app: Application) : AndroidViewModel(app) {
         if (demo.value) { done(true); return }
         val c = client ?: return done(false)
         viewModelScope.launch {
-            val ok = runCatching { c.put("scene", s.id, json("actions" to currentActions(r, c))) }.isSuccess
+            val ok = runCatching {
+                val acts = currentActions(r, c)
+                val body = json("actions" to acts)
+                // Har scenen en dynamisk palett (play-knappen), lages den av de nye fargene – ellers spilte den de gamle
+                val old = runCatching { c.get("scene").firstOrNull { it.optString("id") == s.id } }.getOrNull()
+                val pal = old?.optJSONObject("palette")
+                if (pal != null && (pal.optJSONArray("color")?.length() ?: 0) > 0) {
+                    val on = (0 until acts.length()).mapNotNull { acts.optJSONObject(it)?.optJSONObject("action") }
+                        .filter { it.optJSONObject("on")?.optBoolean("on") == true }
+                    val xys = on.mapNotNull { it.optJSONObject("color")?.optJSONObject("xy") }
+                    val bris = on.mapNotNull { it.optJSONObject("dimming")?.optDouble("brightness") }
+                    if (xys.size >= 2) {
+                        val np = JSONObject(pal.toString())
+                        np.put("color", JSONArray(xys.take(9).map { JSONObject().put("color", JSONObject().put("xy", it)) }))
+                        if (bris.isNotEmpty()) np.put("dimming", JSONArray().put(JSONObject().put("brightness", bris.average())))
+                        body.put("palette", np)
+                    }
+                }
+                c.put("scene", s.id, body)
+                SceneSaveMark.mark(s.id)
+            }.isSuccess
             done(ok); refresh()      // svar med en gang – oppdater etterpå
         }
     }

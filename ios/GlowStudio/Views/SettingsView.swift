@@ -50,7 +50,7 @@ struct SettingsView: View {
                         NavigationLink { DevicesView() } label: { row("lightbulb.2.fill", .yellow, String(localized: "Devices"), "\(hue.lights.count)") }
                         NavigationLink { EntertainmentAreasView() } label: { row("tv.and.mediabox", .purple, String(localized: "Entertainment areas"), nil) }
                         NavigationLink { LightsAndRoomsView() } label: { row("square.grid.2x2.fill", .indigo, String(localized: "Lights and rooms"), nil) }
-                        NavigationLink { LampWizardView() } label: { row("wand.and.stars", .teal, String(localized: "Light wizard"), nil) }
+                        NavigationLink { LampWizardView() } label: { row("wand.and.stars", .teal, String(localized: "Light settings"), nil) }
                         Button { hue.forget() } label: { row("arrow.right.circle.fill", .blue, String(localized: "End demo mode"), nil) }
                     } else if let b = hue.bridge {
                         row("checkmark.circle.fill", .green, String(localized: "Connected"), ((b.name ?? "").isEmpty ? "" : b.name! + " · ") + b.ip)
@@ -62,7 +62,7 @@ struct SettingsView: View {
                             row("tv.and.mediabox", .purple, String(localized: "Entertainment areas"), nil)
                         }
                         NavigationLink { LightsAndRoomsView() } label: { row("square.grid.2x2.fill", .indigo, String(localized: "Lights and rooms"), nil) }
-                        NavigationLink { LampWizardView() } label: { row("wand.and.stars", .teal, String(localized: "Light wizard"), nil) }
+                        NavigationLink { LampWizardView() } label: { row("wand.and.stars", .teal, String(localized: "Light settings"), nil) }
                         Button(role: .destructive) { hue.forget() } label: { row("xmark.circle.fill", .red, String(localized: "Forget the connection"), nil) }
                     }
                 }

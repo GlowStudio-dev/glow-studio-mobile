@@ -158,7 +158,9 @@ fun json(vararg pairs: Pair<String, Any?>): JSONObject = JSONObject().apply { fo
 object SceneSaveMark {
     @Volatile var at = 0L
     @Volatile var syncing = false
+    @Volatile var savedId: String? = null       // scenen du nettopp lagret: fasit når like scener gjøres like
     fun mark(type: String, body: JSONObject) {
         if (type == "scene" && !body.has("recall") && !syncing) at = System.currentTimeMillis()
     }
+    fun mark(id: String) { savedId = id; at = System.currentTimeMillis() }
 }

@@ -781,5 +781,10 @@
 "Serial number": "Серийный номер",
 "QR code read": "QR-код прочитан",
 "The QR code is on the product, on the box or inside the battery compartment. Scan all the products you want to add, then start the search.": "QR-код находится на изделии, коробке или в батарейном отсеке. Отсканируйте все изделия, затем начните поиск.",
-"That isn’t a Hue QR code.": "Это не QR-код Hue."
+"That isn’t a Hue QR code.": "Это не QR-код Hue.",
+"Stack with …": "Объединить с …",
+"Tip: hold a lamp and choose «Stack with …», tap Select to stack several – or drag a lamp onto another.": "Совет: удерживайте лампу и выберите «Объединить с …», нажмите «Выбрать» для нескольких – или перетащите лампу на другую.",
+"Light settings": "Настройки ламп",
+"Change": "Изменить",
+"Made in the Hue app. You can change the scene and turn it on and off here – the rest is edited in the Hue app.": "Создано в приложении Hue. Здесь можно сменить сцену и включить или выключить её – остальное меняется в приложении Hue."
 }

@@ -374,6 +374,23 @@ extension HueStore {
         try? await c.put("behavior_instance", id, ["enabled": enabled])
     }
 
+    /// Bytter scenen en Hue-automasjon slår på (f.eks. «Honolulu» i Utelys) – overalt i oppsettet der den gamle står.
+    func setHueAutomationScene(_ id: String, from old: String, to new: String) async throws {
+        guard !demo, let c = client, !id.hasPrefix("v1:") else { return }
+        guard let inst = try await c.get("behavior_instance").first(where: { $0["id"] as? String == id }),
+              let cfg = inst["configuration"] else { throw HueError.bad(String(localized: "Could not save")) }
+        func swap(_ v: Any) -> Any {
+            if var d = v as? [String: Any] {
+                if d["rtype"] as? String == "scene", d["rid"] as? String == old { d["rid"] = new; return d }
+                for (k, x) in d { d[k] = swap(x) }
+                return d
+            }
+            if let a = v as? [Any] { return a.map(swap) }
+            return v
+        }
+        try await c.put("behavior_instance", id, ["configuration": swap(cfg)])
+    }
+
     // MARK: kopier scene til et annet rom
     func copyScene(_ s: HueScene, to room: HueRoom) async throws {
         let targets = lightsIn(room).sorted { $0.name < $1.name }

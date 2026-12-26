@@ -56,6 +56,8 @@ struct HueAutomationDetail: View {
     @EnvironmentObject var hue: HueStore
     @Environment(\.dismiss) private var dismiss
     let item: Extras.HueAutomation
+    @State private var swapped: [String: String] = [:]     // gammel scene -> ny (vises med en gang)
+    @State private var note: String?
 
     static func dayText(_ d: Set<Int>) -> String {
         d.count == 7 ? String(localized: "Every day") : d == Set(0..<5) ? String(localized: "Weekdays")
@@ -85,7 +87,36 @@ struct HueAutomationDetail: View {
                     Section(String(localized: "Rooms and zones")) { ForEach(groups) { Label($0.name, systemImage: Symbols.room($0.archetype, zone: $0.isZone)) } }
                 }
                 if !scenes.isEmpty {
-                    Section(String(localized: "Scenes")) { ForEach(scenes) { Text($0.name) } }
+                    // trykk på scenen for å bytte den – lagres i automasjonen på Bridge (vises også i Hue-appen)
+                    Section {
+                        ForEach(scenes) { sc in
+                            let current = swapped[sc.id].flatMap { id in hue.scenes.first { $0.id == id } } ?? sc
+                            let choices = hue.scenes.filter { $0.groupId == sc.groupId }
+                            Menu {
+                                ForEach(choices) { ch in
+                                    Button {
+                                        Task {
+                                            do {
+                                                try await hue.setHueAutomationScene(item.id, from: current.id, to: ch.id)
+                                                swapped[sc.id] = ch.id; Haptics.success()
+                                                note = String(localized: "Saved «\(ch.name)».")
+                                            } catch { note = error.localizedDescription }
+                                        }
+                                    } label: {
+                                        if ch.id == current.id { Label(ch.name, systemImage: "checkmark") } else { Text(ch.name) }
+                                    }
+                                }
+                            } label: {
+                                HStack {
+                                    Text(current.name).foregroundStyle(.primary)
+                                    Spacer()
+                                    Text(String(localized: "Change")).foregroundStyle(Theme.accent)
+                                    Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundStyle(Theme.accent)
+                                }
+                            }
+                        }
+                    } header: { Text(String(localized: "Scenes")) }
+                    footer: { if let note { Text(note) } }
                 }
                 Section(String(localized: "Lights")) {
                     if lights.isEmpty { Text(String(localized: "No lights found.")).foregroundStyle(.secondary) }
@@ -98,7 +129,7 @@ struct HueAutomationDetail: View {
                         }
                     }
                 }
-                Section { Text(String(localized: "Made in the Hue app – edit it there. You can turn it on and off here.")).font(.footnote).foregroundStyle(.secondary) }
+                Section { Text(String(localized: "Made in the Hue app. You can change the scene and turn it on and off here – the rest is edited in the Hue app.")).font(.footnote).foregroundStyle(.secondary) }
             }
             .navigationTitle(item.name)
             .navigationBarTitleDisplayMode(.inline)

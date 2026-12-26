@@ -85,7 +85,22 @@ extension HueStore {
         if demo { return }
         guard let c = client else { throw HueError.notConnected }
         let actions = try await currentActions(room, client: c)
-        try await c.put("scene", s.id, ["actions": actions])
+        var body: [String: Any] = ["actions": actions]
+        // Har scenen en dynamisk palett (play-knappen), lages den av de nye fargene – ellers spilte den de gamle
+        if let old = try? await c.get("scene").first(where: { $0["id"] as? String == s.id }),
+           let pal = old["palette"] as? [String: Any], !((pal["color"] as? [Any]) ?? []).isEmpty {
+            let on = actions.compactMap { $0["action"] as? [String: Any] }.filter { (($0["on"] as? [String: Any])?["on"] as? Bool) == true }
+            let xys = on.compactMap { ($0["color"] as? [String: Any])?["xy"] }.map { ["color": ["xy": $0]] }
+            let bris = on.compactMap { ($0["dimming"] as? [String: Any])?["brightness"] as? Double }
+            if xys.count >= 2 {
+                var np = pal
+                np["color"] = Array(xys.prefix(9))
+                if !bris.isEmpty { np["dimming"] = [["brightness": bris.reduce(0, +) / Double(bris.count)]] }
+                body["palette"] = np
+            }
+        }
+        try await c.put("scene", s.id, body)
+        HueClient.markSceneSaved(id: s.id)
         Task { await refresh() }      // svar med en gang – oppdater i bakgrunnen
     }
 

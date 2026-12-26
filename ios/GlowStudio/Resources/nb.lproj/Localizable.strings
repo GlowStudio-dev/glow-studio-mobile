@@ -791,3 +791,8 @@
 "QR code read" = "QR-kode lest";
 "The QR code is on the product, on the box or inside the battery compartment. Scan all the products you want to add, then start the search." = "QR-koden står på produktet, på esken eller inni batterirommet. Skann alle produktene du vil legge til, og start så søket.";
 "That isn’t a Hue QR code." = "Det er ikke en QR-kode fra Hue.";
+"Stack with …" = "Stable med …";
+"Tip: hold a lamp and choose «Stack with …», tap Select to stack several – or drag a lamp onto another." = "Tips: hold inne en lampe og velg «Stable med …», trykk Velg for å stable flere – eller dra en lampe oppå en annen.";
+"Light settings" = "Lampeinnstillinger";
+"Change" = "Endre";
+"Made in the Hue app. You can change the scene and turn it on and off here – the rest is edited in the Hue app." = "Laget i Hue-appen. Her kan du bytte scene og slå den av og på – resten endres i Hue-appen.";

@@ -56,7 +56,7 @@ enum SceneSync {
     /// Lamper som bare finnes i én av scenene (f.eks. «Fest» i stua og på kjøkkenet), får fargene fra kilden etter tur,
     /// så scenene ser like ut i alle rom – samme regel som PC og Android.
     static func plan(_ scenes: [[String: Any]], snapshot: [String: String], lastUsed: [String: Double] = [:],
-                     caps: [String: (Bool, Bool)] = [:]) -> [Change] {
+                     caps: [String: (Bool, Bool)] = [:], preferred: String? = nil) -> [Change] {
         var groups: [String: [[String: Any]]] = [:]
         for s in scenes {
             let n = fold(((s["metadata"] as? [String: Any])?["name"] as? String) ?? "")
@@ -68,6 +68,11 @@ enum SceneSync {
             let changed = group.filter { s in
                 guard let id = s["id"] as? String, let old = snapshot[id] else { return false }
                 return old != fingerprint(s)
+            }
+            // scenen du nettopp lagret er alltid fasit – ellers kunne en annen «endret» scene skrive over det du lagret
+            if let p = preferred, let mine = group.first(where: { $0["id"] as? String == p }) {
+                out += changes(from: mine, group: group, acts: acts, caps: caps)
+                continue
             }
             let pool = changed.isEmpty ? group : changed
             guard let src = pool.max(by: { a, b in
@@ -120,7 +125,9 @@ extension HueStore {
         let snap = UserDefaults.standard.dictionary(forKey: "GlowAlikeSnap") as? [String: String] ?? [:]
         let used = Dictionary(uniqueKeysWithValues: scenes.map { ($0.id, $0.lastUsed) })
         let caps = lights.mapValues { ($0.hasColor, $0.hasCT) }
-        let todo = SceneSync.plan(raw, snapshot: snap, lastUsed: used, caps: caps)
+        let preferred = mine ? UserDefaults.standard.string(forKey: "GlowSceneSavedId") : nil
+        let todo = SceneSync.plan(raw, snapshot: snap, lastUsed: used, caps: caps, preferred: preferred)
+        if mine { UserDefaults.standard.removeObject(forKey: "GlowSceneSavedId") }
         func save(_ list: [[String: Any]]) {
             var m: [String: String] = [:]
             for s in list { if let id = s["id"] as? String { m[id] = SceneSync.fingerprint(s) } }
