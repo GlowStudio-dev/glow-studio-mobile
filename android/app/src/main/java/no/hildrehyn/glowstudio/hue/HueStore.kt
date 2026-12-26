@@ -51,7 +51,11 @@ data class HueState(
     fun lightsIn(r: Room) = r.lightIds.mapNotNull { lights[it] }
     /** På hvis minst én lampe er på – lampene oppdateres med en gang (også via en sone), gruppens status kommer senere. */
     fun roomOn(r: Room) = lightsIn(r).let { ls -> if (ls.isNotEmpty()) ls.any { it.on } else r.grouped?.let { groupOn[it] } == true }
-    fun roomBri(r: Room) = r.grouped?.let { groupBri[it] } ?: 0.0
+    /** Lysstyrken ut fra lampene som er på (samme tall som inne i rommet) – gruppens verdi kom ikke alltid når rommet ble skrudd på. */
+    fun roomBri(r: Room): Double {
+        val lit = lightsIn(r).filter { it.on }
+        return if (lit.isNotEmpty()) lit.map { it.brightness }.average() else r.grouped?.let { groupBri[it] } ?: 0.0
+    }
     /** Sist satte scene på rommet – også fra en sone/et rom som rommet ligger helt inni («Slapp av» i Første etasje vises på Stue). */
     fun currentScene(r: Room): Scene? {
         val mine = r.lightIds.toSet()

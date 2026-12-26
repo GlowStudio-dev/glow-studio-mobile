@@ -700,7 +700,13 @@ final class HueStore: ObservableObject {
         if !known.isEmpty { return known.contains(where: \.on) }
         return r.groupedLight.flatMap { groupOn[$0] } ?? false
     }
-    func roomBrightness(_ r: HueRoom) -> Double { r.groupedLight.flatMap { groupBri[$0] } ?? 0 }
+    /// Lysstyrken regnes ut fra lampene som er på (samme tall som inne i rommet). Gruppens egen verdi fra Bridge
+    /// kom ikke alltid fram når du skrudde på rommet, så kortet kunne stå på 0 % mens lyset var på.
+    func roomBrightness(_ r: HueRoom) -> Double {
+        let lit = r.lightIds.compactMap { lights[$0] }.filter(\.on)
+        if !lit.isEmpty { return lit.map(\.brightness).reduce(0, +) / Double(lit.count) }
+        return r.groupedLight.flatMap { groupBri[$0] } ?? 0
+    }
 }
 
 enum ColorMath {
