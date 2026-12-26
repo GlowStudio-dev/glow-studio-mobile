@@ -308,30 +308,33 @@ final class HueStore: ObservableObject {
     private var pending: [String: [String: Any]] = [:]
     private var lastSent: [String: Date] = [:]
     private var recentIds: [String: Date] = [:]
+    private var sending = Set<String>()
     private func send(_ id: String, _ body: [String: Any], every: Double = 0.1) {
         touch([id])
         guard !demo, let c = client else { return }
-        let first = pending[id] == nil
         pending[id] = body
         // styrer du flere lamper samtidig (stabel / «Still inn flere»), deles Bridgens ca. 10 kommandoer i sekundet
         // mellom dem – ellers hoper kommandoene seg opp og lampene henger etter eller ikke følger med
         let now = Date()
         recentIds[id] = now
         recentIds = recentIds.filter { now.timeIntervalSince($0.value) < 0.6 }
-        let gap = max(every, 0.1 * Double(min(8, max(1, recentIds.count))))
-        guard first else { return }                 // en sending er allerede på vei: den tar med siste verdi
-        let wait = max(0, gap - now.timeIntervalSince(lastSent[id] ?? .distantPast))
+        guard !sending.contains(id) else { return }       // en sending er alt i gang: den tar med siste verdi
+        sending.insert(id)
         Task { [weak self] in
-            if wait > 0 { try? await Task.sleep(nanoseconds: UInt64(wait * 1e9)) }
-            guard let self, let b = self.pending.removeValue(forKey: id) else { return }
-            self.lastSent[id] = Date()
-            // Bridge kan avvise kommandoer når mange lamper styres samtidig (for mange i sekundet). Da ble én lampe
-            // stående med gammel farge. Prøv igjen litt senere – med mindre du alt har valgt noe nytt for lampen.
-            for attempt in 0..<4 {
-                do { try await c.put("light", id, b); break }
-                catch {
+            guard let self else { return }
+            // Én sløyfe per lampe som alltid sender den nyeste verdien til den er tom. (Før kunne en avvist kommando
+            // gjøre at lampen aldri fikk flere beskjeder – den ble stående, f.eks. rosa, til appen ble startet på nytt.)
+            defer { self.sending.remove(id) }
+            while true {
+                let gap = max(every, 0.1 * Double(min(8, max(1, self.recentIds.count))))
+                let wait = max(0, gap - Date().timeIntervalSince(self.lastSent[id] ?? .distantPast))
+                if wait > 0 { try? await Task.sleep(nanoseconds: UInt64(wait * 1e9)) }
+                guard let b = self.pending.removeValue(forKey: id) else { return }
+                self.lastSent[id] = Date()
+                for attempt in 0..<4 {
+                    if (try? await c.put("light", id, b)) != nil { break }
+                    if self.pending[id] != nil { break }            // du har valgt noe nytt – det sendes i neste runde
                     try? await Task.sleep(nanoseconds: UInt64(300_000_000 * (attempt + 1)))
-                    if self.pending[id] != nil { break }
                 }
             }
         }
