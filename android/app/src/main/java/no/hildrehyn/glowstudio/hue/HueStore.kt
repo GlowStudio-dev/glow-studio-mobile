@@ -440,11 +440,18 @@ class HueStore(app: Application) : AndroidViewModel(app) {
     private var flushJob: Job? = null
     private fun scheduleFlush() {
         if (flushJob?.isActive == true) return
-        flushJob = viewModelScope.launch { delay(160); flush() }
+        flushJob = viewModelScope.launch { delay(250); flush() }
+    }
+    /** Bare endringer du kan se: dynamiske scener sender små fargeendringer hele tiden, og hver av dem tegnet Hjem på nytt. */
+    private fun visiblyDifferent(a: Light, b: Light): Boolean {
+        if (a.on != b.on || a.reachable != b.reachable || a.name != b.name) return true
+        if (kotlin.math.abs(a.brightness - b.brightness) >= 1) return true
+        fun q(c: Color) = (c.red * 40).toInt() * 10_000 + (c.green * 40).toInt() * 100 + (c.blue * 40).toInt()
+        return q(a.color) != q(b.color)
     }
     private fun flush() {
         val st = state.value
-        val nl = bufLights.filter { (k, v) -> st.lights[k] != null && st.lights[k] != v && !recentlyTouched(k) }
+        val nl = bufLights.filter { (k, v) -> st.lights[k]?.let { it != v && visiblyDifferent(it, v) } == true && !recentlyTouched(k) }
         val no = bufOn.filter { (k, v) -> st.groupOn[k] != v && !recentlyTouched(k) }
         val nb = bufBri.filter { (k, v) -> kotlin.math.abs((st.groupBri[k] ?: -1.0) - v) > 0.5 && !recentlyTouched(k) }
         bufLights.clear(); bufOn.clear(); bufBri.clear()
@@ -591,7 +598,11 @@ class HueStore(app: Application) : AndroidViewModel(app) {
     fun setLightHex(id: String, hex: String) {
         updateLight(id) { it.copy(color = ColorMath.hex(hex), on = true) }
         val (x, y) = ColorMath.hexToXy(hex)
-        sendLight(id, json("color" to json("xy" to json("x" to x, "y" to y)), "on" to json("on" to true)))
+        val body = json("color" to json("xy" to json("x" to x, "y" to y)), "on" to json("on" to true))
+        // gradient-lamper (lysstriper o.l.) beholder ellers de gamle fargene sine – gi alle punktene samme farge
+        val gp = state.value.lights[id]?.gradientPoints ?: 0
+        if (gp >= 2) body.put("gradient", json("points" to JSONArray(List(minOf(5, gp)) { json("color" to json("xy" to json("x" to x, "y" to y))) })))
+        sendLight(id, body)
     }
 
     fun setLightMirek(id: String, mirek: Double) {

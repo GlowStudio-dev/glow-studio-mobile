@@ -35,12 +35,12 @@ import kotlin.math.*
 /** Ark for én lampe: lysstyrke, fargehjul, hvitt lys, faste farger. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LightSheet(store: HueStore, id: String, onDismiss: () -> Unit) = LightSheet(store, listOf(id), onDismiss)
+fun LightSheet(store: HueStore, id: String, roomId: String? = null, onDismiss: () -> Unit) = LightSheet(store, listOf(id), roomId, onDismiss)
 
 /** Samme ark for flere lamper samtidig (en stabel eller lamper du har valgt): alt du gjør, gjelder alle. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LightSheet(store: HueStore, stackIds: List<String>, onDismiss: () -> Unit) {
+fun LightSheet(store: HueStore, stackIds: List<String>, roomId: String? = null, onDismiss: () -> Unit) {
     val view = androidx.compose.ui.platform.LocalView.current
     val st by store.state.collectAsState()
     // I en stabel (f.eks. Ensis opp + ned) kan du velge å styre bare én av lampene
@@ -116,7 +116,7 @@ fun LightSheet(store: HueStore, stackIds: List<String>, onDismiss: () -> Unit) {
             if (!many && first.gradientPoints >= 2) { Spacer(Modifier.height(8.dp)); GradientEditor(store, first) }
             // Lagre det du har stilt inn i en scene på Bridge
             Spacer(Modifier.height(12.dp))
-            LightSheetSave(store, ids)
+            LightSheetSave(store, ids, roomId)
         }
     }
     if (renaming) RenameLightDialog(store, first.id) { renaming = false }

@@ -261,8 +261,8 @@ fun RoomScreen(store: HueStore, roomId: String, openLight: String? = null, openM
             }
         }
     }
-    sheet?.let { id -> LightSheet(store, id) { sheet = null } }
-    multiSheet?.let { ids -> LightSheet(store, ids) { multiSheet = null; selecting = false; selected = emptySet() } }
+    sheet?.let { id -> LightSheet(store, id, r.id) { sheet = null } }
+    multiSheet?.let { ids -> LightSheet(store, ids, r.id) { multiSheet = null; selecting = false; selected = emptySet() } }
     stackMenu?.let { g -> AlertDialog(onDismissRequest = { stackMenu = null }, title = { Text(tr("%lld lights together", g.size)) },
         text = { Text(g.mapNotNull { st.lights[it]?.name }.joinToString()) },
         confirmButton = { TextButton({ stackMenu = null; multiSheet = g }) { Text(tr("Set all at once")) } },

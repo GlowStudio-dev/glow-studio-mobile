@@ -5,8 +5,14 @@ struct LightControlSheet: View {
     @EnvironmentObject var hue: HueStore
     @Environment(\.dismiss) private var dismiss
     let stackIds: [String]
-    init(lightId: String) { stackIds = [lightId] }
-    init(lightIds: [String]) { stackIds = lightIds }
+    /// rommet/sonen du står i – der lagres scenen (ikke i rommet til den første lampen i stabelen)
+    var contextRoomId: String?
+    init(lightId: String, roomId: String? = nil) { stackIds = [lightId]; contextRoomId = roomId }
+    init(lightIds: [String], roomId: String? = nil) { stackIds = lightIds; contextRoomId = roomId }
+    private var saveRoom: HueRoom? {
+        if let id = contextRoomId, let r = hue.rooms.first(where: { $0.id == id }) { return r }
+        return hue.roomOf(lightId)
+    }
     /// I en stabel (f.eks. Ensis opp + ned) kan du velge å styre bare én av lampene
     @State private var only: String?
     private var lightIds: [String] { only.map { [$0] } ?? stackIds }
@@ -144,7 +150,7 @@ struct LightControlSheet: View {
                         }
 
                         // Lagre det du har stilt inn i en scene (på Bridge), så du får det tilbake senere
-                        if let room = hue.roomOf(lightId) {
+                        if let room = saveRoom {
                             VStack(alignment: .leading, spacing: 8) {
                                 HStack(spacing: 10) {
                                     if let sid = hue.activeSceneId(in: room), let sc = hue.scenes.first(where: { $0.id == sid }) {

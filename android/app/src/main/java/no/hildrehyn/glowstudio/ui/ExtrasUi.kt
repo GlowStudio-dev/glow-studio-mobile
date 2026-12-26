@@ -444,10 +444,11 @@ fun GradientEditor(store: HueStore, l: Light) {
 
 // ------------------------------------------------------------ lagre / nytt navn (i lampevinduet)
 @Composable
-fun LightSheetSave(store: HueStore, ids: List<String>) {
+fun LightSheetSave(store: HueStore, ids: List<String>, roomId: String? = null) {
     val st by store.state.collectAsState()
     val first = ids.firstOrNull() ?: return
-    val r = st.roomOf(first) ?: return
+    // lagre i rommet/sonen du står i – ikke i rommet til den første lampen i stabelen
+    val r = roomId?.let { id -> st.rooms.firstOrNull { it.id == id } } ?: st.roomOf(first) ?: return
     var ask by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
     var note by remember { mutableStateOf<String?>(null) }

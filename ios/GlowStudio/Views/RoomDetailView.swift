@@ -182,7 +182,7 @@ struct RoomDetailView: View {
                                 .font(.caption2).foregroundStyle(.secondary)
                         }
                     }
-                    .sheet(isPresented: $setSelected) { LightControlSheet(lightIds: lights.map(\.id).filter(selected.contains)) }
+                    .sheet(isPresented: $setSelected) { LightControlSheet(lightIds: lights.map(\.id).filter(selected.contains), roomId: room.id) }
                     RoomAutomationsSection(room: room)          // som i Hue-appen: automatiseringene som gjelder rommet
                 }
                 .padding(.horizontal, 16)
@@ -298,7 +298,7 @@ struct LightTile: View {
             .glassCard(tint: light.on ? light.color.opacity(0.16) : nil, corner: 18)
         }
         .buttonStyle(PressableStyle())
-        .sheet(isPresented: $open) { LightControlSheet(lightId: light.id) }
+        .sheet(isPresented: $open) { LightControlSheet(lightId: light.id, roomId: roomId) }
         .draggable(light.id) {
             LightGlyph(symbol: Symbols.light(light.archetype), on: light.on, color: light.color, size: 44)
         }

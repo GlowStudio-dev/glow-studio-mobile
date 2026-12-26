@@ -127,7 +127,7 @@ struct LampStackTile: View {
                 }
             }
         }
-        .sheet(isPresented: $open) { LightControlSheet(lightIds: ids) }
+        .sheet(isPresented: $open) { LightControlSheet(lightIds: ids, roomId: roomId) }
         .dropDestination(for: String.self) { dropped, _ in
             Haptics.success(); stacks.merge(ids + dropped, in: roomId); return true
         }

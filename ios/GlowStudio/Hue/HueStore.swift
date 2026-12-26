@@ -191,7 +191,7 @@ final class HueStore: ObservableObject {
     private func scheduleFlush() {
         guard flushTask == nil else { return }
         flushTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 160_000_000)
+            try? await Task.sleep(nanoseconds: 250_000_000)
             self?.flush()
         }
     }
@@ -199,7 +199,11 @@ final class HueStore: ObservableObject {
         flushTask = nil
         if !bufLights.isEmpty {
             var l = lights, changed = false
-            for (id, v) in bufLights where l[id] != nil && l[id] != v && !recentlyTouched(id) { l[id] = v; changed = true }
+            // bare endringer du kan se: dynamiske scener sender små fargeendringer hele tiden, og hver av dem tegnet Hjem på nytt
+            for (id, v) in bufLights where !recentlyTouched(id) {
+                guard let old = l[id], old != v, Self.visiblyDifferent(old, v) else { continue }
+                l[id] = v; changed = true
+            }
             bufLights = [:]
             if changed { lights = l }
         }
@@ -215,6 +219,18 @@ final class HueStore: ObservableObject {
             bufBri = [:]
             if changed { groupBri = g }
         }
+    }
+
+    /// To lampetilstander som ser like ut på skjermen (bare små forskjeller i farge/lysstyrke) regnes som like.
+    static func visiblyDifferent(_ a: HueLight, _ b: HueLight) -> Bool {
+        if a.on != b.on || a.reachable != b.reachable || a.effect != b.effect { return true }
+        if abs(a.brightness - b.brightness) >= 1 { return true }
+        func q(_ c: Color) -> Int {
+            var r: CGFloat = 0, g: CGFloat = 0, bl: CGFloat = 0, al: CGFloat = 0
+            UIColor(c).getRed(&r, green: &g, blue: &bl, alpha: &al)
+            return Int(r * 40) * 10_000 + Int(g * 40) * 100 + Int(bl * 40)
+        }
+        return q(a.color) != q(b.color) || a != b && a.name != b.name
     }
 
     private func apply(_ d: [String: Any], type: String) {
@@ -271,7 +287,13 @@ final class HueStore: ObservableObject {
         lights[id]?.color = Color(hex: hex)
         lights[id]?.on = true
         let (x, y) = Generator.xy(hex)
-        send(id, ["color": ["xy": ["x": x, "y": y]], "on": ["on": true]])
+        var body: [String: Any] = ["color": ["xy": ["x": x, "y": y]], "on": ["on": true]]
+        // gradient-lamper (lysstriper o.l.) beholder ellers de gamle fargene sine – gi alle punktene samme farge
+        if let gp = lights[id]?.gradientPoints, gp >= 2 {
+            body["gradient"] = ["points": Array(repeating: ["color": ["xy": ["x": x, "y": y]]], count: min(5, gp))]
+            lights[id]?.gradient = []
+        }
+        send(id, body)
     }
 
     func setLight(_ id: String, mirek: Double) {
