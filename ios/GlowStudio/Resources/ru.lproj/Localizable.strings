@@ -811,3 +811,6 @@
 "Couldn’t make a 3D model from the photos. Try scanning slower, with more angles." = "Не удалось создать 3D-модель. Сканируйте медленнее и с разных углов.";
 "Not connected" = "Не подключено";
 "%lld not connected" = "%lld не подключено";
+"Unreachable" = "Недоступно";
+"%lld unreachable" = "%lld недоступно";
+"Automations" = "Автоматизации";

@@ -241,13 +241,15 @@ fun RoomScreen(store: HueStore, roomId: String, openLight: String? = null, openM
                             Icon(Symbols.light(l.archetype), null, tint = if (l.on) l.color else Color.White, modifier = Modifier.size(30.dp))
                             Spacer(Modifier.height(8.dp))
                             Text(l.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(if (!l.reachable) tr("Not connected") else if (l.on) "${l.brightness.toInt()} %" else tr("Off"), fontSize = 12.sp, color = Color.White.copy(alpha = 0.6f))
+                            Text(if (!l.reachable) tr("Unreachable") else if (l.on) "${l.brightness.toInt()} %" else tr("Off"), fontSize = 12.sp, color = Color.White.copy(alpha = 0.6f))
                         }
                         Box(Modifier.fillMaxWidth().padding(top = 10.dp).background(Color(0x0FFFFFFF)).padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
                             GlowSwitch(l.on, l.color) { store.toggleLight(l.id) }
                         }
                     }
                 }
+                // som i Hue-appen: automatiseringene som gjelder rommet, med av/på rett på raden
+                if (!selecting) item(span = { GridItemSpan(maxLineSpan) }) { RoomAutomations(store, r) }
             }
         }
     }

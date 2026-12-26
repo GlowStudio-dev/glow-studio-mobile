@@ -791,5 +791,8 @@
 "Down": "Ned",
 "All": "Alle",
 "Not connected": "Ikke tilkoblet",
-"%lld not connected": "%lld ikke tilkoblet"
+"%lld not connected": "%lld ikke tilkoblet",
+"Unreachable": "Kan ikke nås",
+"%lld unreachable": "%lld kan ikke nås",
+"Automations": "Automatiseringer"
 }

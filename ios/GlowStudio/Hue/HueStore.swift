@@ -218,7 +218,7 @@ final class HueStore: ObservableObject {
         if recentlyTouched(id) { return }
         switch d["type"] as? String {
         case "light" where type == "update":
-            guard var l = bufLights[id] ?? lights[id], l.reachable else { return }
+            guard var l = bufLights[id] ?? lights[id] else { return }
             if let on = (d["on"] as? [String: Any])?["on"] as? Bool { l.on = on }
             if let b = (d["dimming"] as? [String: Any])?["brightness"] as? Double { l.brightness = b }
             if let xy = (d["color"] as? [String: Any])?["xy"] as? [String: Any], let x = xy["x"] as? Double, let y = xy["y"] as? Double {
@@ -237,7 +237,6 @@ final class HueStore: ObservableObject {
             for (lid, l0) in lights where l0.device == dev {
                 var l = bufLights[lid] ?? l0
                 l.reachable = ok
-                if !ok { l.on = false }
                 bufLights[lid] = l
             }
             scheduleFlush()
@@ -456,7 +455,7 @@ final class HueStore: ObservableObject {
                     }
                 }
                 ls[id]?.powerup = l["powerup"] != nil
-                if let dev = ls[id]?.device, offline.contains(dev) { ls[id]?.reachable = false; ls[id]?.on = false }
+                if let dev = ls[id]?.device, offline.contains(dev) { ls[id]?.reachable = false }
             }
             self.lights = ls
             for g in groups {

@@ -324,7 +324,7 @@ class HueStore(app: Application) : AndroidViewModel(app) {
                     .mapNotNull { it.optJSONObject("owner")?.optString("rid") }.toSet()
                 offlineDevices = offline
                 val lights = l.await().associate { it.optString("id") to parseLight(it).let { pl -> devName[pl.id]?.let { n -> pl.copy(name = n) } ?: pl }
-                    .let { pl -> if (pl.device in offline) pl.copy(reachable = false, on = false) else pl } }
+                    .let { pl -> if (pl.device in offline) pl.copy(reachable = false) else pl } }
                 val gOn = mutableMapOf<String, Boolean>(); val gBri = mutableMapOf<String, Double>()
                 for (x in g.await()) {
                     gOn[x.optString("id")] = x.optJSONObject("on")?.optBoolean("on") == true
@@ -459,12 +459,12 @@ class HueStore(app: Application) : AndroidViewModel(app) {
                     offlineDevices = if (ok) offlineDevices - dev else offlineDevices + dev
                     st.lights.values.filter { it.device == dev }.forEach { l0 ->
                         val l = bufLights[l0.id] ?: l0
-                        bufLights[l0.id] = if (ok) l.copy(reachable = true) else l.copy(reachable = false, on = false)
+                        bufLights[l0.id] = l.copy(reachable = ok)
                     }
                     scheduleFlush()
                     if (ok) { refreshSoon?.cancel(); refreshSoon = viewModelScope.launch { delay(800); refresh() } }
                 }
-                "light" -> if (type == "update") (bufLights[id] ?: st.lights[id])?.takeIf { it.reachable }?.let { l ->
+                "light" -> if (type == "update") (bufLights[id] ?: st.lights[id])?.let { l ->
                     var n = l
                     d.optJSONObject("on")?.let { n = n.copy(on = it.optBoolean("on")) }
                     d.optJSONObject("dimming")?.let { n = n.copy(brightness = it.optDouble("brightness")) }

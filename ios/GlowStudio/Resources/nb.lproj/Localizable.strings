@@ -811,3 +811,6 @@
 "Couldn’t make a 3D model from the photos. Try scanning slower, with more angles." = "Fikk ikke laget en 3D-modell av bildene. Prøv å scanne saktere, fra flere vinkler.";
 "Not connected" = "Ikke tilkoblet";
 "%lld not connected" = "%lld ikke tilkoblet";
+"Unreachable" = "Kan ikke nås";
+"%lld unreachable" = "%lld kan ikke nås";
+"Automations" = "Automatiseringer";

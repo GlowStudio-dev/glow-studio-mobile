@@ -116,15 +116,17 @@ struct RoomCard: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(room.name).font(.title3.weight(.semibold)).lineLimit(1)
                         Group {
-                            if on {
+                            // som i Hue-appen: strømmen er slått av på bryteren → «Kan ikke nås»
+                            let gone = lights.filter { !$0.reachable }.count
+                            if !lights.isEmpty && gone == lights.count {
+                                Text(String(localized: "Unreachable"))
+                            } else if on {
                                 Text(lastScene.map { "\($0.name) · " } ?? "") + Text("\(Int(bri.rounded())) %")
                                     + Text(lit.count < lights.count ? " · " + String(localized: "\(lit.count) of \(lights.count) on") : "")
+                                    + Text(gone > 0 ? " · " + String(localized: "\(gone) unreachable") : "")
                             } else {
-                                // som i Hue-appen: strømmen er slått av på bryteren → «Ikke tilkoblet»
-                                let gone = lights.filter { !$0.reachable }.count
                                 Text(lights.isEmpty ? String(localized: "No lights")
-                                     : gone == lights.count ? String(localized: "Not connected")
-                                     : gone > 0 ? String(localized: "Off") + " · " + String(localized: "\(gone) not connected")
+                                     : gone > 0 ? String(localized: "Off") + " · " + String(localized: "\(gone) unreachable")
                                      : String(localized: "Off"))
                             }
                         }

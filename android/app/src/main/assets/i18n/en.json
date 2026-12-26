@@ -490,5 +490,8 @@
 "Down": "Down",
 "All": "All",
 "Not connected": "Not connected",
-"%lld not connected": "%lld not connected"
+"%lld not connected": "%lld not connected",
+"Unreachable": "Unreachable",
+"%lld unreachable": "%lld unreachable",
+"Automations": "Automations"
 }

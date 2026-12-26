@@ -811,3 +811,6 @@
 "Couldn’t make a 3D model from the photos. Try scanning slower, with more angles." = "No se pudo crear un modelo 3D. Escanea más despacio y desde más ángulos.";
 "Not connected" = "No conectada";
 "%lld not connected" = "%lld sin conexión";
+"Unreachable" = "Inaccesible";
+"%lld unreachable" = "%lld inaccesibles";
+"Automations" = "Automatizaciones";

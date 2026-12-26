@@ -791,5 +791,8 @@
 "Down": "Abajo",
 "All": "Todas",
 "Not connected": "No conectada",
-"%lld not connected": "%lld sin conexión"
+"%lld not connected": "%lld sin conexión",
+"Unreachable": "Inaccesible",
+"%lld unreachable": "%lld inaccesibles",
+"Automations": "Automatizaciones"
 }

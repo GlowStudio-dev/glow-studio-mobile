@@ -28,7 +28,7 @@ import no.hildrehyn.glowstudio.hue.*
 import no.hildrehyn.glowstudio.tr
 import java.text.DateFormatSymbols
 
-private fun kindIcon(k: ScheduleKind): ImageVector = when (k) {
+internal fun kindIcon(k: ScheduleKind): ImageVector = when (k) {
     ScheduleKind.SCENE -> Icons.Rounded.Image
     ScheduleKind.WAKE -> Icons.Rounded.WbTwilight
     ScheduleKind.SLEEP -> Icons.Rounded.Bedtime
@@ -43,7 +43,7 @@ private fun shortDays(): List<String> {
     return (0..6).map { w[(it + 1) % 7 + 1].trimEnd('.').replaceFirstChar { c -> c.uppercase() } }
 }
 
-private fun dayText(d: Set<Int>): String = when {
+internal fun dayText(d: Set<Int>): String = when {
     d.size == 7 -> tr("Every day")
     d == (0..4).toSet() -> tr("Weekdays")
     d == setOf(5, 6) -> tr("Weekends")

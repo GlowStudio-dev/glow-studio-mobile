@@ -617,3 +617,6 @@
 "Couldn’t make a 3D model from the photos. Try scanning slower, with more angles." = "Couldn’t make a 3D model from the photos. Try scanning slower, with more angles.";
 "Not connected" = "Not connected";
 "%lld not connected" = "%lld not connected";
+"Unreachable" = "Unreachable";
+"%lld unreachable" = "%lld unreachable";
+"Automations" = "Automations";
