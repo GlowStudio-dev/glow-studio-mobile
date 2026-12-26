@@ -17,6 +17,8 @@ object LampStacks {
         if (prefs != null) return
         prefs = ctx.getSharedPreferences("lamp_stacks", Context.MODE_PRIVATE)
         val o = runCatching { JSONObject(prefs!!.getString("stacks", "{}")!!) }.getOrDefault(JSONObject())
+        val d = runCatching { JSONObject(prefs!!.getString("dimmer", "{}")!!) }.getOrDefault(JSONObject())
+        dimmer.value = d.keys().asSequence().associateWith { k -> d.optJSONArray(k)?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty() }
         data.value = o.keys().asSequence().associateWith { k ->
             val a = o.optJSONArray(k) ?: JSONArray()
             (0 until a.length()).mapNotNull { i -> a.optJSONArray(i)?.let { g -> (0 until g.length()).map { g.optString(it) } } }
@@ -44,6 +46,20 @@ object LampStacks {
         list += group.toList()
         data.value = data.value + (room to list)
         save()
+    }
+
+    /** Hvilke lamper hovedbryteren i rommet dimmer (tomt = alle). */
+    val dimmer = MutableStateFlow<Map<String, List<String>>>(emptyMap())
+
+    fun dimmerIds(r: Room): List<String>? {
+        val ids = dimmer.value[r.id].orEmpty().filter { it in r.lightIds }
+        return if (ids.isEmpty() || ids.size == r.lightIds.size) null else ids
+    }
+
+    fun setDimmer(ids: List<String>, room: String) {
+        dimmer.value = dimmer.value + (room to ids)
+        val o = JSONObject(); dimmer.value.forEach { (k, v) -> o.put(k, JSONArray(v)) }
+        prefs?.edit()?.putString("dimmer", o.toString())?.apply()
     }
 
     fun split(ids: List<String>, room: String) {

@@ -14,6 +14,7 @@ struct RoomDetailView: View {
     @State private var selecting = false
     @State private var selected: Set<String> = []
     @State private var setSelected = false
+    @State private var dimmerSheet = false
     @State private var askNewScene = false
     @State private var newSceneName = ""
     @State private var sceneNote: String?
@@ -41,6 +42,13 @@ struct RoomDetailView: View {
                         Text(on ? String(localized: "\(lit.count) of \(lights.count) on") : String(localized: "\(lights.count) lights"))
                             .font(.subheadline).foregroundStyle(.secondary)
                         CardSlider(value: bri, on: on, colors: lit.map(\.color)) { v in bri = v; hue.setRoom(room, brightness: v) }
+                        Button { dimmerSheet = true } label: {
+                            let n = stacks.dimmerIds(room)?.count
+                            Label(n.map { String(localized: "Main slider: \($0) lights") } ?? String(localized: "Main slider: all lights"),
+                                  systemImage: "slider.horizontal.below.square.filled.and.square")
+                                .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        }
+                        .sheet(isPresented: $dimmerSheet) { MainDimmerSheet(room: room) }
                         Button { if pro.isPro { showMusic = true } else { showPro = true } } label: {
                             Label(music.running && music.roomId == room.id ? String(localized: "Music is on") : String(localized: "Music sync"),
                                   systemImage: "music.note")

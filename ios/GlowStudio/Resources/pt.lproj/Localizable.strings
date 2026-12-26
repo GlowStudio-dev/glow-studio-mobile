@@ -814,3 +814,9 @@
 "Unreachable" = "Inacessível";
 "%lld unreachable" = "%lld inacessível(eis)";
 "Automations" = "Automatizações";
+
+"All lights" = "Todas as luzes";
+"Main slider" = "Controlo principal";
+"Main slider: all lights" = "Controlo principal: todas as luzes";
+"Main slider: %lld lights" = "Controlo principal: %lld luzes";
+"Choose which lights change brightness when you drag the room slider. On and off still applies to the whole room." = "Escolha que luzes mudam de brilho quando arrasta o controlo da divisão. Ligar e desligar continua a aplicar-se a toda a divisão.";

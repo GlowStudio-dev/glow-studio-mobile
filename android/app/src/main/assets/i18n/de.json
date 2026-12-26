@@ -794,5 +794,10 @@
 "%lld not connected": "%lld nicht verbunden",
 "Unreachable": "Nicht erreichbar",
 "%lld unreachable": "%lld nicht erreichbar",
-"Automations": "Automationen"
+"Automations": "Automationen",
+"All lights": "Alle Lampen",
+"Main slider": "Hauptregler",
+"Main slider: all lights": "Hauptregler: alle Lampen",
+"Main slider: %lld lights": "Hauptregler: %lld Lampen",
+"Choose which lights change brightness when you drag the room slider. On and off still applies to the whole room.": "Wähle, welche Lampen ihre Helligkeit ändern, wenn du den Raumregler ziehst. Ein und Aus gilt weiterhin für den ganzen Raum."
 }

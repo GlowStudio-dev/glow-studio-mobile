@@ -620,3 +620,9 @@
 "Unreachable" = "Unreachable";
 "%lld unreachable" = "%lld unreachable";
 "Automations" = "Automations";
+
+"All lights" = "All lights";
+"Main slider" = "Main slider";
+"Main slider: all lights" = "Main slider: all lights";
+"Main slider: %lld lights" = "Main slider: %lld lights";
+"Choose which lights change brightness when you drag the room slider. On and off still applies to the whole room." = "Choose which lights change brightness when you drag the room slider. On and off still applies to the whole room.";

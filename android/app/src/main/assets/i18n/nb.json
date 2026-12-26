@@ -794,5 +794,10 @@
 "%lld not connected": "%lld ikke tilkoblet",
 "Unreachable": "Kan ikke nås",
 "%lld unreachable": "%lld kan ikke nås",
-"Automations": "Automatiseringer"
+"Automations": "Automatiseringer",
+"All lights": "Alle lamper",
+"Main slider": "Hovedbryteren",
+"Main slider: all lights": "Hovedbryteren: alle lamper",
+"Main slider: %lld lights": "Hovedbryteren: %lld lamper",
+"Choose which lights change brightness when you drag the room slider. On and off still applies to the whole room.": "Velg hvilke lamper som endrer lysstyrke når du drar i rommets hovedbryter. Av og på gjelder fortsatt hele rommet."
 }

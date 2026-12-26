@@ -31,6 +31,20 @@ final class LampStacks: ObservableObject {
         save()
     }
 
+    // MARK: hvilke lamper hovedbryteren i rommet skal dimme (tomt = alle)
+    @Published private var dimmer: [String: [String]] = (UserDefaults.standard.dictionary(forKey: "GlowMainDimmer") as? [String: [String]]) ?? [:]
+
+    /// Lampene hovedbryteren dimmer – nil når den dimmer alle.
+    func dimmerIds(_ room: HueRoom) -> [String]? {
+        let ids = (dimmer[room.id] ?? []).filter(room.lightIds.contains)
+        return ids.isEmpty || ids.count == room.lightIds.count ? nil : ids
+    }
+
+    func setDimmer(_ ids: [String], in roomId: String) {
+        dimmer[roomId] = ids
+        UserDefaults.standard.set(dimmer, forKey: "GlowMainDimmer")
+    }
+
     func split(_ ids: [String], in roomId: String) {
         data[roomId]?.removeAll { Set($0) == Set(ids) || !Set($0).isDisjoint(with: ids) && $0.count == ids.count }
         save()
@@ -121,5 +135,58 @@ struct LampStackTile: View {
             Button { open = true } label: { Label(String(localized: "Set all at once"), systemImage: "slider.horizontal.3") }
             Button(role: .destructive) { withAnimation { stacks.split(ids, in: roomId) } } label: { Label(String(localized: "Split the stack"), systemImage: "square.split.2x1") }
         }
+    }
+}
+
+
+/// Velg hvilke lamper hovedbryteren i rommet skal endre lysstyrken på.
+struct MainDimmerSheet: View {
+    @EnvironmentObject var hue: HueStore
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var stacks = LampStacks.shared
+    let room: HueRoom
+    @State private var chosen: Set<String> = []
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Button { chosen = Set(room.lightIds) } label: {
+                        HStack {
+                            Text(String(localized: "All lights"))
+                            Spacer()
+                            if chosen.count == room.lightIds.count { Image(systemName: "checkmark").foregroundStyle(Theme.accent) }
+                        }
+                    }
+                    ForEach(hue.lightsIn(room)) { l in
+                        Button {
+                            if chosen.contains(l.id) { if chosen.count > 1 { chosen.remove(l.id) } } else { chosen.insert(l.id) }
+                        } label: {
+                            HStack {
+                                Circle().fill(l.on ? l.color : .gray.opacity(0.4)).frame(width: 18, height: 18)
+                                Text(l.name)
+                                Spacer()
+                                if chosen.contains(l.id) { Image(systemName: "checkmark").foregroundStyle(Theme.accent) }
+                            }
+                        }
+                    }
+                } footer: {
+                    Text(String(localized: "Choose which lights change brightness when you drag the room slider. On and off still applies to the whole room."))
+                }
+            }
+            .foregroundStyle(.primary)
+            .navigationTitle(String(localized: "Main slider"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(String(localized: "Done")) {
+                        stacks.setDimmer(chosen.count == room.lightIds.count ? [] : Array(chosen), in: room.id)
+                        dismiss()
+                    }
+                }
+            }
+            .onAppear { chosen = Set(stacks.dimmerIds(room) ?? room.lightIds) }
+        }
+        .presentationDetents([.medium, .large])
     }
 }

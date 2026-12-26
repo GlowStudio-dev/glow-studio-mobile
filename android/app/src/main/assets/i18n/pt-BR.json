@@ -794,5 +794,10 @@
 "%lld not connected": "%lld não conectada(s)",
 "Unreachable": "Inacessível",
 "%lld unreachable": "%lld inacessível(eis)",
-"Automations": "Automações"
+"Automations": "Automações",
+"All lights": "Todas as luzes",
+"Main slider": "Controle principal",
+"Main slider: all lights": "Controle principal: todas as luzes",
+"Main slider: %lld lights": "Controle principal: %lld luzes",
+"Choose which lights change brightness when you drag the room slider. On and off still applies to the whole room.": "Escolha quais luzes mudam de brilho quando você arrasta o controle do cômodo. Ligar e desligar continua valendo para o cômodo inteiro."
 }

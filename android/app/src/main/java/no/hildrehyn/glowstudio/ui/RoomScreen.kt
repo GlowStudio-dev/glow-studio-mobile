@@ -54,6 +54,8 @@ fun RoomScreen(store: HueStore, roomId: String, openLight: String? = null, openM
     var selected by remember { mutableStateOf(setOf<String>()) }
     var multiSheet by remember { mutableStateOf<List<String>?>(null) }
     var stackMenu by remember { mutableStateOf<List<String>?>(null) }
+    var dimmerSheet by remember { mutableStateOf(false) }
+    if (dimmerSheet) MainDimmerDialog(r, lights) { dimmerSheet = false }
     var askNewScene by remember { mutableStateOf(false) }
     var newSceneName by remember { mutableStateOf("") }
     var sceneNote by remember { mutableStateOf<String?>(null) }
@@ -86,6 +88,12 @@ fun RoomScreen(store: HueStore, roomId: String, openLight: String? = null, openM
                             fontSize = 14.sp, color = Color.White.copy(alpha = 0.6f))
                         Spacer(Modifier.height(10.dp))
                         CardSlider(st.roomBri(r), on, colors = lights.filter { it.on }.map { it.color }) { store.setRoom(r, it) }
+                        val dimData by LampStacks.dimmer.collectAsState()
+                        val dimN = remember(dimData, r) { LampStacks.dimmerIds(r)?.size }
+                        androidx.compose.material3.TextButton(onClick = { dimmerSheet = true }) {
+                            Text(if (dimN != null) tr("Main slider: %lld lights", dimN) else tr("Main slider: all lights"),
+                                fontSize = 13.sp, color = Color.White.copy(alpha = 0.6f))
+                        }
                     }
                 }
                 if (scenes.isNotEmpty()) {

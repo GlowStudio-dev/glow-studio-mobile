@@ -504,6 +504,8 @@ class HueStore(app: Application) : AndroidViewModel(app) {
 
     /** Bridge tar ca. én gruppekommando i sekundet: første med en gang, så høyst én per 0,8 s med myk overgang. */
     fun setRoom(r: Room, brightness: Double) {
+        // du har valgt at hovedbryteren bare skal dimme noen av lampene
+        LampStacks.dimmerIds(r)?.let { only -> only.forEach { setLight(it, brightness) }; return }
         val g = r.grouped ?: return
         touch(listOf(g) + r.lightIds)
         val st = state.value
@@ -539,17 +541,22 @@ class HueStore(app: Application) : AndroidViewModel(app) {
 
     private val lightPending = mutableMapOf<String, JSONObject>()
     private val lightBusy = mutableSetOf<String>()
+    private val recentIds = mutableMapOf<String, Long>()
     private fun sendLight(id: String, body: JSONObject, every: Long = 110L) {
         touch(listOf(id))
         val c = client ?: return
         lightPending[id] = body
+        // flere lamper samtidig (stabel / «still inn flere»): del Bridgens ca. 10 kommandoer i sekundet mellom dem
+        val now = System.currentTimeMillis()
+        recentIds[id] = now
+        recentIds.entries.removeAll { now - it.value > 600 }
         if (id in lightBusy) return
         lightBusy += id
         viewModelScope.launch {
             while (true) {
                 val b = lightPending.remove(id) ?: break
                 runCatching { c.put("light", id, b) }
-                delay(every)
+                delay(maxOf(every, 100L * recentIds.size.coerceIn(1, 8)))
             }
             lightBusy -= id
         }

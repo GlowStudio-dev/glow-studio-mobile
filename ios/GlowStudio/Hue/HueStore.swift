@@ -281,13 +281,20 @@ final class HueStore: ObservableObject {
     /// Sender maks ca. 10 kommandoer i sekundet per lampe mens du drar (Bridge tåler ikke mer).
     private var pending: [String: [String: Any]] = [:]
     private var lastSent: [String: Date] = [:]
+    private var recentIds: [String: Date] = [:]
     private func send(_ id: String, _ body: [String: Any], every: Double = 0.1) {
         touch([id])
         guard !demo, let c = client else { return }
         let first = pending[id] == nil
         pending[id] = body
+        // styrer du flere lamper samtidig (stabel / «Still inn flere»), deles Bridgens ca. 10 kommandoer i sekundet
+        // mellom dem – ellers hoper kommandoene seg opp og lampene henger etter eller ikke følger med
+        let now = Date()
+        recentIds[id] = now
+        recentIds = recentIds.filter { now.timeIntervalSince($0.value) < 0.6 }
+        let gap = max(every, 0.1 * Double(min(8, max(1, recentIds.count))))
         guard first else { return }                 // en sending er allerede på vei: den tar med siste verdi
-        let wait = max(0, every - Date().timeIntervalSince(lastSent[id] ?? .distantPast))
+        let wait = max(0, gap - now.timeIntervalSince(lastSent[id] ?? .distantPast))
         Task { [weak self] in
             if wait > 0 { try? await Task.sleep(nanoseconds: UInt64(wait * 1e9)) }
             guard let self, let b = self.pending.removeValue(forKey: id) else { return }
@@ -609,6 +616,11 @@ final class HueStore: ObservableObject {
     }
 
     func setRoom(_ room: HueRoom, brightness: Double) {
+        // du har valgt at hovedbryteren bare skal dimme noen av lampene
+        if let only = LampStacks.shared.dimmerIds(room) {
+            for id in only { setLight(id, brightness: brightness) }
+            return
+        }
         roomHook?(room, nil, brightness)
         guard let g = room.groupedLight else { return }
         touch([g] + room.lightIds)
