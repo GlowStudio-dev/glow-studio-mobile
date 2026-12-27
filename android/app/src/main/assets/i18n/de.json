@@ -802,5 +802,6 @@
 "Choose which lights change brightness when you drag the room slider. On and off still applies to the whole room.": "Wähle, welche Lampen ihre Helligkeit ändern, wenn du den Raumregler ziehst. Ein und Aus gilt weiterhin für den ganzen Raum.",
 "Create scenes": "Szenen erstellen",
 "Effects": "Effekte",
-"Desert sand, spice orange and a hint of blue": "Wüstensand, Gewürzorange und ein Hauch Blau"
+"Desert sand, spice orange and a hint of blue": "Wüstensand, Gewürzorange und ein Hauch Blau",
+"Room and zones are saved as soon as you change them.": "Raum und Zonen werden sofort gespeichert, wenn du sie änderst."
 }

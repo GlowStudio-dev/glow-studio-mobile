@@ -296,6 +296,8 @@ struct LampEditSheet: View {
     let lightId: String
     @State private var name = ""
     @State private var note: String?
+    @State private var roomSel = ""
+    @State private var zoneSel = Set<String>()
 
     var body: some View {
         NavigationStack {
@@ -304,37 +306,57 @@ struct LampEditSheet: View {
                     TextField(String(localized: "Name"), text: $name)
                     Button(String(localized: "Save the name")) {
                         let n = name
-                        Task { do { try await hue.renameLight(lightId, to: n); Haptics.success(); note = String(localized: "Saved.") } catch { note = error.localizedDescription } }
+                        Task { do { try await hue.renameLight(lightId, to: n); saved() } catch { note = "⚠︎ " + error.localizedDescription } }
                     }.disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
-                Section(String(localized: "Room")) {
-                    let current = hue.roomOf(lightId)?.id
-                    Picker(String(localized: "Room"), selection: Binding(get: { current ?? "" }, set: { v in
-                        Task { do { try await hue.moveLight(lightId, toRoom: v.isEmpty ? nil : v); note = String(localized: "Saved.") } catch { note = error.localizedDescription } }
+                Section {
+                    // vises med en gang (før hoppet valget tilbake til appen hadde hentet fra Bridgen på nytt)
+                    Picker(String(localized: "Room"), selection: Binding(get: { roomSel }, set: { v in
+                        let old = roomSel; roomSel = v
+                        Task {
+                            do { try await hue.moveLight(lightId, toRoom: v.isEmpty ? nil : v); saved() }
+                            catch { roomSel = old; note = "⚠︎ " + error.localizedDescription }
+                        }
                     })) {
                         Text(String(localized: "Not in a room")).tag("")
                         ForEach(hue.rooms.filter { !$0.isZone }) { Text($0.name).tag($0.id) }
                     }
-                }
+                } header: { Text(String(localized: "Room")) }
                 let zones = hue.rooms.filter(\.isZone)
                 if !zones.isEmpty {
-                    Section(String(localized: "Zones")) {
+                    Section {
                         ForEach(zones) { z in
-                            Toggle(z.name, isOn: Binding(get: { z.lightIds.contains(lightId) }, set: { v in
-                                Task { do { try await hue.setInZone(lightId, zone: z.id, member: v) } catch { note = error.localizedDescription } }
+                            Toggle(z.name, isOn: Binding(get: { zoneSel.contains(z.id) }, set: { v in
+                                if v { zoneSel.insert(z.id) } else { zoneSel.remove(z.id) }
+                                Task {
+                                    do { try await hue.setInZone(lightId, zone: z.id, member: v); saved() }
+                                    catch { if v { zoneSel.remove(z.id) } else { zoneSel.insert(z.id) }; note = "⚠︎ " + error.localizedDescription }
+                                }
                             }))
                         }
-                    }
+                    } header: { Text(String(localized: "Zones")) }
+                    footer: { Text(String(localized: "Room and zones are saved as soon as you change them.")) }
                 }
                 Section { Button(String(localized: "Blink to find")) { hue.identify(lightId) } }
-                if let note { Section { Text(note).font(.footnote) } }
+                if let note {
+                    Section {
+                        if note.hasPrefix("⚠︎ ") { Label(String(note.dropFirst(2)), systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(.orange) }
+                        else { Label(note, systemImage: "checkmark.circle.fill").font(.footnote).foregroundStyle(.green) }
+                    }
+                }
             }
             .navigationTitle(hue.lights[lightId]?.name ?? "")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button(String(localized: "Done")) { dismiss() } } }
-            .onAppear { name = hue.lights[lightId]?.name ?? "" }
+            .onAppear {
+                name = hue.lights[lightId]?.name ?? ""
+                roomSel = hue.roomOf(lightId)?.id ?? ""
+                zoneSel = Set(hue.rooms.filter { $0.isZone && $0.lightIds.contains(lightId) }.map(\.id))
+            }
         }
     }
+
+    private func saved() { Haptics.success(); note = String(localized: "Saved.") }
 }
 
 /// Nytt eller eksisterende rom / sone: navn, type og lamper. Kan slettes.
@@ -613,10 +635,20 @@ enum HomeBackground {
     /// Leses fra disk én gang og huskes – før ble bildet lest og pakket ut ved hver tegning av Hjem (hakking).
     private static var cache: (loaded: Bool, img: UIImage?) = (false, nil)
     static var image: UIImage? {
-        if !cache.loaded { cache = (true, UIImage(contentsOfFile: file.path)?.preparingForDisplay()) }
+        // skalert ned til skjermstørrelse: et fullt kamerabilde (12 MP ≈ 48 MB i minnet) bak glasskortene gjorde Hjem tregt
+        if !cache.loaded { cache = (true, UIImage(contentsOfFile: file.path).map(downscaled)) }
         return cache.img
     }
     /// Si fra til Hjem at bildet er byttet (Hjem tegnes ikke på nytt av seg selv lenger, så det kom først etter omstart).
+    private static func downscaled(_ img: UIImage) -> UIImage {
+        let maxSide: CGFloat = 1400
+        let w = img.size.width, h = img.size.height, k = min(1, maxSide / max(w, h, 1))
+        guard k < 1 else { return img.preparingForDisplay() ?? img }
+        let size = CGSize(width: (w * k).rounded(), height: (h * k).rounded())
+        let fmt = UIGraphicsImageRendererFormat.default(); fmt.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: fmt).image { _ in img.draw(in: CGRect(origin: .zero, size: size)) }
+    }
+
     static func invalidate() {
         cache = (false, nil)
         UserDefaults.standard.set(UserDefaults.standard.integer(forKey: "GlowBGVersion") + 1, forKey: "GlowBGVersion")

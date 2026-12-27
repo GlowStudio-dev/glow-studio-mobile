@@ -711,6 +711,8 @@ class HueStore(app: Application) : AndroidViewModel(app) {
         val last = alike.getLong("last", 0L); val now = System.currentTimeMillis()
         val mine = SceneSaveMark.at > last && now - SceneSaveMark.at < 60_000     // du lagret nettopp en scene her: med en gang
         if (!mine && now - last < 60_000) return
+        // tell også runder uten endringer – ellers sammenlignes alle scenene på nytt ved hver henting (små hakk)
+        alike.edit().putLong("last", now).apply()
         val snap = runCatching { JSONObject(alike.getString("snap", "{}") ?: "{}") }.getOrDefault(JSONObject())
         val snapshot = snap.keys().asSequence().associateWith { snap.optString(it) }
         val used = state.value.scenes.associate { it.id to it.lastUsed }

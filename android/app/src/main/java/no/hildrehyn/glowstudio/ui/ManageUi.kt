@@ -331,7 +331,11 @@ fun LampEditDialog(store: HueStore, id: String, onDone: () -> Unit) {
     val l = st.lights[id] ?: return onDone()
     var name by remember { mutableStateOf(l.name) }
     var note by remember { mutableStateOf<String?>(null) }
-    val current = st.roomOf(id)?.id
+    // valgene vises med en gang (før hoppet de tilbake til appen hadde hentet fra Bridgen på nytt)
+    var current by remember { mutableStateOf(st.roomOf(id)?.id) }
+    var inZones by remember { mutableStateOf(st.rooms.filter { it.isZone && id in it.lightIds }.map { it.id }.toSet()) }
+    fun move(r: String?) { val old = current; current = r
+        store.moveLight(id, r) { ok -> if (!ok) current = old; note = if (ok) tr("Saved.") else tr("Could not save") } }
     AlertDialog(onDismissRequest = onDone, title = { Text(l.name) },
         text = {
             Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -341,9 +345,9 @@ fun LampEditDialog(store: HueStore, id: String, onDone: () -> Unit) {
                 }
                 Text(tr("Room"), fontWeight = FontWeight.SemiBold)
                 (listOf<Room?>(null) + st.rooms.filter { !it.isZone }).forEach { r ->
-                    Row(Modifier.fillMaxWidth().clickable { store.moveLight(id, r?.id) { ok -> note = if (ok) tr("Saved.") else tr("Could not save") } },
+                    Row(Modifier.fillMaxWidth().clickable { move(r?.id) },
                         verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(current == r?.id, { store.moveLight(id, r?.id) { ok -> note = if (ok) tr("Saved.") else tr("Could not save") } })
+                        RadioButton(current == r?.id, { move(r?.id) })
                         Text(r?.name ?: tr("Not in a room"))
                     }
                 }
@@ -352,14 +356,19 @@ fun LampEditDialog(store: HueStore, id: String, onDone: () -> Unit) {
                     Text(tr("Zones"), fontWeight = FontWeight.SemiBold)
                     zones.forEach { z ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(id in z.lightIds, { on -> store.setInZone(id, z.id, on) { ok ->
-                                note = if (ok) tr("Saved.") else tr("A zone needs at least one light. Delete the zone instead.") } })
+                            Checkbox(z.id in inZones, { on ->
+                                inZones = if (on) inZones + z.id else inZones - z.id
+                                store.setInZone(id, z.id, on) { ok ->
+                                    if (!ok) inZones = if (on) inZones - z.id else inZones + z.id
+                                    note = if (ok) tr("Saved.") else tr("A zone needs at least one light. Delete the zone instead.") } })
                             Text(z.name)
                         }
                     }
                 }
+                Text(tr("Room and zones are saved as soon as you change them."), fontSize = 12.sp, color = Dim)
                 TextButton({ store.identify(id) }) { Text(tr("Blink to find")) }
-                note?.let { Text(it, fontSize = 12.sp, color = Dim) }
+                note?.let { Text((if (it == tr("Saved.")) "✓ " else "⚠ ") + it, fontSize = 13.sp,
+                    color = if (it == tr("Saved.")) Color(0xFF4ADE80) else Color(0xFFFFA94D)) }
             }
         },
         confirmButton = { TextButton(onDone) { Text(tr("Done")) } })

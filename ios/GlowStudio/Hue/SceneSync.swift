@@ -122,6 +122,9 @@ extension HueStore {
         let saved = UserDefaults.standard.double(forKey: "GlowSceneSavedAt")
         let mine = saved > last && now - saved < 60          // du lagret nettopp en scene her: gjør de like med en gang
         if !mine && now - last < 60 { return }
+        // tell også runder uten endringer – før ble alle scenene sammenlignet på nytt ved hver henting fra Bridgen,
+        // på hovedtråden, og det ga små hakk på Hjem nå og da
+        UserDefaults.standard.set(now, forKey: "GlowAlikeLast")
         let snap = UserDefaults.standard.dictionary(forKey: "GlowAlikeSnap") as? [String: String] ?? [:]
         let used = Dictionary(uniqueKeysWithValues: scenes.map { ($0.id, $0.lastUsed) })
         let caps = lights.mapValues { ($0.hasColor, $0.hasCT) }
