@@ -309,6 +309,7 @@ final class HueStore: ObservableObject {
     private var lastSent: [String: Date] = [:]
     private var recentIds: [String: Date] = [:]
     private var sending = Set<String>()
+    private var nextSlot = Date.distantPast
     private func send(_ id: String, _ body: [String: Any], every: Double = 0.1) {
         touch([id])
         guard !demo, let c = client else { return }
@@ -330,11 +331,19 @@ final class HueStore: ObservableObject {
                 let wait = max(0, gap - Date().timeIntervalSince(self.lastSent[id] ?? .distantPast))
                 if wait > 0 { try? await Task.sleep(nanoseconds: UInt64(wait * 1e9)) }
                 guard let b = self.pending.removeValue(forKey: id) else { return }
+                // felles kø for alle lamper: høyst ca. 10 beskjeder i sekundet til Bridgen, jevnt fordelt.
+                // Før gikk 10 lamper ut samtidig – Bridgen avviste noen, og de lampene fikk aldri ny styrke.
+                let slot = max(Date(), self.nextSlot)
+                self.nextSlot = slot.addingTimeInterval(0.1)
+                let until = slot.timeIntervalSinceNow
+                if until > 0 { try? await Task.sleep(nanoseconds: UInt64(until * 1e9)) }
                 self.lastSent[id] = Date()
                 for attempt in 0..<4 {
                     if (try? await c.put("light", id, b)) != nil { break }
                     if self.pending[id] != nil { break }            // du har valgt noe nytt – det sendes i neste runde
                     try? await Task.sleep(nanoseconds: UInt64(300_000_000 * (attempt + 1)))
+                    let again = max(Date(), self.nextSlot); self.nextSlot = again.addingTimeInterval(0.1)
+                    if again.timeIntervalSinceNow > 0 { try? await Task.sleep(nanoseconds: UInt64(again.timeIntervalSinceNow * 1e9)) }
                 }
             }
         }
@@ -700,7 +709,7 @@ final class HueStore: ObservableObject {
             // Bridge skalerer lampene i gruppen (forskjellene blir stående, f.eks. Gang 25 % og Stue 34 %).
             // Når du har sluppet: gi alle lampene i rommet/sonen den samme styrken du valgte.
             guard let self else { return }
-            for id in ids where self.lights[id]?.on == true { self.send(id, ["dimming": ["brightness": max(1, last)]]) }
+            for id in ids { self.send(id, ["dimming": ["brightness": max(1, last)], "on": ["on": true]]) }
         }
     }
     private var groupPending: [String: Double] = [:]

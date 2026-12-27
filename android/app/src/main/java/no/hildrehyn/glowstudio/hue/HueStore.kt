@@ -549,7 +549,7 @@ class HueStore(app: Application) : AndroidViewModel(app) {
             }
             groupBusy -= g
             // Bridge skalerer lampene i gruppen (forskjellene blir stående). Når du har sluppet: samme styrke på alle.
-            ids.filter { state.value.lights[it]?.on == true }.forEach { sendLight(it, json("dimming" to json("brightness" to max(1.0, last)))) }
+            ids.forEach { sendLight(it, json("dimming" to json("brightness" to max(1.0, last)), "on" to json("on" to true))) }
         }
     }
 
@@ -564,6 +564,7 @@ class HueStore(app: Application) : AndroidViewModel(app) {
     private val lightPending = mutableMapOf<String, JSONObject>()
     private val lightBusy = mutableSetOf<String>()
     private val recentIds = mutableMapOf<String, Long>()
+    private var nextSlot = 0L
     private fun sendLight(id: String, body: JSONObject, every: Long = 110L) {
         touch(listOf(id))
         val c = client ?: return
@@ -577,8 +578,12 @@ class HueStore(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             while (true) {
                 val b = lightPending.remove(id) ?: break
-                // Bridge kan avvise kommandoer når mange lamper styres samtidig – prøv igjen, ellers blir én lampe stående
+                // felles kø for alle lamper: høyst ca. 10 beskjeder i sekundet, jevnt fordelt (før gikk mange ut samtidig
+                // og Bridgen avviste noen). Prøv igjen hvis en likevel avvises.
                 for (attempt in 0 until 4) {
+                    val now = System.currentTimeMillis()
+                    val slot = maxOf(now, nextSlot); nextSlot = slot + 100
+                    if (slot > now) delay(slot - now)
                     if (runCatching { c.put("light", id, b) }.isSuccess) break
                     delay(300L * (attempt + 1))
                     if (id in lightPending) break
