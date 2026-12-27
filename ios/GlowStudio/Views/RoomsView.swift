@@ -48,8 +48,14 @@ struct RoomsView: View {
                 // eget bakgrunnsbilde på Hjem (Innstillinger → Utseende), som på PC-en
                 let _ = bgVersion                       // tegn på nytt når du har valgt et nytt bilde
                 if let img = HomeBackground.image {
-                    Image(uiImage: img).resizable().scaledToFill().ignoresSafeArea().opacity(0.35)
-                        .overlay(LinearGradient(colors: [.black.opacity(0.2), .black.opacity(0.75)], startPoint: .top, endPoint: .bottom).ignoresSafeArea())
+                    // låst til hele skjermen: før fulgte bildet området under tittelen, og flyttet seg når «Hjem» krympet ved blaing
+                    GeometryReader { g in
+                        Image(uiImage: img).resizable().scaledToFill()
+                            .frame(width: g.size.width, height: g.size.height).clipped().opacity(0.35)
+                            .overlay(LinearGradient(colors: [.black.opacity(0.2), .black.opacity(0.75)], startPoint: .top, endPoint: .bottom))
+                    }
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
                 }
             }
             .glowPage(hue.glowColors)
