@@ -689,12 +689,18 @@ final class HueStore: ObservableObject {
         guard !groupBusy.contains(g) else { return }
         groupBusy.insert(g)
         Task { [weak self] in
+            var last = brightness
             while let self, let b = self.groupPending.removeValue(forKey: g) {
+                last = b
                 try? await c.put("grouped_light", g, ["dimming": ["brightness": max(1, b)], "on": ["on": true],
                                                       "dynamics": ["duration": 400]])
                 try? await Task.sleep(nanoseconds: 500_000_000)
             }
             self?.groupBusy.remove(g)
+            // Bridge skalerer lampene i gruppen (forskjellene blir stående, f.eks. Gang 25 % og Stue 34 %).
+            // Når du har sluppet: gi alle lampene i rommet/sonen den samme styrken du valgte.
+            guard let self else { return }
+            for id in ids where self.lights[id]?.on == true { self.send(id, ["dimming": ["brightness": max(1, last)]]) }
         }
     }
     private var groupPending: [String: Double] = [:]

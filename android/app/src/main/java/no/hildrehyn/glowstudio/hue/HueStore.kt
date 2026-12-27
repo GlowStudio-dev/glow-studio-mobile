@@ -540,12 +540,16 @@ class HueStore(app: Application) : AndroidViewModel(app) {
         if (g in groupBusy) return
         groupBusy += g
         viewModelScope.launch {
+            var last = brightness
             while (true) {
                 val b = groupPending.remove(g) ?: break
+                last = b
                 runCatching { c.put("grouped_light", g, json("dimming" to json("brightness" to max(1.0, b)), "on" to json("on" to true), "dynamics" to json("duration" to 400))) }
                 delay(500)
             }
             groupBusy -= g
+            // Bridge skalerer lampene i gruppen (forskjellene blir stående). Når du har sluppet: samme styrke på alle.
+            ids.filter { state.value.lights[it]?.on == true }.forEach { sendLight(it, json("dimming" to json("brightness" to max(1.0, last)))) }
         }
     }
 
