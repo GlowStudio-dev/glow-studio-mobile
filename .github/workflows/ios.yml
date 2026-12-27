@@ -58,10 +58,18 @@ jobs:
           cd ios
           xcodebuild -project GlowStudio.xcodeproj -scheme GlowStudio -configuration Release \
             -destination 'generic/platform=iOS' -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" HUE_CLIENT_SECRET="$HUE_CLIENT_SECRET" build | tee build.log | xcpretty
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) GLOW_UNLOCKED' \
+            HUE_CLIENT_SECRET="$HUE_CLIENT_SECRET" build | tee build.log | xcpretty
           grep -q "BUILD SUCCEEDED" build.log || { grep -E "error:" build.log | head -40; exit 1; }
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/GlowStudio.app Payload/
+          # samme som Codemagic: tillatelsen til Apple Hjem (HomeKit) må ligge i app-fila før Sideloadly signerer
+          printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?>' \
+            '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">' \
+            '<plist version="1.0"><dict><key>com.apple.developer.homekit</key><true/></dict></plist>' > adhoc.entitlements
+          codesign -f -s - --entitlements adhoc.entitlements Payload/GlowStudio.app
+          codesign -d --entitlements :- Payload/GlowStudio.app | grep -q homekit && echo "HomeKit-tillatelse: med"
           zip -qry GlowStudio-usignert.ipa Payload
       - uses: actions/upload-artifact@v4
         with:
@@ -72,7 +80,7 @@ jobs:
   screens:
     # Skjermbilder fra simulatoren i demomodus, så utseendet kan sjekkes uten Mac. Legges i grenen «screens».
     # Mac-minutter er dyre: kjøres bare når det bes om (knappen «Run workflow») eller «[skjerm]» står i commit-meldingen.
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[skjerm]')
+    if: contains(github.event.head_commit.message, '[skjerm]')
     needs: build
     runs-on: macos-latest
     env:
