@@ -392,6 +392,22 @@ extension HueStore {
     }
 
     // MARK: kopier scene til et annet rom
+    /// Bridge krever at paletten har alle tre listene (farge, lysstyrke, hvit) – også når en er tom –
+    /// og at hver farge har lysstyrke. Ellers avvises hele scenen («missing dimming, color_temperature»).
+    static func cleanPalette(_ pal: [String: Any]) -> [String: Any]? {
+        let colors: [[String: Any]] = (pal["color"] as? [[String: Any]] ?? []).compactMap { c in
+            guard let col = c["color"] else { return nil }
+            return ["color": col, "dimming": c["dimming"] ?? ["brightness": 70.0]]
+        }
+        let cts: [[String: Any]] = (pal["color_temperature"] as? [[String: Any]] ?? []).compactMap { c in
+            guard let ct = c["color_temperature"] else { return nil }
+            return ["color_temperature": ct, "dimming": c["dimming"] ?? ["brightness": 70.0]]
+        }
+        guard !colors.isEmpty || !cts.isEmpty else { return nil }
+        let dim = (pal["dimming"] as? [[String: Any]]).flatMap { $0.isEmpty ? nil : $0 } ?? [["brightness": 70.0]]
+        return ["color": colors, "color_temperature": cts, "dimming": dim]
+    }
+
     func copyScene(_ s: HueScene, to room: HueRoom) async throws {
         let targets = lightsIn(room).sorted { $0.name < $1.name }
         guard !targets.isEmpty else { throw HueError.bad(String(localized: "The room has no lights.")) }
@@ -422,10 +438,8 @@ extension HueStore {
         }
         var body: [String: Any] = ["type": "scene", "metadata": ["name": String(s.name.prefix(32))],
                                    "group": ["rid": room.id, "rtype": room.isZone ? "zone" : "room"], "actions": actions]
-        if let pal = raw["palette"] as? [String: Any] {
-            var p: [String: Any] = [:]
-            for k in ["color", "color_temperature", "dimming"] { if let v = pal[k] as? [Any], !v.isEmpty { p[k] = v } }
-            if !p.isEmpty { body["palette"] = p; body["speed"] = raw["speed"] ?? 0.4 }
+        if let pal = raw["palette"] as? [String: Any], let p = Self.cleanPalette(pal) {
+            body["palette"] = p; body["speed"] = raw["speed"] ?? 0.4
         }
         _ = try await c.post("scene", body)
         await refresh()

@@ -29,7 +29,11 @@ struct ScenesView: View {
                     .buttonStyle(PressableStyle())
 
                     if !keepAlike && !hue.sceneConflicts.isEmpty { conflicts }
-                    if let m = fixedMessage { Label(m, systemImage: "checkmark.circle.fill").font(.footnote).foregroundStyle(.green) }
+                    if let m = fixedMessage {
+                        // feil vises som feil (oransje), ikke med grønn hake
+                        if m.hasPrefix("⚠︎ ") { Label(String(m.dropFirst(2)), systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(.orange) }
+                        else { Label(m, systemImage: "checkmark.circle.fill").font(.footnote).foregroundStyle(.green) }
+                    }
 
                     ForEach(hue.rooms) { room in
                         let q = query.trimmingCharacters(in: .whitespaces)

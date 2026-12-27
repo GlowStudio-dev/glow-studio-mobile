@@ -6,6 +6,7 @@ struct RoomsView: View {
     @EnvironmentObject var music: MusicSync
     @EnvironmentObject var apple: AppleHomeStore
     @State private var showScenes = false
+    @AppStorage("GlowBGVersion") private var bgVersion = 0
     @State private var adding: AddDevicesView.Kind?
 
     private var realRooms: [HueRoom] { hue.rooms.filter { !$0.isZone } }
@@ -45,6 +46,7 @@ struct RoomsView: View {
             }
             .background {
                 // eget bakgrunnsbilde på Hjem (Innstillinger → Utseende), som på PC-en
+                let _ = bgVersion                       // tegn på nytt når du har valgt et nytt bilde
                 if let img = HomeBackground.image {
                     Image(uiImage: img).resizable().scaledToFill().ignoresSafeArea().opacity(0.35)
                         .overlay(LinearGradient(colors: [.black.opacity(0.2), .black.opacity(0.75)], startPoint: .top, endPoint: .bottom).ignoresSafeArea())

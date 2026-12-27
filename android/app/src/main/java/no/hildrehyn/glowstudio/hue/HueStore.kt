@@ -856,7 +856,7 @@ class HueStore(app: Application) : AndroidViewModel(app) {
                         val np = JSONObject(pal.toString())
                         np.put("color", JSONArray(xys.take(9)))
                         if (bris.isNotEmpty()) np.put("dimming", JSONArray().put(JSONObject().put("brightness", bris.average())))
-                        body.put("palette", np)
+                        body.put("palette", cleanPalette(np) ?: np)
                     }
                 }
                 c.put("scene", s.id, body)

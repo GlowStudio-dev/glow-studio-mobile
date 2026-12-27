@@ -822,3 +822,6 @@
 "Choose which lights change brightness when you drag the room slider. On and off still applies to the whole room." = "Wähle, welche Lampen ihre Helligkeit ändern, wenn du den Raumregler ziehst. Ein und Aus gilt weiterhin für den ganzen Raum.";
 "Create scenes" = "Szenen erstellen";
 "Effects" = "Effekte";
+"Couldn't copy the scene: " = "Szene konnte nicht kopiert werden: ";
+"Couldn't save the scene: " = "Szene konnte nicht gespeichert werden: ";
+"Desert sand, spice orange and a hint of blue" = "Wüstensand, Gewürzorange und ein Hauch Blau";

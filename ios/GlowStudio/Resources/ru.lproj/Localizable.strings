@@ -822,3 +822,6 @@
 "Choose which lights change brightness when you drag the room slider. On and off still applies to the whole room." = "Выберите, какие лампы меняют яркость, когда вы двигаете регулятор комнаты. Включение и выключение по-прежнему действует на всю комнату.";
 "Create scenes" = "Создать сцены";
 "Effects" = "Эффекты";
+"Couldn't copy the scene: " = "Не удалось скопировать сцену: ";
+"Couldn't save the scene: " = "Не удалось сохранить сцену: ";
+"Desert sand, spice orange and a hint of blue" = "Песок пустыни, пряный оранжевый и капля синего";

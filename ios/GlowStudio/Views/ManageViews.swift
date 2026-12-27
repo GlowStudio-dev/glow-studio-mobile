@@ -422,12 +422,12 @@ struct SceneMenuItems: View {
         Button { renaming = scene } label: { Label(String(localized: "Rename"), systemImage: "pencil") }
         if let room = hue.rooms.first(where: { $0.id == scene.groupId }) {
             Button {
-                Task { do { try await hue.updateScene(scene, room: room); note = String(localized: "Saved «\(scene.name)».") } catch { note = error.localizedDescription } }
+                Task { do { try await hue.updateScene(scene, room: room); note = String(localized: "Saved «\(scene.name)».") } catch { note = "⚠︎ " + String(localized: "Couldn't save the scene: ") + error.localizedDescription } }
             } label: { Label(String(localized: "Save the lights as they are now"), systemImage: "square.and.arrow.down") }
         }
         Menu {
             ForEach(hue.rooms.filter { $0.id != scene.groupId }) { r in
-                Button(r.name) { Task { do { try await hue.copyScene(scene, to: r); note = String(localized: "«\(scene.name)» was added to \(r.name).") } catch { note = error.localizedDescription } } }
+                Button(r.name) { Task { do { try await hue.copyScene(scene, to: r); note = String(localized: "«\(scene.name)» was added to \(r.name).") } catch { note = "⚠︎ " + String(localized: "Couldn't copy the scene: ") + error.localizedDescription } } }
             }
             Divider()
             Button(String(localized: "All rooms")) { Task { let n = await hue.copySceneEverywhere(scene); note = String(localized: "Added to \(n) rooms.") } }
@@ -616,7 +616,11 @@ enum HomeBackground {
         if !cache.loaded { cache = (true, UIImage(contentsOfFile: file.path)?.preparingForDisplay()) }
         return cache.img
     }
-    static func invalidate() { cache = (false, nil) }
+    /// Si fra til Hjem at bildet er byttet (Hjem tegnes ikke på nytt av seg selv lenger, så det kom først etter omstart).
+    static func invalidate() {
+        cache = (false, nil)
+        UserDefaults.standard.set(UserDefaults.standard.integer(forKey: "GlowBGVersion") + 1, forKey: "GlowBGVersion")
+    }
 }
 
 struct AppearanceSection: View {

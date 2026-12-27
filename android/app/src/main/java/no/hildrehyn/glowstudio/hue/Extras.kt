@@ -311,10 +311,8 @@ fun HueStore.copyScene(s: Scene, to: Room, done: (Boolean) -> Unit) {
             }
             val body = json("type" to "scene", "metadata" to json("name" to s.name.take(32)),
                 "group" to json("rid" to to.id, "rtype" to if (to.isZone) "zone" else "room"), "actions" to actions)
-            raw.optJSONObject("palette")?.let { pal ->
-                val p = JSONObject()
-                for (k in listOf("color", "color_temperature", "dimming")) pal.optJSONArray(k)?.takeIf { it.length() > 0 }?.let { p.put(k, it) }
-                if (p.length() > 0) { body.put("palette", p); body.put("speed", raw.optDouble("speed", 0.4)) }
+            raw.optJSONObject("palette")?.let { cleanPalette(it) }?.let { p ->
+                body.put("palette", p); body.put("speed", raw.optDouble("speed", 0.4))
             }
             c.post("scene", body)
         }.isSuccess
@@ -460,3 +458,17 @@ fun HueStore.renameLight(id: String, name: String, done: (Boolean) -> Unit) {
 }
 
 fun HueState.roomOf(lightId: String) = rooms.firstOrNull { !it.isZone && lightId in it.lightIds }
+
+
+/** Bridge krever at paletten har alle tre listene (farge, lysstyrke, hvit) – også når en er tom – og at hver farge
+ *  har lysstyrke. Ellers avvises hele scenen («missing dimming, color_temperature»). */
+fun cleanPalette(pal: JSONObject): JSONObject? {
+    val colors = JSONArray(); val cts = JSONArray()
+    pal.optJSONArray("color")?.let { a -> for (i in 0 until a.length()) a.optJSONObject(i)?.let { c ->
+        c.opt("color")?.let { colors.put(JSONObject().put("color", it).put("dimming", c.optJSONObject("dimming") ?: JSONObject().put("brightness", 70.0))) } } }
+    pal.optJSONArray("color_temperature")?.let { a -> for (i in 0 until a.length()) a.optJSONObject(i)?.let { c ->
+        c.opt("color_temperature")?.let { cts.put(JSONObject().put("color_temperature", it).put("dimming", c.optJSONObject("dimming") ?: JSONObject().put("brightness", 70.0))) } } }
+    if (colors.length() == 0 && cts.length() == 0) return null
+    val dim = pal.optJSONArray("dimming")?.takeIf { it.length() > 0 } ?: JSONArray().put(JSONObject().put("brightness", 70.0))
+    return JSONObject().put("color", colors).put("color_temperature", cts).put("dimming", dim)
+}

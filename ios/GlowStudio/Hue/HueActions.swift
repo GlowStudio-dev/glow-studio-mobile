@@ -101,7 +101,7 @@ extension HueStore {
                 var np = pal
                 np["color"] = Array(xys.prefix(9))
                 if !bris.isEmpty { np["dimming"] = [["brightness": bris.reduce(0, +) / Double(bris.count)]] }
-                body["palette"] = np
+                body["palette"] = Self.cleanPalette(np) ?? np
             }
         }
         try await c.put("scene", s.id, body)
