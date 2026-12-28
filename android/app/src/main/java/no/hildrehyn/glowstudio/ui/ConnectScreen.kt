@@ -47,12 +47,22 @@ fun ConnectScreen(store: HueStore) {
         error = null
         repeat(15) {
             if (!isActive) return@LaunchedEffect
-            try {
-                val info = HueClient.pair(ip, Build.MODEL ?: "android")
-                store.connect(info); pairing = null; return@LaunchedEffect
+            val info = try {
+                HueClient.pair(ip, Build.MODEL ?: "android")
             } catch (e: HueException) {
                 if (e.message != "button") { error = e.message; pairing = null; return@LaunchedEffect }
-            } catch (e: Exception) { error = tr("Could not reach the Bridge."); pairing = null; return@LaunchedEffect }
+                null
+            } catch (e: Exception) {
+                // vis hva som faktisk gikk galt (før: alltid «når ikke Bridgen», også når feilen var noe annet)
+                error = tr("Could not reach the Bridge.") + "\n(" + (e.message ?: e.javaClass.simpleName) + ")"
+                pairing = null; return@LaunchedEffect
+            }
+            if (info != null) {
+                try { store.connect(info) } catch (e: Exception) {
+                    error = (e.message ?: e.javaClass.simpleName); pairing = null; return@LaunchedEffect
+                }
+                pairing = null; return@LaunchedEffect
+            }
             delay(2000)
         }
         error = tr("Timed out. Press the button and try again."); pairing = null
