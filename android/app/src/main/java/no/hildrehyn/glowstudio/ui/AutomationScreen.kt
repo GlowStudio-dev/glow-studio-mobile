@@ -62,6 +62,8 @@ fun AutomationScreen(store: HueStore) {
     var busyRoom by remember { mutableStateOf<String?>(null) }
     var daylightTick by remember { mutableIntStateOf(0) }
     var showTimer by remember { mutableStateOf(false) }
+    var sunNew by remember { mutableStateOf(false) }
+    if (sunNew) SunAutomationDialog(store, null) { sunNew = false }
     var timerRoom by remember { mutableStateOf<String?>(null) }
     var timerMinutes by remember { mutableIntStateOf(30) }
     suspend fun reload() { loading = true; schedules = store.loadSchedules(); loading = false }
@@ -80,6 +82,7 @@ fun AutomationScreen(store: HueStore) {
                         editing = GlowSchedule(name = tr("Wake-up"), kind = ScheduleKind.WAKE, hour = 7, minute = 0, days = (0..4).toSet(), minutes = 20, group = first) } }
                     item { Template(tr("Go to sleep"), tr("Dims down and turns off"), Icons.Rounded.Bedtime, Color(0xFF6C63FF)) {
                         editing = GlowSchedule(name = tr("Go to sleep"), kind = ScheduleKind.SLEEP, hour = 23, minute = 0, minutes = 20, group = first) } }
+                    item { Template(tr("Sunrise and sunset"), tr("Like outdoor lights"), Icons.Rounded.WbTwilight, Color(0xFFFF8A3D)) { sunNew = true } }
                     item { Template(tr("Timer"), tr("Off in a while"), Icons.Rounded.Timer, Color(0xFFFF4FA3)) { timerRoom = first; showTimer = true } }
                     item { Template(tr("Scene at a time"), tr("For example cosy in the evening"), Icons.Rounded.AutoAwesome, Glow.accent) {
                         editing = GlowSchedule(name = tr("Evening glow"), kind = ScheduleKind.SCENE, hour = 19, minute = 0, minutes = 10, group = first) } }

@@ -51,7 +51,8 @@ fun HueAutomationRows(store: HueStore, dayText: (Set<Int>) -> String) {
     val demo by store.demo.collectAsState()
     var items by remember { mutableStateOf<List<Extras.HueAutomation>>(emptyList()) }
     var open by remember { mutableStateOf<Extras.HueAutomation?>(null) }
-    LaunchedEffect(demo) { store.loadHueAutomations { items = it } }
+    val tick by no.hildrehyn.glowstudio.hue.HueAutoTick.tick.collectAsState()
+    LaunchedEffect(demo, tick) { store.loadHueAutomations { items = it } }
     open?.let { a -> HueAutomationDialog(store, a, dayText) { open = null } }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         items.forEach { a ->
@@ -87,6 +88,8 @@ fun HueAutomationDialog(store: HueStore, a: Extras.HueAutomation, dayText: (Set<
     val groups = st.rooms.filter { it.id in gids }
     val lights = (a.refs["light"].orEmpty() + groups.flatMap { it.lightIds }).mapNotNull { st.lights[it] }.sortedBy { it.name }
     val scenes = st.scenes.filter { it.id in a.refs["scene"].orEmpty() }
+    var editSun by remember { mutableStateOf(false) }
+    if (editSun) { SunAutomationDialog(store, a.id) { editSun = false; onDone() }; return }
     AlertDialog(onDismissRequest = onDone, title = { Text(a.name) },
         text = {
             Column(Modifier.heightIn(max = 480.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -125,7 +128,8 @@ fun HueAutomationDialog(store: HueStore, a: Extras.HueAutomation, dayText: (Set<
                         TextButton({ store.identify(l.id) }) { Text(tr("Blink")) }
                     }
                 }
-                Hint(tr("Made in the Hue app. You can change the scene and turn it on and off here – the rest is edited in the Hue app."))
+                if (a.sunEditable) TextButton({ editSun = true }) { Text(tr("Edit times, room and scene …")) }
+                else Hint(tr("Made in the Hue app. You can change the scene and turn it on and off here – the rest is edited in the Hue app."))
             }
         },
         confirmButton = { TextButton(onDone) { Text(tr("Done")) } })

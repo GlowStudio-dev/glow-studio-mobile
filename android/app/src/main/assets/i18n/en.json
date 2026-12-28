@@ -502,5 +502,17 @@
 "Create scenes": "Create scenes",
 "Effects": "Effects",
 "Desert sand, spice orange and a hint of blue": "Desert sand, spice orange and a hint of blue",
-"Room and zones are saved as soon as you change them.": "Room and zones are saved as soon as you change them."
+"Room and zones are saved as soon as you change them.": "Room and zones are saved as soon as you change them.",
+"Sunrise and sunset": "Sunrise and sunset",
+"Like outdoor lights": "Like outdoor lights",
+"Turn off": "Turn off",
+"Turn off again": "Turn off again",
+"Time": "Time",
+"Room or zone": "Room or zone",
+"No scenes": "No scenes",
+"Edit times, room and scene …": "Edit times, room and scene …",
+"Could not find the Hue schedule on the Bridge.": "Could not find the Hue schedule on the Bridge.",
+"Saved on the Bridge and works even when your phone is off. It also shows up and can be edited in the Hue app.": "Saved on the Bridge and works even when your phone is off. It also shows up and can be edited in the Hue app.",
+"Hour": "Hour",
+"Minute": "Minute"
 }

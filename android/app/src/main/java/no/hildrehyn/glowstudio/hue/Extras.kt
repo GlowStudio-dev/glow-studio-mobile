@@ -141,7 +141,7 @@ object Extras {
     // ---- Hue-appens automasjoner
     data class HueAutomation(val id: String, val name: String, val kind: String?, val enabled: Boolean, val group: String?, val time: String,
                              val groups: Int = 1, val days: Set<Int> = (0..6).toSet(), val sun: Boolean = false,
-                             val refs: Map<String, Set<String>> = emptyMap())
+                             val refs: Map<String, Set<String>> = emptyMap(), val sunEditable: Boolean = false)
 
     /** Alt automasjonen peker på: rtype -> id-er (rom, soner, lamper, scener). */
     fun references(v: Any?, out: MutableMap<String, MutableSet<String>> = mutableMapOf()): MutableMap<String, MutableSet<String>> {
@@ -202,7 +202,8 @@ object Extras {
         val days = (wh.optJSONArray("recurrence_days") ?: JSONArray()).let { a -> (0 until a.length()).mapNotNull { weekdays.indexOf(a.optString(it)).takeIf { d -> d >= 0 } } }.toSet()
         val sun = listOf(start, end).any { it?.optString("type") in setOf("sunset", "sunrise") }
         HueAutomation(i.optString("id"), iname.ifEmpty { scriptName(sname) ?: tr("Hue automation") }, scriptName(sname), i.optBoolean("enabled", true),
-            groups.firstOrNull(), time, maxOf(1, groups.size), days.ifEmpty { (0..6).toSet() }, sun, references(cfg))
+            groups.firstOrNull(), time, maxOf(1, groups.size), days.ifEmpty { (0..6).toSet() }, sun, references(cfg),
+            sunEditable = ln == "schedule" && cfg.has("when_extended") && cfg.has("what"))
     }
 
     val powerupPresets = listOf("safety" to "Normal light (recommended)", "powerfail" to "As before the power cut", "last_on_state" to "Last colour and brightness")
@@ -263,6 +264,71 @@ fun HueStore.loadHueAutomations(done: (List<Extras.HueAutomation>) -> Unit) {
 fun HueStore.setHueAutomation(id: String, enabled: Boolean) {
     val c = client ?: return
     if (!demo.value) viewModelScope.launch { runCatching { c.put("behavior_instance", id, json("enabled" to enabled)) } }
+}
+
+// ------------------------------------------------------------ sol opp / ned (Hue-skriptet «Schedule», som Utelys)
+data class SunPoint(val kind: String = "sunset", val hour: Int = 22, val minute: Int = 0, val offset: Int = 0)
+data class SunPlan(val name: String = "", val groupId: String = "", val sceneId: String = "", val start: SunPoint = SunPoint(),
+                   val end: SunPoint? = SunPoint("sunrise"), val days: Set<Int> = (0..6).toSet())
+
+/** Øker når en automasjon er lagret – listene henter på nytt. */
+object HueAutoTick { val tick = kotlinx.coroutines.flow.MutableStateFlow(0) }
+
+private val sunWeek = listOf("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+private fun timePoint(p: SunPoint): JSONObject =
+    if (p.kind == "time") JSONObject().put("type", "time").put("time", JSONObject().put("hour", p.hour).put("minute", p.minute))
+    else JSONObject().put("type", p.kind).also { if (p.offset != 0) it.put("offset", JSONObject().put("minutes", p.offset)) }
+private fun sunPoint(tp: JSONObject?): SunPoint? = tp?.optString("type")?.takeIf { it.isNotEmpty() }?.let { k ->
+    val t = tp.optJSONObject("time") ?: JSONObject()
+    SunPoint(k, t.optInt("hour", 22), t.optInt("minute", 0), tp.optJSONObject("offset")?.optInt("minutes", 0) ?: 0)
+}
+
+fun HueStore.loadSunPlan(id: String, done: (SunPlan?) -> Unit) {
+    val c = client ?: return done(null)
+    viewModelScope.launch {
+        done(runCatching {
+            val inst = c.get("behavior_instance").first { it.optString("id") == id }
+            val cfg = inst.optJSONObject("configuration") ?: JSONObject()
+            val what = cfg.optJSONArray("what")?.optJSONObject(0) ?: JSONObject()
+            val w = cfg.optJSONObject("when_extended") ?: JSONObject()
+            val rd = w.optJSONArray("recurrence_days") ?: JSONArray()
+            val days = (0 until rd.length()).mapNotNull { sunWeek.indexOf(rd.optString(it)).takeIf { d -> d >= 0 } }.toSet()
+            SunPlan(inst.optJSONObject("metadata")?.optString("name")?.trim() ?: "",
+                what.optJSONObject("group")?.optString("rid") ?: "", what.optJSONObject("recall")?.optString("rid") ?: "",
+                sunPoint(w.optJSONObject("start_at")?.optJSONObject("time_point")) ?: SunPoint(),
+                sunPoint(w.optJSONObject("end_at")?.optJSONObject("time_point")), days.ifEmpty { (0..6).toSet() })
+        }.getOrNull())
+    }
+}
+
+/** Lagrer på Bridge (virker selv om telefonen er av, og vises i Hue-appen). id = null: ny. */
+fun HueStore.saveSunPlan(p: SunPlan, id: String?, done: (String?) -> Unit) {
+    val c = client ?: return done(tr("Could not save"))
+    val g = state.value.rooms.firstOrNull { it.id == p.groupId } ?: return done(tr("Could not save"))
+    viewModelScope.launch {
+        val r = runCatching {
+            val cfg = if (id != null) c.get("behavior_instance").first { it.optString("id") == id }.optJSONObject("configuration") ?: JSONObject() else JSONObject()
+            val ref = JSONObject().put("rid", g.id).put("rtype", if (g.isZone) "zone" else "room")
+            cfg.put("where", JSONArray().put(JSONObject().put("group", ref)))
+            cfg.put("what", JSONArray().put(JSONObject().put("group", JSONObject(ref.toString()))
+                .put("recall", JSONObject().put("rid", p.sceneId).put("rtype", "scene"))))
+            val w = cfg.optJSONObject("when_extended") ?: JSONObject()
+            w.put("start_at", JSONObject().put("time_point", timePoint(p.start)))
+            if (p.end != null) w.put("end_at", JSONObject().put("time_point", timePoint(p.end))) else w.remove("end_at")
+            w.put("recurrence_days", JSONArray(p.days.sorted().map { sunWeek[it] }))
+            cfg.put("when_extended", w); cfg.remove("when")
+            val meta = JSONObject().put("name", p.name)
+            if (id != null) c.put("behavior_instance", id, JSONObject().put("configuration", cfg).put("metadata", meta))
+            else {
+                val sid = c.get("behavior_script").firstOrNull { it.optJSONObject("metadata")?.optString("name")?.lowercase() == "schedule" }?.optString("id")
+                    ?: error(tr("Could not find the Hue schedule on the Bridge."))
+                c.post("behavior_instance", JSONObject().put("type", "behavior_instance").put("script_id", sid).put("enabled", true)
+                    .put("metadata", meta).put("configuration", cfg))
+            }
+        }
+        if (r.isSuccess) HueAutoTick.tick.value++
+        done(r.exceptionOrNull()?.let { it.message ?: tr("Could not save") })
+    }
 }
 
 /** Bytter scenen en Hue-automasjon slår på (f.eks. i Utelys) – overalt i oppsettet der den gamle står. */

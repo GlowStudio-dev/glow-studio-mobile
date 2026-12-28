@@ -58,6 +58,7 @@ struct HueAutomationDetail: View {
     let item: Extras.HueAutomation
     @State private var swapped: [String: String] = [:]     // gammel scene -> ny (vises med en gang)
     @State private var note: String?
+    @State private var editSun = false
 
     static func dayText(_ d: Set<Int>) -> String {
         d.count == 7 ? String(localized: "Every day") : d == Set(0..<5) ? String(localized: "Weekdays")
@@ -129,8 +130,13 @@ struct HueAutomationDetail: View {
                         }
                     }
                 }
-                Section { Text(String(localized: "Made in the Hue app. You can change the scene and turn it on and off here – the rest is edited in the Hue app.")).font(.footnote).foregroundStyle(.secondary) }
+                if item.sunEditable {
+                    Section { Button { editSun = true } label: { Label(String(localized: "Edit times, room and scene …"), systemImage: "slider.horizontal.3") } }
+                } else {
+                    Section { Text(String(localized: "Made in the Hue app. You can change the scene and turn it on and off here – the rest is edited in the Hue app.")).font(.footnote).foregroundStyle(.secondary) }
+                }
             }
+            .sheet(isPresented: $editSun) { SunAutomationSheet(editId: item.id) { dismiss() } }
             .navigationTitle(item.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button(String(localized: "Done")) { dismiss() } } }

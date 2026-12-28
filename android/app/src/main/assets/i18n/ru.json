@@ -803,5 +803,15 @@
 "Create scenes": "Создать сцены",
 "Effects": "Эффекты",
 "Desert sand, spice orange and a hint of blue": "Песок пустыни, пряный оранжевый и капля синего",
-"Room and zones are saved as soon as you change them.": "Комната и зоны сохраняются сразу после изменения."
+"Room and zones are saved as soon as you change them.": "Комната и зоны сохраняются сразу после изменения.",
+"Sunrise and sunset": "Восход и закат",
+"Like outdoor lights": "Как уличный свет",
+"Turn off again": "Снова выключить",
+"Room or zone": "Комната или зона",
+"No scenes": "Нет сцен",
+"Edit times, room and scene …": "Изменить время, комнату и сцену …",
+"Could not find the Hue schedule on the Bridge.": "Расписание Hue не найдено на Bridge.",
+"Saved on the Bridge and works even when your phone is off. It also shows up and can be edited in the Hue app.": "Сохраняется на Bridge и работает, даже если телефон выключен. Также отображается и редактируется в приложении Hue.",
+"Hour": "Час",
+"Minute": "Минута"
 }

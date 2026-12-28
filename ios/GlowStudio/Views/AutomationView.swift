@@ -6,6 +6,7 @@ struct AutomationView: View {
     @State private var schedules: [GlowSchedule] = []
     @State private var hueAutos: [Extras.HueAutomation] = []
     @State private var editing: GlowSchedule?
+    @State private var sunNew = false
     @State private var loading = false
     @State private var message: String?
     @State private var busyRoom: String?
@@ -25,6 +26,9 @@ struct AutomationView: View {
                             }
                             template(String(localized: "Go to sleep"), String(localized: "Dims down and turns off"), "moon.stars.fill", .indigo) {
                                 editing = GlowSchedule(name: String(localized: "Go to sleep"), kind: .sleep, hour: 23, minute: 0, minutes: 20, group: hue.rooms.first?.id)
+                            }
+                            template(String(localized: "Sunrise and sunset"), String(localized: "Like outdoor lights"), "sunset.fill", .orange) {
+                                sunNew = true
                             }
                             template(String(localized: "Timer"), String(localized: "Off in a while"), "timer", .pink) {
                                 timerRoom = hue.rooms.first?.id; showTimer = true
@@ -106,6 +110,7 @@ struct AutomationView: View {
             .refreshable { await reload() }
             .task { await reload() }
             .sheet(isPresented: $showTimer) { timerSheet.presentationDetents([.medium]) }
+            .sheet(isPresented: $sunNew) { SunAutomationSheet(editId: nil) { Task { await reload() } } }
             .sheet(item: $editing) { s in
                 ScheduleEditor(schedule: s) { saved in
                     Task {

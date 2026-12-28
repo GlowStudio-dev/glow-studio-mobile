@@ -826,3 +826,11 @@
 "Couldn't save the scene: " = "Não foi possível salvar a cena: ";
 "Desert sand, spice orange and a hint of blue" = "Areia do deserto, laranja especiaria e um toque de azul";
 "Room and zones are saved as soon as you change them." = "O cômodo e as zonas são salvos assim que você os altera.";
+"Sunrise and sunset" = "Nascer e pôr do sol";
+"Like outdoor lights" = "Como luzes externas";
+"Turn off again" = "Desligar novamente";
+"Room or zone" = "Cômodo ou zona";
+"No scenes" = "Sem cenas";
+"Edit times, room and scene …" = "Alterar horários, cômodo e cena …";
+"Could not find the Hue schedule on the Bridge." = "Não foi encontrada a programação Hue na Bridge.";
+"Saved on the Bridge and works even when your phone is off. It also shows up and can be edited in the Hue app." = "Salvo na Bridge e funciona mesmo com o celular desligado. Também aparece e pode ser editado no app Hue.";

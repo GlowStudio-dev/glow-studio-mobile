@@ -170,6 +170,7 @@ enum Extras {
         var days: Set<Int> = Set(0..<7)
         var icon = "sparkles"
         var refs: [String: Set<String>] = [:]   // alt automasjonen peker på: rtype -> id-er (rom, soner, lamper, scener)
+        var sunEditable = false                  // Hue-skriptet «Schedule» (som Utelys) – kan endres i Glow
     }
 
     /// Finner alle {rid, rtype} i oppsettet til en automasjon (rom, soner, lamper og scener den bruker).
@@ -247,7 +248,8 @@ enum Extras {
             return HueAutomation(id: id, name: iname.isEmpty ? (scriptName(sname) ?? String(localized: "Hue automation")) : iname,
                                  kind: scriptName(sname) ?? (sensor ? String(localized: "Motion sensor") : nil), enabled: inst["enabled"] as? Bool ?? true, group: groups.first,
                                  groups: max(1, groups.count), when: text, days: days.isEmpty ? Set(0..<7) : days, icon: icon,
-                                 refs: { var r: [String: Set<String>] = [:]; references(cfg, into: &r); return r }())
+                                 refs: { var r: [String: Set<String>] = [:]; references(cfg, into: &r); return r }(),
+                                 sunEditable: lname == "schedule" && cfg["when_extended"] != nil && cfg["what"] != nil)
         }
     }
 
@@ -375,6 +377,70 @@ extension HueStore {
     }
 
     /// Bytter scenen en Hue-automasjon slår på (f.eks. «Honolulu» i Utelys) – overalt i oppsettet der den gamle står.
+    // MARK: sol opp / ned (Hue-skriptet «Schedule», samme som Utelys i Hue-appen) – likt Windows-appen
+    struct SunPoint: Equatable { var kind = "sunset"; var hour = 22; var minute = 0; var offset = 0 }
+    struct SunPlan { var name = ""; var groupId = ""; var sceneId = ""; var start = SunPoint(); var end: SunPoint? = SunPoint(kind: "sunrise"); var days = Set(0..<7) }
+
+    private static func timePoint(_ p: SunPoint) -> [String: Any] {
+        if p.kind == "time" { return ["type": "time", "time": ["hour": p.hour, "minute": p.minute]] }
+        var tp: [String: Any] = ["type": p.kind]
+        if p.offset != 0 { tp["offset"] = ["minutes": p.offset] }   // bare en forskyvning laget i Hue-appen beholdes
+        return tp
+    }
+    private static func sunPoint(_ tp: [String: Any]?) -> SunPoint? {
+        guard let tp, let k = tp["type"] as? String else { return nil }
+        let t = tp["time"] as? [String: Any] ?? [:]
+        return SunPoint(kind: k, hour: t["hour"] as? Int ?? 22, minute: t["minute"] as? Int ?? 0,
+                        offset: (tp["offset"] as? [String: Any])?["minutes"] as? Int ?? 0)
+    }
+
+    func loadSunPlan(_ id: String) async throws -> SunPlan {
+        guard let c = client, let inst = try await c.get("behavior_instance").first(where: { $0["id"] as? String == id }) else {
+            throw HueError.bad(String(localized: "Could not save"))
+        }
+        let cfg = inst["configuration"] as? [String: Any] ?? [:]
+        let what = (cfg["what"] as? [[String: Any]])?.first ?? [:]
+        let w = cfg["when_extended"] as? [String: Any] ?? [:]
+        var p = SunPlan()
+        p.name = ((inst["metadata"] as? [String: Any])?["name"] as? String ?? "").trimmingCharacters(in: .whitespaces)
+        p.groupId = (what["group"] as? [String: Any])?["rid"] as? String ?? ""
+        p.sceneId = (what["recall"] as? [String: Any])?["rid"] as? String ?? ""
+        p.start = Self.sunPoint((w["start_at"] as? [String: Any])?["time_point"] as? [String: Any]) ?? SunPoint()
+        p.end = Self.sunPoint((w["end_at"] as? [String: Any])?["time_point"] as? [String: Any])
+        let d = Set(((w["recurrence_days"] as? [String]) ?? []).compactMap { Extras.weekdays.firstIndex(of: $0) })
+        p.days = d.isEmpty ? Set(0..<7) : d
+        return p
+    }
+
+    /// Lagrer på Bridge (virker selv om telefonen er av, og vises i Hue-appen). id = nil: ny.
+    func saveSunPlan(_ p: SunPlan, id: String?) async throws {
+        guard !demo, let c = client else { return }
+        guard let g = rooms.first(where: { $0.id == p.groupId }) else { throw HueError.bad(String(localized: "Could not save")) }
+        var cfg: [String: Any] = [:]
+        if let id, let inst = try await c.get("behavior_instance").first(where: { $0["id"] as? String == id }) {
+            cfg = inst["configuration"] as? [String: Any] ?? [:]
+        }
+        let ref: [String: Any] = ["rid": g.id, "rtype": g.isZone ? "zone" : "room"]
+        cfg["where"] = [["group": ref]]
+        cfg["what"] = [["group": ref, "recall": ["rid": p.sceneId, "rtype": "scene"]]]
+        var when = cfg["when_extended"] as? [String: Any] ?? [:]
+        when["start_at"] = ["time_point": Self.timePoint(p.start)]
+        if let e = p.end { when["end_at"] = ["time_point": Self.timePoint(e)] } else { when.removeValue(forKey: "end_at") }
+        when["recurrence_days"] = p.days.sorted().map { Extras.weekdays[$0] }
+        cfg["when_extended"] = when
+        cfg.removeValue(forKey: "when")
+        if let id {
+            try await c.put("behavior_instance", id, ["configuration": cfg, "metadata": ["name": p.name]])
+        } else {
+            let scripts = try await c.get("behavior_script")
+            guard let sid = scripts.first(where: { (($0["metadata"] as? [String: Any])?["name"] as? String)?.lowercased() == "schedule" })?["id"] as? String else {
+                throw HueError.bad(String(localized: "Could not find the Hue schedule on the Bridge."))
+            }
+            _ = try await c.post("behavior_instance", ["type": "behavior_instance", "script_id": sid, "enabled": true,
+                                                      "metadata": ["name": p.name], "configuration": cfg])
+        }
+    }
+
     func setHueAutomationScene(_ id: String, from old: String, to new: String) async throws {
         guard !demo, let c = client, !id.hasPrefix("v1:") else { return }
         guard let inst = try await c.get("behavior_instance").first(where: { $0["id"] as? String == id }),
