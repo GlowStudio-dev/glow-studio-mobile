@@ -14,13 +14,15 @@ struct GlowSwitch: View {
             withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) { action(!on) }
         } label: {
             // Glow-bryter: mørk «glassrenne» der knotten selv lyser i lysets farge når den er på
-            // dempet (stil B): fylt bryter i lysets farge, hvit knott – ingen glød
             ZStack(alignment: on ? .trailing : .leading) {
-                Capsule().fill(on ? tint : Color.white.opacity(0.14))
-                Circle().fill(on ? Color.white : Color.white.opacity(0.5))
-                    .padding(3)
+                Capsule().fill(Color.black.opacity(0.35))
+                    .overlay(Capsule().strokeBorder(on ? tint.opacity(0.9) : Color.white.opacity(0.18), lineWidth: 1.5))
+                Circle().fill(on ? tint : Color.white.opacity(0.55))
+                    .overlay(Circle().fill(RadialGradient(colors: [.white.opacity(on ? 0.8 : 0.3), .clear], center: .topLeading, startRadius: 1, endRadius: 14)))
+                    .shadow(color: on ? tint.opacity(0.9) : .clear, radius: 8)
+                    .padding(5)
             }
-            .frame(width: 52, height: 30)
+            .frame(width: 58, height: 34)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(on ? String(localized: "On") : String(localized: "Off"))
@@ -46,14 +48,16 @@ struct CardSlider: View {
             let x = max(14, min(w - 14, CGFloat(v / 100) * w))
             let fill = colors.isEmpty ? [Theme.warm, Theme.warm] : (colors.count == 1 ? colors + colors : colors)
             ZStack(alignment: .leading) {
-                // dempet (stil B): tynn renne, fylt med lysets farge, ingen glød; knotten vises bare mens du drar
-                Capsule().fill(Color.white.opacity(0.10)).frame(height: 8)
+                Capsule().fill(Color.black.opacity(0.35)).frame(height: 12)
+                    .overlay(Capsule().strokeBorder(.white.opacity(0.1)))
                 Capsule().fill(LinearGradient(colors: fill, startPoint: .leading, endPoint: .trailing))
-                    .frame(width: x, height: 8).opacity(on ? 1 : 0)
-                Circle().fill(.white)
-                    .frame(width: 22, height: 22)
-                    .offset(x: x - 11)
-                    .opacity(dragging != nil ? 1 : 0.0)
+                    .frame(width: x, height: 12).opacity(on ? 1 : 0)
+                    .shadow(color: (fill.last ?? .clear).opacity(on ? 0.6 : 0), radius: 6)
+                // ring-knott (ikke en hvit kule)
+                Circle().strokeBorder(.white, lineWidth: 3).background(Circle().fill(fill.last ?? .white))
+                    .frame(width: 24, height: 24)
+                    .offset(x: x - 12)
+                    .opacity(on || dragging != nil ? 1 : 0.0)
             }
             .frame(maxHeight: .infinity)
             .contentShape(Rectangle())
@@ -104,21 +108,18 @@ struct RoomCard: View {
         let blend = Color.blend(cols)
         let bri = hue.roomBrightness(room)
         let lastScene = hue.currentScene(for: room)
-        // strømmen av på bryteren: kortet vises grått og nedtonet (ikke i full farge som om lyset var på)
-        let allGone = !lights.isEmpty && lights.allSatisfy { !$0.reachable }
-        let lit2 = on && !allGone
 
         NavigationLink(value: room.id) {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 14) {
-                    LightGlyph(symbol: Symbols.room(room.archetype, zone: room.isZone), on: lit2, color: blend, size: 44)
+                    LightGlyph(symbol: Symbols.room(room.archetype, zone: room.isZone), on: on, color: blend, size: 44)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(room.name).font(.title3.weight(.semibold)).lineLimit(1)
                         Group {
                             // som i Hue-appen: strømmen er slått av på bryteren → «Kan ikke nås»
                             let gone = lights.filter { !$0.reachable }.count
                             if !lights.isEmpty && gone == lights.count {
-                                Text(String(localized: "Unreachable")).foregroundStyle(Color(red: 1, green: 0.70, blue: 0.48))
+                                Text(String(localized: "Unreachable"))
                             } else if on {
                                 Text(lastScene.map { "\($0.name) · " } ?? "") + Text("\(Int(bri.rounded())) %")
                                     + Text(lit.count < lights.count ? " · " + String(localized: "\(lit.count) of \(lights.count) on") : "")
@@ -132,29 +133,30 @@ struct RoomCard: View {
                         .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                     }
                     Spacer(minLength: 8)
-                    GlowSwitch(on: lit2, tint: blend) { hue.setRoom(room, on: $0) }
+                    GlowSwitch(on: on, tint: blend) { hue.setRoom(room, on: $0) }
                 }
-                CardSlider(value: bri, on: lit2, colors: cols) { hue.setRoom(room, brightness: $0) }
+                CardSlider(value: bri, on: on, colors: cols) { hue.setRoom(room, brightness: $0) }
             }
             .foregroundStyle(.white)
             .padding(.horizontal, 18).padding(.vertical, 16)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background {
                 // Glow-kort: mørkt glass, med lyset som en myk glød fra hjørnet – fargene «lekker» inn i kortet
-                // dempet (stil B): nøytralt mørkt kort med bare et svakt skjær av lysets farge
                 ZStack {
-                    Color(white: 0.10).opacity(0.85)
-                    if lit2 {
-                        LinearGradient(colors: [(cols.first ?? blend).opacity(0.16), .white.opacity(0.03)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    Color(white: 0.11).opacity(0.82)   // fast glass – ingen levende uskarphet, jevn scrolling
+                    if on {
+                        RadialGradient(colors: [(cols.first ?? blend).opacity(0.55), .clear], center: .topLeading, startRadius: 4, endRadius: 260)
+                        RadialGradient(colors: [(cols.last ?? blend).opacity(0.35), .clear], center: .bottomTrailing, startRadius: 4, endRadius: 220)
                     }
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .strokeBorder(lit2 ? blend.opacity(0.35) : Color.white.opacity(0.06), lineWidth: 1)
+                RoundedRectangle(cornerRadius: 26, style: .continuous)
+                    .strokeBorder(on ? AnyShapeStyle(LinearGradient(colors: (cols.count > 1 ? cols : [blend, blend.opacity(0.3)]).map { $0.opacity(0.85) },
+                                                                    startPoint: .topLeading, endPoint: .bottomTrailing))
+                                     : AnyShapeStyle(Color.white.opacity(0.1)), lineWidth: on ? 1.5 : 1)
             )
-            .opacity(lit2 ? 1 : 0.78)          // rom som er av eller ikke kan nås: nedtonet
             .animation(.easeInOut(duration: 0.35), value: on)
         }
         .buttonStyle(PressableStyle())
