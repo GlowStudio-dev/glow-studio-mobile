@@ -78,15 +78,16 @@ struct CardSlider: View {
                         .offset(x: x - 12)
                         .opacity(on || dragging != nil ? 1 : 0.0)
                 } else {
-                    // Dempet og Ren: renne fylt med lysets farge, knotten vises bare mens du drar
+                    // Dempet og Ren: renne fylt med lysets farge, med hvit knott
                     let th: CGFloat = look == .muted ? 8 : 5
                     Capsule().fill(Color.white.opacity(look == .muted ? 0.10 : 0.08)).frame(height: th)
                     Capsule().fill(LinearGradient(colors: fill, startPoint: .leading, endPoint: .trailing))
                         .frame(width: x, height: th).opacity(on ? 1 : 0)
                     Circle().fill(.white)
                         .frame(width: 22, height: 22)
+                        .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
                         .offset(x: x - 11)
-                        .opacity(dragging != nil ? 1 : 0.0)
+                        .opacity(on || dragging != nil ? 1 : 0.0)
                 }
             }
             .frame(maxHeight: .infinity)

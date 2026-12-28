@@ -92,11 +92,11 @@ fun CardSlider(value: Double, on: Boolean, dark: Boolean = false, colors: List<C
             // ring-knott i lysets farge
             if (on || dragging != null) Box(Modifier.offset(x = x - 12.dp).size(24.dp).clip(CircleShape).background(fill.last()).border(3.dp, Color.White, CircleShape))
         } else {
-            // Dempet og Ren: renne fylt med lysets farge, knotten vises bare mens du drar
+            // Dempet og Ren: renne fylt med lysets farge, med hvit knott
             val th = if (Glow.muted) 8.dp else 5.dp
             Box(Modifier.fillMaxWidth().height(th).clip(CircleShape).background(Color.White.copy(alpha = if (Glow.muted) 0.10f else 0.08f)))
             if (on) Box(Modifier.width(x).height(th).clip(CircleShape).background(Brush.horizontalGradient(fill)))
-            if (dragging != null) Box(Modifier.offset(x = x - 11.dp).size(22.dp).clip(CircleShape).background(Color.White))
+            if (on || dragging != null) Box(Modifier.offset(x = x - 11.dp).size(22.dp).clip(CircleShape).background(Color.White))
         }
     }
 }
