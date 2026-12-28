@@ -813,5 +813,8 @@
 "Could not find the Hue schedule on the Bridge.": "Расписание Hue не найдено на Bridge.",
 "Saved on the Bridge and works even when your phone is off. It also shows up and can be edited in the Hue app.": "Сохраняется на Bridge и работает, даже если телефон выключен. Также отображается и редактируется в приложении Hue.",
 "Hour": "Час",
-"Minute": "Минута"
+"Minute": "Минута",
+"Glow": "Сияние",
+"Muted": "Приглушённый",
+"Clean": "Чистый"
 }

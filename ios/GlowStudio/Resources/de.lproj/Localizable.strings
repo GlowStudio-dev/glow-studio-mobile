@@ -834,3 +834,7 @@
 "Edit times, room and scene …" = "Zeiten, Raum und Szene ändern …";
 "Could not find the Hue schedule on the Bridge." = "Der Hue-Zeitplan wurde auf der Bridge nicht gefunden.";
 "Saved on the Bridge and works even when your phone is off. It also shows up and can be edited in the Hue app." = "Wird auf der Bridge gespeichert und funktioniert auch bei ausgeschaltetem Telefon. Sie erscheint auch in der Hue-App und kann dort bearbeitet werden.";
+
+"Glow" = "Leuchten";
+"Muted" = "Gedämpft";
+"Clean" = "Schlicht";

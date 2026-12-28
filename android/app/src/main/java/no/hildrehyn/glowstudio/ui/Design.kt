@@ -39,6 +39,11 @@ import android.view.HapticFeedbackConstants
 object Glow {
     /** Aksentfargen kan velges under Innstillinger → Utseende (som på PC-en). */
     var accent by mutableStateOf(Color(0xFF8C78FF))
+    /** Stil: "glow" (Glød), "muted" (Dempet) eller "clean" (Ren) – velges under Innstillinger → Utseende. */
+    var look by mutableStateOf("glow")
+    val glow get() = look == "glow"
+    val muted get() = look == "muted"
+    val clean get() = look == "clean"
     val warm = Color(0xFFFFC773)
     val bg = Color(0xFF090A0F)
     val card = Color(0x14FFFFFF)
@@ -63,8 +68,9 @@ fun GlowBackground(colors: List<Color>, modifier: Modifier = Modifier, content: 
     val c1 by animateColorAsState(c[minOf(1, c.size - 1)], tween(800), label = "c1")
     Box(modifier.fillMaxSize().background(Glow.bg)) {
         Canvas(Modifier.fillMaxSize().blur(110.dp)) {
-            drawCircle(c0.copy(alpha = 0.34f), radius = size.width * 0.6f, center = Offset(size.width * 0.15f, size.height * 0.1f))
-            drawCircle(c1.copy(alpha = 0.24f), radius = size.width * 0.5f, center = Offset(size.width * 0.95f, size.height * 0.4f))
+            val k = if (Glow.glow) 1f else if (Glow.muted) 0.5f else 0.25f
+            drawCircle(c0.copy(alpha = 0.34f * k), radius = size.width * 0.6f, center = Offset(size.width * 0.15f, size.height * 0.1f))
+            drawCircle(c1.copy(alpha = 0.24f * k), radius = size.width * 0.5f, center = Offset(size.width * 0.95f, size.height * 0.4f))
         }
         content()
     }
@@ -74,7 +80,7 @@ fun GlowBackground(colors: List<Color>, modifier: Modifier = Modifier, content: 
 fun Modifier.glassCard(tint: Color? = null, corner: Dp = 22.dp): Modifier = this
     .clip(RoundedCornerShape(corner))
     .background(Glow.card)
-    .then(if (tint != null) Modifier.background(tint) else Modifier)
+    .then(if (tint != null) Modifier.background(tint.copy(alpha = tint.alpha * (if (Glow.glow) 1f else if (Glow.muted) 0.6f else 0.4f))) else Modifier)
     .border(1.dp, Glow.cardBorder, RoundedCornerShape(corner))
 
 @Composable
@@ -106,7 +112,7 @@ fun LightGlyph(icon: ImageVector, on: Boolean, color: Color, size: Dp = 42.dp, o
     val onNow by rememberUpdatedState(on)
     Box(
         Modifier.size(size).clip(CircleShape)
-            .background(if (on) Brush.linearGradient(listOf(color, color.copy(alpha = 0.75f))) else Brush.linearGradient(listOf(Color(0x26FFFFFF), Color(0x26FFFFFF))))
+            .background(if (on) Brush.linearGradient(listOf(color, if (Glow.glow) color.copy(alpha = 0.75f) else color)) else Brush.linearGradient(listOf(Color(0x26FFFFFF), Color(0x26FFFFFF))))
             .then(if (onClick != null) Modifier.pointerInput(Unit) { detectTapGestures { Haptics.toggle(view, !onNow); onClick() } } else Modifier),
         contentAlignment = Alignment.Center
     ) { Icon(icon, null, tint = if (on) Color.Black.copy(alpha = 0.75f) else Color.White.copy(alpha = 0.85f), modifier = Modifier.size(size * 0.5f)) }

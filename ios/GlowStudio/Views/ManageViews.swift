@@ -658,11 +658,16 @@ enum HomeBackground {
 struct AppearanceSection: View {
     @AppStorage("GlowAccent") private var accent = "violet"
     @AppStorage("GlowKeepAlike") private var keepAlike = true
+    @AppStorage("GlowLook") private var look = "glow"
     @State private var photo: PhotosPickerItem?
     @State private var hasBG = HomeBackground.image != nil
 
     var body: some View {
         Section {
+            Picker(String(localized: "Style"), selection: $look) {
+                ForEach(AppLook.allCases) { l in Text(l.title).tag(l.rawValue) }
+            }
+            .pickerStyle(.segmented)
             HStack(spacing: 14) {
                 ForEach(AccentChoice.options, id: \.0) { o in
                     Button { accent = o.0; Haptics.tap() } label: {

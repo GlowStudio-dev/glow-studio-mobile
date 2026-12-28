@@ -834,3 +834,7 @@
 "Edit times, room and scene …" = "Endre tider, rom og scene …";
 "Could not find the Hue schedule on the Bridge." = "Fant ikke Hue sin tidsplan på Bridge.";
 "Saved on the Bridge and works even when your phone is off. It also shows up and can be edited in the Hue app." = "Lagres på Bridge og virker selv om telefonen er av. Den vises og kan endres i Hue-appen også.";
+
+"Glow" = "Glød";
+"Muted" = "Dempet";
+"Clean" = "Ren";

@@ -9,13 +9,14 @@ struct GlowStudioApp: App {
     @StateObject private var apple = AppleHomeStore()
     @Environment(\.scenePhase) private var phase
     @AppStorage("GlowAccent") private var accent = "violet"
+    @AppStorage("GlowLook") private var look = "glow"
 
     init() { WatchBridge.shared.activate(); _ = ProStore.shared; _ = HomeAway.shared }   // HomeAway må lages ved oppstart for å få beskjed om hjemme/borte
 
     var body: some Scene {
         WindowGroup {
             RootView()
-                .id(accent)          // ny aksentfarge tegnes over alt med en gang
+                .id(accent + look)   // ny aksentfarge eller stil tegnes over alt med en gang
                 .environmentObject(hue)
                 .environmentObject(home)
                 .environmentObject(sync)

@@ -813,5 +813,8 @@
 "Could not find the Hue schedule on the Bridge.": "Não foi encontrada a programação Hue na Bridge.",
 "Saved on the Bridge and works even when your phone is off. It also shows up and can be edited in the Hue app.": "Salvo na Bridge e funciona mesmo com o celular desligado. Também aparece e pode ser editado no app Hue.",
 "Hour": "Hora",
-"Minute": "Minuto"
+"Minute": "Minuto",
+"Glow": "Brilho",
+"Muted": "Suave",
+"Clean": "Limpo"
 }

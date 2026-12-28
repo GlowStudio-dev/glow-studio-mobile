@@ -43,10 +43,11 @@ private struct GlowBackgroundLayer: View, Equatable {
             Theme.background
             GeometryReader { geo in
                 let w = geo.size.width, h = geo.size.height
+                let k = AppLook.current == .glow ? 1.0 : AppLook.current == .muted ? 0.5 : 0.25
                 ZStack {
-                    Circle().fill(c[0].opacity(0.32)).frame(width: w * 1.1).offset(x: -w * 0.35, y: -h * 0.38)
-                    Circle().fill(c[min(1, c.count - 1)].opacity(0.24)).frame(width: w * 0.95).offset(x: w * 0.42, y: -h * 0.12)
-                    if c.count > 2 { Circle().fill(c[2].opacity(0.16)).frame(width: w).offset(x: -w * 0.1, y: h * 0.42) }
+                    Circle().fill(c[0].opacity(0.32 * k)).frame(width: w * 1.1).offset(x: -w * 0.35, y: -h * 0.38)
+                    Circle().fill(c[min(1, c.count - 1)].opacity(0.24 * k)).frame(width: w * 0.95).offset(x: w * 0.42, y: -h * 0.12)
+                    if c.count > 2 && k == 1 { Circle().fill(c[2].opacity(0.16)).frame(width: w).offset(x: -w * 0.1, y: h * 0.42) }
                 }
                 .blur(radius: 90)
                 .frame(width: w, height: h)
@@ -56,6 +57,34 @@ private struct GlowBackgroundLayer: View, Equatable {
         .ignoresSafeArea()
         .allowsHitTesting(false)
         .animation(.easeInOut(duration: 0.8), value: Self.key(colors))
+    }
+}
+
+/// Utseende: Glød (mye farge og lys), Dempet (rolig, fargen som et skjær) eller Ren (flatt og enkelt).
+enum AppLook: String, CaseIterable, Identifiable {
+    case glow, muted, clean
+    var id: String { rawValue }
+    static var current: AppLook { AppLook(rawValue: UserDefaults.standard.string(forKey: "GlowLook") ?? "") ?? .glow }
+    var title: String {
+        switch self {
+        case .glow: String(localized: "Glow")
+        case .muted: String(localized: "Muted")
+        case .clean: String(localized: "Clean")
+        }
+    }
+    /// Hvor sterkt fargeskjær vanlige kort får.
+    var tintStrength: Double { self == .glow ? 1 : self == .muted ? 0.6 : 0.4 }
+    /// Farget glød bak glidere, fargehjul o.l. bare i Glød – ellers en vanlig, svak skygge.
+    func glowShadow(_ c: Color, _ a: Double, _ r: CGFloat) -> (Color, CGFloat, CGFloat) {
+        self == .glow ? (c.opacity(a), r, 0) : (.black.opacity(0.25), 10, 4)
+    }
+}
+
+extension View {
+    /// Farget glød i stilen Glød, vanlig svak skygge i de andre.
+    func lookGlow(_ c: Color, opacity a: Double, radius r: CGFloat) -> some View {
+        let s = AppLook.current.glowShadow(c, a, r)
+        return shadow(color: s.0, radius: s.1, y: s.2)
     }
 }
 
@@ -81,7 +110,7 @@ struct GlassCard: ViewModifier {
                     .fill(Color(white: 0.16).opacity(0.62))
                     .overlay {
                         if let tint {
-                            RoundedRectangle(cornerRadius: corner, style: .continuous).fill(tint)
+                            RoundedRectangle(cornerRadius: corner, style: .continuous).fill(tint).opacity(AppLook.current.tintStrength)
                         }
                     }
                     .overlay(RoundedRectangle(cornerRadius: corner, style: .continuous).strokeBorder(.white.opacity(0.08)))
@@ -141,8 +170,9 @@ struct LightGlyph: View {
             .symbolRenderingMode(.hierarchical)
             .foregroundStyle(on ? Color.black.opacity(0.75) : .white.opacity(0.85))
             .frame(width: size, height: size)
-            .background(Circle().fill(on ? AnyShapeStyle(color.gradient) : AnyShapeStyle(Color.white.opacity(0.14))))
-            .background(Circle().fill(RadialGradient(colors: [color.opacity(on ? 0.5 : 0), .clear], center: .center, startRadius: size * 0.3, endRadius: size * 0.75)).padding(-size * 0.25))
+            .background(Circle().fill(on ? (AppLook.current == .glow ? AnyShapeStyle(color.gradient) : AnyShapeStyle(color))
+                                         : AnyShapeStyle(Color.white.opacity(AppLook.current == .glow ? 0.14 : 0.10))))
+            .background(Circle().fill(RadialGradient(colors: [color.opacity(on && AppLook.current == .glow ? 0.5 : 0), .clear], center: .center, startRadius: size * 0.3, endRadius: size * 0.75)).padding(-size * 0.25))
     }
 }
 
@@ -258,7 +288,7 @@ struct BrightnessPill: View {
                     .padding(.bottom, 22)
             }
             .clipShape(RoundedRectangle(cornerRadius: 34, style: .continuous))
-            .shadow(color: on ? color.opacity(0.45) : .clear, radius: 24)
+            .lookGlow(on ? color : .clear, opacity: 0.45, radius: 24)
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0)

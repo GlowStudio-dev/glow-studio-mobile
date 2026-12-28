@@ -53,8 +53,10 @@ object Appearance {
     fun load(ctx: Context) {
         accentKey = p(ctx).getString("accent", "violet") ?: "violet"
         Glow.accent = accents.firstOrNull { it.first == accentKey }?.third ?: accents[0].third
+        Glow.look = p(ctx).getString("look", "glow") ?: "glow"
         background = runCatching { BitmapFactory.decodeFile(bgFile(ctx).path)?.asImageBitmap() }.getOrNull()
     }
+    fun setLook(ctx: Context, key: String) { p(ctx).edit().putString("look", key).apply(); Glow.look = key }
     fun setAccent(ctx: Context, key: String) { p(ctx).edit().putString("accent", key).apply(); load(ctx) }
     fun setBackground(ctx: Context, uri: android.net.Uri?) {
         if (uri == null) bgFile(ctx).delete()
@@ -85,6 +87,13 @@ fun AppearanceCard(store: HueStore) {
     val keep by store.keepAlike.collectAsState()
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) Appearance.setBackground(ctx, uri) }
     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(tr("Style"), fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("glow" to tr("Glow"), "muted" to tr("Muted"), "clean" to tr("Clean")).forEach { (k, t) ->
+                if (Glow.look == k) Button({ Appearance.setLook(ctx, k) }) { Text(t) }
+                else OutlinedButton({ Appearance.setLook(ctx, k) }) { Text(t) }
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Appearance.accents.forEach { (k, _, c) ->
                 Box(Modifier.size(32.dp).clip(CircleShape).background(c)

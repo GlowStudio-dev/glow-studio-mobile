@@ -514,5 +514,9 @@
 "Could not find the Hue schedule on the Bridge.": "Could not find the Hue schedule on the Bridge.",
 "Saved on the Bridge and works even when your phone is off. It also shows up and can be edited in the Hue app.": "Saved on the Bridge and works even when your phone is off. It also shows up and can be edited in the Hue app.",
 "Hour": "Hour",
-"Minute": "Minute"
+"Minute": "Minute",
+"Style": "Style",
+"Glow": "Glow",
+"Muted": "Muted",
+"Clean": "Clean"
 }
