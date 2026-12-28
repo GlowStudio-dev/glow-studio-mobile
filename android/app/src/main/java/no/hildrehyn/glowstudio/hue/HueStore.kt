@@ -523,7 +523,20 @@ class HueStore(app: Application) : AndroidViewModel(app) {
     /** Bridge tar ca. én gruppekommando i sekundet: første med en gang, så høyst én per 0,8 s med myk overgang. */
     fun setRoom(r: Room, brightness: Double) {
         // du har valgt at hovedbryteren bare skal dimme noen av lampene
-        LampStacks.dimmerIds(r)?.let { only -> only.forEach { setLight(it, brightness) }; return }
+        LampStacks.dimmerIds(r)?.let { only ->
+            // skjermen følger fingeren; lampene får én samlet runde med siste verdi når du stopper/slipper
+            touch(only)
+            val st0 = state.value
+            state.value = st0.copy(lights = st0.lights.mapValues { (k, v) -> if (k in only) v.copy(brightness = brightness, on = true) else v })
+            val c = client ?: return
+            equalizeJobs[r.id]?.cancel()
+            equalizeJobs[r.id] = viewModelScope.launch {
+                delay(250)
+                val body = json("dimming" to json("brightness" to max(1.0, brightness)), "on" to json("on" to true))
+                for (id in only) { touch(listOf(id)); runCatching { c.put("light", id, body) } }
+            }
+            return
+        }
         val g = r.grouped ?: return
         touch(listOf(g) + r.lightIds)
         val st = state.value

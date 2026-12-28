@@ -676,7 +676,22 @@ final class HueStore: ObservableObject {
     func setRoom(_ room: HueRoom, brightness: Double) {
         // du har valgt at hovedbryteren bare skal dimme noen av lampene
         if let only = LampStacks.shared.dimmerIds(room) {
-            for id in only { setLight(id, brightness: brightness) }
+            // skjermen følger fingeren; lampene får én samlet runde med siste verdi når du stopper/slipper
+            // (før: én beskjed per lampe for hver bevegelse – de hopet seg opp, og lampene endte ulikt)
+            touch(only)
+            for id in only { lights[id]?.brightness = brightness; lights[id]?.on = true }
+            guard !demo, let c = client else { return }
+            equalizeTask[room.id]?.cancel()
+            equalizeTask[room.id] = Task { [weak self] in
+                try? await Task.sleep(nanoseconds: 250_000_000)
+                guard !Task.isCancelled, let self else { return }
+                let body: [String: Any] = ["dimming": ["brightness": max(1, brightness)], "on": ["on": true]]
+                for id in only {
+                    guard !Task.isCancelled else { return }
+                    self.touch([id])
+                    try? await c.put("light", id, body)
+                }
+            }
             return
         }
         roomHook?(room, nil, brightness)
