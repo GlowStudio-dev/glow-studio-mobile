@@ -41,7 +41,7 @@ targets:
         NSLocationWhenInUseUsageDescription: Glow Studio uses your location to know where home is, so the lights can turn off when you leave and on when you come home. Your location never leaves the phone.
         NSLocationAlwaysAndWhenInUseUsageDescription: Glow Studio notices when you leave and come home, also when the app is closed, so it can turn the lights off and on for you. Your location never leaves the phone.
         NSPhotoLibraryUsageDescription: Glow Studio reads the colours of a picture you choose to make a scene. The picture never leaves the phone.
-        NSBonjourServices: [_hue._tcp]
+        NSBonjourServices: [_hue._tcp, _glowlnp._tcp]
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         CFBundleLocalizations: [en, nb, de, fr, es, pt, pt-BR, ru]

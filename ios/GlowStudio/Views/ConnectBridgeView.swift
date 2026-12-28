@@ -6,6 +6,7 @@ struct ConnectBridgeView: View {
     @State private var searching = false
     @State private var ip = ""
     @State private var message: String?
+    @Environment(\.scenePhase) private var scenePhase
     @State private var pairing = false
 
     @State private var showManual = false
@@ -162,6 +163,8 @@ struct ConnectBridgeView: View {
                 }
             }
             .task { await search() }
+            // tilbake fra Innstillinger (f.eks. etter å ha slått på Lokalt nettverk): let på nytt av seg selv
+            .onChange(of: scenePhase) { _, p in if p == .active, found.isEmpty, !searching { Task { await search() } } }
         }
     }
 

@@ -12,6 +12,9 @@ struct FoundBridge: Hashable {
 @MainActor
 final class BridgeDiscovery {
     func scan() async -> [FoundBridge] {
+        // Spør om lov til lokalt nettverk først, og vent på svaret (før: søket ga opp etter 4 s mens spørsmålet
+        // ennå ikke var besvart – på iPad måtte man prøve flere ganger før det dukket opp)
+        _ = await LocalNetworkPermission.shared.request()
         var out = await bonjour(timeout: 4)
         if out.isEmpty { out = await subnetScan() }
         var seen = Set<String>()
@@ -129,5 +132,67 @@ private final class AnyCert: NSObject, URLSessionDelegate {
                     completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
         if let t = challenge.protectionSpace.serverTrust { completionHandler(.useCredential, URLCredential(trust: t)) }
         else { completionHandler(.performDefaultHandling, nil) }
+    }
+}
+
+
+/// Utløser iOS sitt spørsmål om lokalt nettverk med en gang, og venter til brukeren har svart.
+/// (Vanlig metode: annonser en liten Bonjour-tjeneste og se etter den. Lykkes det, har vi lov.)
+@MainActor
+final class LocalNetworkPermission: NSObject, NetServiceDelegate {
+    static let shared = LocalNetworkPermission()
+    private var browser: NWBrowser?
+    private var service: NetService?
+    private var waiters: [CheckedContinuation<Bool, Never>] = []
+    private(set) var granted: Bool?
+
+    /// true = lov, false = nektet (eller ingen svar innen 60 s).
+    func request() async -> Bool {
+        if let granted, granted { return true }
+        return await withCheckedContinuation { cont in
+            waiters.append(cont)
+            guard waiters.count == 1 else { return }
+            start()
+        }
+    }
+
+    private func start() {
+        let params = NWParameters()
+        params.includePeerToPeer = true
+        let b = NWBrowser(for: .bonjour(type: "_glowlnp._tcp", domain: nil), using: params)
+        b.stateUpdateHandler = { [weak self] state in
+            Task { @MainActor in
+                switch state {
+                case .failed: self?.finish(false)
+                case .waiting(let e):
+                    // PolicyDenied = brukeren har sagt nei (eller ikke svart ennå – da kommer .ready/publish senere)
+                    if case .dns(let code) = e, code == -65570 { self?.finish(false) }
+                default: break
+                }
+            }
+        }
+        browser = b
+        b.start(queue: .main)
+        let s = NetService(domain: "local.", type: "_glowlnp._tcp.", name: "GlowStudio-\(UUID().uuidString.prefix(6))", port: 1100)
+        s.delegate = self
+        service = s
+        s.publish()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 60) { [weak self] in self?.finish(false) }
+    }
+
+    private func finish(_ ok: Bool) {
+        guard !waiters.isEmpty else { return }
+        granted = ok
+        browser?.cancel(); browser = nil
+        service?.stop(); service = nil
+        let w = waiters; waiters = []
+        for c in w { c.resume(returning: ok) }
+    }
+
+    nonisolated func netServiceDidPublish(_ sender: NetService) {
+        Task { @MainActor in self.finish(true) }
+    }
+    nonisolated func netService(_ sender: NetService, didNotPublish errorDict: [String: NSNumber]) {
+        Task { @MainActor in self.finish(false) }
     }
 }
