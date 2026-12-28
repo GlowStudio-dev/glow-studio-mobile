@@ -424,7 +424,10 @@ class HueStore(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun recentlyTouched(id: String) = System.currentTimeMillis() - (touched[id] ?: 0) < 2500
+    /** Det du nettopp har endret: så lenge en beskjed står i kø (og 2,5 s etterpå) vises din verdi, ikke en eldre fra Bridgen. */
+    private fun recentlyTouched(id: String) = id in lightBusy || id in lightPending || id in equalizing ||
+        System.currentTimeMillis() - (touched[id] ?: 0) < 2500
+    private val equalizing = java.util.Collections.synchronizedSet(mutableSetOf<String>())
     private fun touch(ids: List<String>) {
         val now = System.currentTimeMillis()
         ids.forEach { touched[it] = now }
@@ -533,7 +536,8 @@ class HueStore(app: Application) : AndroidViewModel(app) {
             equalizeJobs[r.id] = viewModelScope.launch {
                 delay(250)
                 val body = json("dimming" to json("brightness" to max(1.0, brightness)), "on" to json("on" to true))
-                for (id in only) { touch(listOf(id)); runCatching { c.put("light", id, body) } }
+                equalizing += only
+                try { for (id in only) runCatching { c.put("light", id, body) } } finally { equalizing -= only.toSet(); touch(only) }
             }
             return
         }
@@ -569,7 +573,8 @@ class HueStore(app: Application) : AndroidViewModel(app) {
             delay(700)
             while (g in groupBusy) delay(150)
             val body = json("dimming" to json("brightness" to max(1.0, brightness)), "on" to json("on" to true))
-            for (id in ids) { touch(listOf(id)); runCatching { c.put("light", id, body) } }
+            equalizing += ids + g
+            try { for (id in ids) runCatching { c.put("light", id, body) } } finally { equalizing -= (ids + g).toSet(); touch(ids + g) }
         }
     }
     private val equalizeJobs = mutableMapOf<String, kotlinx.coroutines.Job>()
@@ -611,7 +616,7 @@ class HueStore(app: Application) : AndroidViewModel(app) {
                 }
                 delay(maxOf(every, 100L * recentIds.size.coerceIn(1, 8)))
             }
-            lightBusy -= id
+            lightBusy -= id; touch(listOf(id))
         }
     }
 

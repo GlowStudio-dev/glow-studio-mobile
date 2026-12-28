@@ -178,7 +178,12 @@ final class HueStore: ObservableObject {
         for i in ids { touched[i] = now }
         if touched.count > 200 { touched = touched.filter { now.timeIntervalSince($0.value) < 5 } }   // ikke la listen vokse for alltid
     }
-    private func recentlyTouched(_ id: String) -> Bool { (touched[id].map { Date().timeIntervalSince($0) } ?? 99) < 2.5 }
+    /// Det du nettopp har endret selv: så lenge en beskjed til lampen står i kø (og 2,5 s etter at den er sendt),
+    /// viser vi din verdi – ikke en eldre verdi Bridgen melder i mellomtiden (da hoppet f.eks. 30 % opp til 50 %).
+    private func recentlyTouched(_ id: String) -> Bool {
+        sending.contains(id) || pending[id] != nil || equalizing.contains(id) || (touched[id].map { Date().timeIntervalSince($0) } ?? 99) < 2.5
+    }
+    private var equalizing = Set<String>()
 
     // Bridge sender mange små oppdateringer i sekundet (særlig med dynamiske scener og effekter).
     // Vi samler dem og oppdaterer skjermen maks ca. 6 ganger i sekundet – i stedet for ved hver enkelt –
@@ -325,7 +330,7 @@ final class HueStore: ObservableObject {
             guard let self else { return }
             // Én sløyfe per lampe som alltid sender den nyeste verdien til den er tom. (Før kunne en avvist kommando
             // gjøre at lampen aldri fikk flere beskjeder – den ble stående, f.eks. rosa, til appen ble startet på nytt.)
-            defer { self.sending.remove(id) }
+            defer { self.sending.remove(id); self.touch([id]) }
             while true {
                 let gap = max(every, 0.1 * Double(min(8, max(1, self.recentIds.count))))
                 let wait = max(0, gap - Date().timeIntervalSince(self.lastSent[id] ?? .distantPast))
@@ -686,9 +691,10 @@ final class HueStore: ObservableObject {
                 try? await Task.sleep(nanoseconds: 250_000_000)
                 guard !Task.isCancelled, let self else { return }
                 let body: [String: Any] = ["dimming": ["brightness": max(1, brightness)], "on": ["on": true]]
+                self.equalizing.formUnion(only)
+                defer { self.equalizing.subtract(only); self.touch(only) }
                 for id in only {
                     guard !Task.isCancelled else { return }
-                    self.touch([id])
                     try? await c.put("light", id, body)
                 }
             }
@@ -732,9 +738,10 @@ final class HueStore: ObservableObject {
             while self.groupBusy.contains(g) { try? await Task.sleep(nanoseconds: 150_000_000) }   // vent til siste gruppebeskjed er sendt
             guard !Task.isCancelled else { return }
             let body: [String: Any] = ["dimming": ["brightness": max(1, brightness)], "on": ["on": true]]
+            self.equalizing.formUnion(ids + [g])
+            defer { self.equalizing.subtract(ids + [g]); self.touch(ids + [g]) }
             for id in ids {
                 guard !Task.isCancelled else { return }
-                self.touch([id])
                 self.lights[id]?.brightness = brightness
                 try? await c.put("light", id, body)
             }
