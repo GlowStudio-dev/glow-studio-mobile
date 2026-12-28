@@ -548,10 +548,18 @@ class HueStore(app: Application) : AndroidViewModel(app) {
                 delay(500)
             }
             groupBusy -= g
-            // Bridge skalerer lampene i gruppen (forskjellene blir stående). Når du har sluppet: samme styrke på alle.
-            ids.forEach { sendLight(it, json("dimming" to json("brightness" to max(1.0, last)), "on" to json("on" to true))) }
+        }
+        // Bridge skalerer lampene i gruppen (forskjellene blir stående). 0,7 s etter at du har sluppet:
+        // samme styrke på hver lampe, én etter én (likt Windows-appen).
+        equalizeJobs[g]?.cancel()
+        equalizeJobs[g] = viewModelScope.launch {
+            delay(700)
+            while (g in groupBusy) delay(150)
+            val body = json("dimming" to json("brightness" to max(1.0, brightness)), "on" to json("on" to true))
+            for (id in ids) { touch(listOf(id)); runCatching { c.put("light", id, body) } }
         }
     }
+    private val equalizeJobs = mutableMapOf<String, kotlinx.coroutines.Job>()
 
     fun toggleLight(id: String) {
         val l = state.value.lights[id] ?: return

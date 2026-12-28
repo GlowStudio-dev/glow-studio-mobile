@@ -706,12 +706,26 @@ final class HueStore: ObservableObject {
                 try? await Task.sleep(nanoseconds: 500_000_000)
             }
             self?.groupBusy.remove(g)
-            // Bridge skalerer lampene i gruppen (forskjellene blir stående, f.eks. Gang 25 % og Stue 34 %).
-            // Når du har sluppet: gi alle lampene i rommet/sonen den samme styrken du valgte.
-            guard let self else { return }
-            for id in ids { self.send(id, ["dimming": ["brightness": max(1, last)], "on": ["on": true]]) }
+            _ = last
+        }
+        // Bridge skalerer lampene i gruppen (forskjellene blir stående, f.eks. Gang 25 % og Stue 34 %).
+        // 0,7 s etter at du har sluppet: samme styrke på hver lampe, én etter én (likt Windows-appen, som virker).
+        equalizeTask[g]?.cancel()
+        equalizeTask[g] = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 700_000_000)
+            guard !Task.isCancelled, let self else { return }
+            while self.groupBusy.contains(g) { try? await Task.sleep(nanoseconds: 150_000_000) }   // vent til siste gruppebeskjed er sendt
+            guard !Task.isCancelled else { return }
+            let body: [String: Any] = ["dimming": ["brightness": max(1, brightness)], "on": ["on": true]]
+            for id in ids {
+                guard !Task.isCancelled else { return }
+                self.touch([id])
+                self.lights[id]?.brightness = brightness
+                try? await c.put("light", id, body)
+            }
         }
     }
+    private var equalizeTask: [String: Task<Void, Never>] = [:]
     private var groupPending: [String: Double] = [:]
     private var groupBusy = Set<String>()
 
