@@ -233,8 +233,9 @@ struct SceneCard: View {
     var body: some View {
         let cols = scene.colors.isEmpty ? [Theme.warm] : scene.colors
         ZStack(alignment: .bottomLeading) {
-            LinearGradient(colors: cols.count > 1 ? cols : cols + cols, startPoint: .topLeading, endPoint: .bottomTrailing)
-            LinearGradient(colors: [.clear, .black.opacity(0.45)], startPoint: .center, endPoint: .bottom)
+            LinearGradient(colors: cols.count > 1 ? cols : cols + cols, startPoint: .topLeading, endPoint: .bottomTrailing).opacity(0.7)
+            Color(white: 0.08).opacity(0.25)
+            LinearGradient(colors: [.clear, .black.opacity(0.5)], startPoint: .center, endPoint: .bottom)
             Text(scene.name)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.white)

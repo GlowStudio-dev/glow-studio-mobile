@@ -123,7 +123,7 @@ fun SceneBubble(s: Scene, active: Boolean, onClick: () -> Unit, onLong: (() -> U
     Column(Modifier.fillMaxWidth().glassCard(tint = if (active) cols[0].copy(alpha = 0.18f) else null, corner = 20.dp)
         .pointerInput(s.id) { detectTapGestures(onTap = { onClick() }, onLongPress = { onLong?.invoke() }) }
         .padding(vertical = 14.dp, horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(66.dp).then(if (active) Modifier.border(3.dp, Color.White, CircleShape) else Modifier).padding(4.dp)
+        Box(Modifier.size(66.dp).then(if (active) Modifier.border(2.dp, Color.White.copy(alpha = 0.9f), CircleShape) else Modifier).padding(4.dp)
             .clip(CircleShape).background(Brush.sweepGradient(cols + cols[0])))
         Spacer(Modifier.height(8.dp))
         Text(s.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 2,

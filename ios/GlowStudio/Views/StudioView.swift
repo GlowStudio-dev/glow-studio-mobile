@@ -151,7 +151,7 @@ struct StudioView: View {
         .frame(height: 190)
         .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(.white.opacity(0.15)))
-        .shadow(color: cols[0].opacity(0.35), radius: 24, y: 8)
+        .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
         .animation(.easeInOut(duration: 0.4), value: cols.map(\.description))
     }
 

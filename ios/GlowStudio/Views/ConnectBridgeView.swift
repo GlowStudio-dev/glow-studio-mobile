@@ -21,7 +21,7 @@ struct ConnectBridgeView: View {
                             .resizable().scaledToFit()
                             .frame(width: 96, height: 96)
                             .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                            .shadow(color: Theme.accent.opacity(0.6), radius: 30)
+                            .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
                         Text("Glow Studio").font(.largeTitle.bold())
                         Text(String(localized: "for Philips Hue")).font(.headline).foregroundStyle(Theme.accent)
                         Text(String(localized: "Glow Studio talks only to your Hue Bridge on your home network. No account, no cloud."))
