@@ -323,6 +323,7 @@ class HueStore(app: Application) : AndroidViewModel(app) {
                 val offline = zc.await().filter { it.optString("status", "connected") != "connected" }
                     .mapNotNull { it.optJSONObject("owner")?.optString("rid") }.toSet()
                 offlineDevices = offline
+                lightV1 = l.await().associate { it.optString("id") to it.optString("id_v1") }.filterValues { it.isNotEmpty() }
                 val lights = l.await().associate { it.optString("id") to parseLight(it).let { pl -> devName[pl.id]?.let { n -> pl.copy(name = n) } ?: pl }
                     .let { pl -> if (pl.device in offline) pl.copy(reachable = false) else pl } }
                 val gOn = mutableMapOf<String, Boolean>(); val gBri = mutableMapOf<String, Double>()
@@ -364,6 +365,10 @@ class HueStore(app: Application) : AndroidViewModel(app) {
                 rawScenes = s.await()
             }
             viewModelScope.launch { keepScenesAlike(rawScenes) }
+            if (System.currentTimeMillis() - dimmerSyncedAt > 30_000) {
+                dimmerSyncedAt = System.currentTimeMillis()
+                viewModelScope.launch { syncDimmersFromBridge() }
+            }
             if (link.value != null) {
                 val name = savedBridges.value.firstOrNull { it.ip == currentBridgeIp }?.title ?: "Hue Bridge"
                 setLink(Link(if (away.value) tr0("Connected to %@ via Philips Hue (away from home)").replace("%@", name)
@@ -428,6 +433,59 @@ class HueStore(app: Application) : AndroidViewModel(app) {
     private fun recentlyTouched(id: String) = id in lightBusy || id in lightPending || id in equalizing ||
         System.currentTimeMillis() - (touched[id] ?: 0) < 2500
     private val equalizing = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+    /** lampens gamle (v1) adresse, f.eks. «/lights/3» – til hovedbryter-valget som deles via Bridge */
+    @Volatile var lightV1: Map<String, String> = emptyMap()
+    private var dimmerSyncedAt = 0L
+
+    // ---- hovedbryter-valget deles via Bridge (en «lenke» i Bridgen), så alle enheter viser det samme
+    private val dimmerPrefix = "GlowDimmer "
+    private suspend fun dimmerLinks(): Map<String, JSONObject> {
+        val c = client ?: return emptyMap()
+        if (demo.value || c.isRemote) return emptyMap()
+        val raw = runCatching { c.v1("GET", "/resourcelinks") as? JSONObject }.getOrNull() ?: return emptyMap()
+        val out = mutableMapOf<String, JSONObject>()
+        raw.keys().forEach { k ->
+            val o = raw.optJSONObject(k) ?: return@forEach
+            val n = o.optString("name")
+            if (n.startsWith(dimmerPrefix)) out[n.removePrefix(dimmerPrefix)] = o.put("_id", k)
+        }
+        return out
+    }
+
+    /** Leser valget fra Bridge. Har Bridge ikke noe for et rom, men telefonen har det fra før, sendes det opp. */
+    suspend fun syncDimmersFromBridge() {
+        val links = dimmerLinks()
+        if (client == null || demo.value) return
+        val byV1 = lightV1.entries.associate { (k, v) -> v to k }
+        for (r in state.value.rooms) {
+            val gv1 = r.idV1 ?: continue
+            val o = links[gv1]
+            if (o != null) {
+                val arr = o.optJSONArray("links") ?: JSONArray()
+                val ids = (0 until arr.length()).mapNotNull { byV1[arr.optString(it)] }.filter { it in r.lightIds }
+                if (ids.toSet() != (LampStacks.dimmerIds(r) ?: emptyList()).toSet()) LampStacks.setDimmer(ids, r.id)
+            } else LampStacks.dimmerIds(r)?.let { saveDimmerToBridge(it, r) }
+        }
+    }
+
+    /** Lagrer valget på Bridge (tomt/alle = lenken fjernes). */
+    suspend fun saveDimmerToBridge(ids: List<String>, r: Room) {
+        val c = client ?: return
+        val gv1 = r.idV1 ?: return
+        if (demo.value || c.isRemote) return
+        val existing = dimmerLinks()[gv1]
+        val paths = ids.mapNotNull { lightV1[it] }
+        runCatching {
+            val id = existing?.optString("_id")?.takeIf { it.isNotEmpty() }
+            when {
+                paths.isEmpty() || paths.size >= r.lightIds.size -> if (id != null) c.v1("DELETE", "/resourcelinks/$id")
+                id != null -> c.v1("PUT", "/resourcelinks/$id", JSONObject().put("links", JSONArray(listOf(gv1) + paths)))
+                else -> c.v1("POST", "/resourcelinks", JSONObject().put("name", dimmerPrefix + gv1).put("description", "Glow Studio")
+                    .put("type", "Link").put("classid", 20101).put("recycle", false).put("links", JSONArray(listOf(gv1) + paths)))
+            }
+        }
+    }
+    fun saveDimmer(ids: List<String>, r: Room) { viewModelScope.launch { saveDimmerToBridge(ids, r) } }
     private fun touch(ids: List<String>) {
         val now = System.currentTimeMillis()
         ids.forEach { touched[it] = now }

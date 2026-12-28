@@ -184,6 +184,9 @@ final class HueStore: ObservableObject {
         sending.contains(id) || pending[id] != nil || equalizing.contains(id) || (touched[id].map { Date().timeIntervalSince($0) } ?? 99) < 2.5
     }
     private var equalizing = Set<String>()
+    /// lampens gamle (v1) adresse, f.eks. «/lights/3» – brukes til hovedbryter-valget som deles via Bridge
+    private(set) var lightV1: [String: String] = [:]
+    private var dimmerSyncedAt = Date.distantPast
 
     // Bridge sender mange små oppdateringer i sekundet (særlig med dynamiske scener og effekter).
     // Vi samler dem og oppdaterer skjermen maks ca. 6 ganger i sekundet – i stedet for ved hver enkelt –
@@ -486,8 +489,10 @@ final class HueStore: ObservableObject {
                            zones.map { parseGroup($0, zone: true) }.sorted { $0.name < $1.name }
             if newRooms != self.rooms { self.rooms = newRooms }
             var ls: [String: HueLight] = [:]
+            var v1map: [String: String] = [:]
             for l in lights {
                 let id = l["id"] as? String ?? ""
+                if let v = l["id_v1"] as? String, !v.isEmpty { v1map[id] = v }
                 let on = (l["on"] as? [String: Any])?["on"] as? Bool ?? false
                 let bri = (l["dimming"] as? [String: Any])?["brightness"] as? Double ?? 100
                 var col = Color(red: 1, green: 0.82, blue: 0.6)
@@ -520,6 +525,7 @@ final class HueStore: ObservableObject {
             // det du nettopp har endret selv beholdes (Bridge kan svare med eldre verdier et øyeblikk)
             for (id, l) in self.lights where recentlyTouched(id) && ls[id] != nil { ls[id] = l }
             if ls != self.lights { self.lights = ls }
+            self.lightV1 = v1map
             var gOn = groupOn, gBri = groupBri
             for g in groups {
                 let id = g["id"] as? String ?? ""
@@ -565,6 +571,10 @@ final class HueStore: ObservableObject {
             }
             let rawScenes = scenes
             Task { await self.keepScenesAlike(rawScenes) }
+            if Date().timeIntervalSince(self.dimmerSyncedAt) > 30 {
+                self.dimmerSyncedAt = Date()
+                Task { await self.syncDimmersFromBridge() }
+            }
             error = nil
             if linkText != nil || !hasLoaded {
                 let name = (bridge?.name ?? "").isEmpty ? "Hue Bridge" : bridge!.name!
@@ -868,5 +878,58 @@ extension HueStore {
             for (i, l) in lightsIn(r).enumerated() { out[l.id] = (scene.colors[i % max(1, scene.colors.count)], 70, true) }
         }
         return out
+    }
+}
+
+
+// MARK: hovedbryter-valget deles via Bridge (en «lenke» i Bridgen), så iPhone, iPad, Android og PC viser det samme
+extension HueStore {
+    private static let dimmerPrefix = "GlowDimmer "
+
+    private func dimmerLinks() async -> [String: [String: Any]] {
+        guard !demo, let c = client, !c.isRemote,
+              let raw = try? await c.v1("GET", "/resourcelinks") as? [String: Any] else { return [:] }
+        var out: [String: [String: Any]] = [:]
+        for (k, v) in raw {
+            guard var o = v as? [String: Any], let n = o["name"] as? String, n.hasPrefix(Self.dimmerPrefix) else { continue }
+            o["_id"] = k
+            out[String(n.dropFirst(Self.dimmerPrefix.count))] = o
+        }
+        return out
+    }
+
+    /// Leser valget fra Bridge. Har Bridge ikke noe for et rom, men telefonen har det fra før, sendes det opp.
+    func syncDimmersFromBridge() async {
+        guard !demo, client != nil else { return }
+        let links = await dimmerLinks()
+        let byV1 = Dictionary(lightV1.map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
+        for r in rooms {
+            guard let gv1 = r.idV1 else { continue }
+            if let o = links[gv1] {
+                let ids = (o["links"] as? [String] ?? []).compactMap { byV1[$0] }.filter(r.lightIds.contains)
+                let cur = LampStacks.shared.dimmerIds(r) ?? []
+                if Set(ids) != Set(cur) { LampStacks.shared.setDimmer(ids, in: r.id) }
+            } else if let local = LampStacks.shared.dimmerIds(r) {
+                await saveDimmerToBridge(local, room: r)
+            }
+        }
+    }
+
+    /// Lagrer valget på Bridge (tomt = alle lamper: lenken fjernes).
+    func saveDimmerToBridge(_ ids: [String], room: HueRoom) async {
+        guard !demo, let c = client, !c.isRemote, let gv1 = room.idV1 else { return }
+        let existing = await dimmerLinks()[gv1]
+        let paths = ids.compactMap { lightV1[$0] }
+        do {
+            if paths.isEmpty || paths.count >= room.lightIds.count {
+                if let id = existing?["_id"] as? String { _ = try await c.v1("DELETE", "/resourcelinks/\(id)") }
+            } else if let id = existing?["_id"] as? String {
+                _ = try await c.v1("PUT", "/resourcelinks/\(id)", body: ["links": [gv1] + paths])
+            } else {
+                _ = try await c.v1("POST", "/resourcelinks", body: ["name": Self.dimmerPrefix + gv1, "description": "Glow Studio",
+                                                                  "type": "Link", "classid": 20101, "recycle": false,
+                                                                  "links": [gv1] + paths])
+            }
+        } catch { print("Hovedbryter til Bridge feilet:", error) }
     }
 }

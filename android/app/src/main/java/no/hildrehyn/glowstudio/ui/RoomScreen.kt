@@ -58,7 +58,7 @@ fun RoomScreen(store: HueStore, roomId: String, openLight: String? = null, openM
     val foldPrefs = remember { ctx.getSharedPreferences("room_fold", android.content.Context.MODE_PRIVATE) }
     var createOpen by remember { mutableStateOf(foldPrefs.getBoolean("create", false)) }
     var fxOpen by remember { mutableStateOf(foldPrefs.getBoolean("fx", false)) }
-    if (dimmerSheet) MainDimmerDialog(r, lights) { dimmerSheet = false }
+    if (dimmerSheet) MainDimmerDialog(store, r, lights) { dimmerSheet = false }
     var askNewScene by remember { mutableStateOf(false) }
     var newSceneName by remember { mutableStateOf("") }
     var sceneNote by remember { mutableStateOf<String?>(null) }

@@ -180,7 +180,9 @@ struct MainDimmerSheet: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button(String(localized: "Done")) {
-                        stacks.setDimmer(chosen.count == room.lightIds.count ? [] : Array(chosen), in: room.id)
+                        let ids = chosen.count == room.lightIds.count ? [] : Array(chosen)
+                        stacks.setDimmer(ids, in: room.id)
+                        Task { await hue.saveDimmerToBridge(ids, room: room) }      // samme valg på alle enheter
                         dismiss()
                     }
                 }

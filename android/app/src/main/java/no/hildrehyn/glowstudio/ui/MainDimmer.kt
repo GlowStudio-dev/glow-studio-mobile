@@ -19,7 +19,7 @@ import no.hildrehyn.glowstudio.tr
 
 /** Velg hvilke lamper hovedbryteren i rommet skal endre lysstyrken på (likt iPhone-appen). */
 @Composable
-fun MainDimmerDialog(r: Room, lights: List<no.hildrehyn.glowstudio.hue.Light>, onClose: () -> Unit) {
+fun MainDimmerDialog(store: no.hildrehyn.glowstudio.hue.HueStore, r: Room, lights: List<no.hildrehyn.glowstudio.hue.Light>, onClose: () -> Unit) {
     var chosen by remember { mutableStateOf((LampStacks.dimmerIds(r) ?: r.lightIds).toSet()) }
     val all = chosen.size == r.lightIds.size
     AlertDialog(
@@ -49,7 +49,9 @@ fun MainDimmerDialog(r: Room, lights: List<no.hildrehyn.glowstudio.hue.Light>, o
         },
         confirmButton = {
             TextButton(onClick = {
-                LampStacks.setDimmer(if (all) emptyList() else chosen.toList(), r.id)
+                val ids = if (all) emptyList() else chosen.toList()
+                LampStacks.setDimmer(ids, r.id)
+                store.saveDimmer(ids, r)          // samme valg på alle enheter
                 onClose()
             }) { Text(tr("Done")) }
         }

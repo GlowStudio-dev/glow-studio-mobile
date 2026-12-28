@@ -195,7 +195,8 @@ final class HueClient: NSObject, URLSessionDelegate {
 
     /// v1-API (tidsplaner, bryterregler, Touchlink og hjemme/borte-sensorer): /api/<nøkkel>/schedules, /rules, /config, /sensors
     func v1(_ method: String, _ path: String, body: Any? = nil) async throws -> Any {
-        guard path.hasPrefix("/schedules") || path.hasPrefix("/rules") || path == "/config" || path.hasPrefix("/sensors") else { throw HueError.bad("v1") }
+        guard path.hasPrefix("/schedules") || path.hasPrefix("/rules") || path == "/config" || path.hasPrefix("/sensors")
+                || path.hasPrefix("/resourcelinks") else { throw HueError.bad("v1") }
         let res = try await request(method, "/api/\(appKey)\(path)", body: body, auth: false)
         // v1 svarer «200 OK» også ved feil, med [{"error": {...}}] – før gikk det stille og så ut som lagret.
         if let arr = res as? [[String: Any]],
