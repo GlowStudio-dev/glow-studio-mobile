@@ -304,7 +304,7 @@ fun RoomScreen(store: HueStore, roomId: String, openLight: String? = null, openM
 fun SceneCard(s: Scene, onClick: () -> Unit) {
     val view = androidx.compose.ui.platform.LocalView.current
     Column(Modifier.fillMaxWidth().glassCard().clickable { onClick() }) {
-        Box(Modifier.fillMaxWidth().height(64.dp).background(Brush.linearGradient((if (s.colors.size > 1) s.colors else s.colors + s.colors).map { it.copy(alpha = 0.7f) })))
+        Box(Modifier.fillMaxWidth().height(64.dp).background(Brush.linearGradient(if (s.colors.size > 1) s.colors else s.colors + s.colors)))
         Text(s.name, Modifier.padding(12.dp), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

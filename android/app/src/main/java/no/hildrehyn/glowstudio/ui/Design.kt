@@ -75,7 +75,7 @@ fun GlowBackground(colors: List<Color>, modifier: Modifier = Modifier, content: 
 fun Modifier.glassCard(tint: Color? = null, corner: Dp = 22.dp): Modifier = this
     .clip(RoundedCornerShape(corner))
     .background(Glow.card)
-    .then(if (tint != null) Modifier.background(tint.copy(alpha = tint.alpha * 0.6f)) else Modifier)   // dempet: svakere fargeskjær overalt
+    .then(if (tint != null) Modifier.background(tint) else Modifier)
     .border(1.dp, Glow.cardBorder, RoundedCornerShape(corner))
 
 @Composable

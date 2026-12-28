@@ -246,7 +246,7 @@ struct ColorWheel: View {
                     .shadow(radius: 6)
                     .position(knob ?? point(for: current, c, r))
             }
-            .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
+            .shadow(color: current.opacity(0.4), radius: 30)
             .contentShape(Circle())
             .gesture(
                 DragGesture(minimumDistance: 0)

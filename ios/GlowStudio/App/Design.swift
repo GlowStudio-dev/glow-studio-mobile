@@ -81,7 +81,7 @@ struct GlassCard: ViewModifier {
                     .fill(Color(white: 0.16).opacity(0.62))
                     .overlay {
                         if let tint {
-                            RoundedRectangle(cornerRadius: corner, style: .continuous).fill(tint).opacity(0.6)   // dempet: svakere fargeskjær overalt
+                            RoundedRectangle(cornerRadius: corner, style: .continuous).fill(tint)
                         }
                     }
                     .overlay(RoundedRectangle(cornerRadius: corner, style: .continuous).strokeBorder(.white.opacity(0.08)))
@@ -257,7 +257,7 @@ struct BrightnessPill: View {
                     .padding(.bottom, 22)
             }
             .clipShape(RoundedRectangle(cornerRadius: 34, style: .continuous))
-            .shadow(color: .black.opacity(on ? 0.25 : 0), radius: 10, y: 4)
+            .shadow(color: on ? color.opacity(0.45) : .clear, radius: 24)
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0)

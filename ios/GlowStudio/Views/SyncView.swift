@@ -147,7 +147,7 @@ struct SyncView: View {
                     Image(systemName: running ? "stop.fill" : "play.fill").font(.system(size: 34, weight: .bold)).foregroundStyle(.white)
                 }
                 .frame(width: 96, height: 96)
-                .shadow(color: .black.opacity(0.25), radius: 8, y: 3)
+                .shadow(color: (running ? Color.red : Theme.accent).opacity(0.5), radius: 16)
             }
             .buttonStyle(PressableStyle())
             .disabled(starting || room == nil || hue.away)

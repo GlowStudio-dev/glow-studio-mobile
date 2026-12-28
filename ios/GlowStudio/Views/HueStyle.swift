@@ -177,8 +177,9 @@ struct SceneBubble: View {
         VStack(spacing: 10) {
             Circle()
                 .fill(AngularGradient(colors: cols + [cols[0]], center: .center))
+                .overlay(Circle().fill(RadialGradient(colors: [.white.opacity(0.25), .clear], center: .topLeading, startRadius: 2, endRadius: 40)))
                 .frame(width: 58, height: 58)
-                .overlay(Circle().strokeBorder(.white.opacity(0.9), lineWidth: active ? 2 : 0).padding(-4))
+                .overlay(Circle().strokeBorder(.white, lineWidth: active ? 3 : 0).padding(-5))
 
             Text(scene.name)
                 .font(.footnote.weight(.semibold))
