@@ -200,7 +200,7 @@ fun PlanScreen(store: HueStore, home: HomeStore, start3D: Boolean = false, start
                 if (show3D) Plan3D(store, home, floor, st, cam, walking, selected,
                     preview = previewScene?.let { store.sceneLook(it) }, onSurface = { photoTarget = it }) { selected = it }
                 if (show3D && !walking) ScenePreviewBar(store, st, previewScene, { previewScene = it }, Modifier.align(Alignment.TopStart).padding(10.dp))
-                else Plan2D(store, home, floor, st, selected, { selected = it }, { roomMenu = it }, shapeRoom)
+                if (!show3D) Plan2D(store, home, floor, st, selected, { selected = it }, { roomMenu = it }, shapeRoom)   // ikke oppå 3D når du går inn
                 if (show3D && walking) WalkStick(cam, Modifier.align(Alignment.BottomStart).padding(18.dp))
             }
             selected?.let { lid -> HeightPanel(store, home, floor, st, lid) { selected = null } }

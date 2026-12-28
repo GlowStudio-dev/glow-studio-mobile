@@ -1,6 +1,7 @@
 package no.hildrehyn.glowstudio.plan
 
 import android.content.Context
+import android.opengl.EGL14
 import android.opengl.GLES30
 import android.opengl.GLSurfaceView
 import android.opengl.Matrix
@@ -45,9 +46,37 @@ class GLPlanView(context: Context) : GLSurfaceView(context) {
     }
 
     companion object {
+        private var probed: Boolean? = null
+
+        /** Ekte 3D bare når skjermkortet faktisk klarer det: OpenGL ES 3, og begge grafikkprogrammene virker.
+         *  Prøves én gang i et lite usynlig vindu – ellers ville en feil gitt svart skjerm eller krasj. */
         fun supported(ctx: Context): Boolean {
-            val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager ?: return false
-            return am.deviceConfigurationInfo.reqGlEsVersion >= 0x30000
+            probed?.let { return it }
+            val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+            val ok = am != null && am.deviceConfigurationInfo.reqGlEsVersion >= 0x30000 && runCatching { probe() }.getOrDefault(false)
+            probed = ok
+            return ok
+        }
+
+        private fun probe(): Boolean {
+            val dpy = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
+            if (dpy == EGL14.EGL_NO_DISPLAY || !EGL14.eglInitialize(dpy, IntArray(2), 0, IntArray(2), 1)) return false
+            var ctx = EGL14.EGL_NO_CONTEXT; var surf = EGL14.EGL_NO_SURFACE
+            try {
+                val attrs = intArrayOf(EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_DEPTH_SIZE, 16,
+                    EGL14.EGL_RENDERABLE_TYPE, 0x40 /* ES3 */, EGL14.EGL_SURFACE_TYPE, EGL14.EGL_PBUFFER_BIT, EGL14.EGL_NONE)
+                val cfgs = arrayOfNulls<android.opengl.EGLConfig>(1); val n = IntArray(1)
+                if (!EGL14.eglChooseConfig(dpy, attrs, 0, cfgs, 0, 1, n, 0) || n[0] == 0) return false
+                ctx = EGL14.eglCreateContext(dpy, cfgs[0], EGL14.EGL_NO_CONTEXT, intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 3, EGL14.EGL_NONE), 0)
+                if (ctx == EGL14.EGL_NO_CONTEXT) return false
+                surf = EGL14.eglCreatePbufferSurface(dpy, cfgs[0], intArrayOf(EGL14.EGL_WIDTH, 4, EGL14.EGL_HEIGHT, 4, EGL14.EGL_NONE), 0)
+                if (surf == EGL14.EGL_NO_SURFACE || !EGL14.eglMakeCurrent(dpy, surf, surf, ctx)) return false
+                return PlanRenderer.programWorks(PlanRenderer.VS, PlanRenderer.FS) && PlanRenderer.programWorks(PlanRenderer.GLOW_VS, PlanRenderer.GLOW_FS)
+            } finally {
+                EGL14.eglMakeCurrent(dpy, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
+                if (surf != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(dpy, surf)
+                if (ctx != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(dpy, ctx)
+            }
         }
     }
 
@@ -62,7 +91,7 @@ class GLPlanView(context: Context) : GLSurfaceView(context) {
                 val cfgs = arrayOfNulls<EGLConfig>(1)
                 return if (egl.eglChooseConfig(display, attrs, cfgs, 1, n) && n[0] > 0) cfgs[0] else null
             }
-            return pick(4) ?: pick(0) ?: throw IllegalStateException("No EGL config")
+            return pick(4) ?: pick(0) ?: throw IllegalStateException("No EGL config")   // nås ikke: supported() har allerede prøvd
         }
     }
 }
@@ -386,6 +415,22 @@ class PlanRenderer : GLSurfaceView.Renderer {
     private fun gl3f(x: Double, y: Double, z: Double) = floatArrayOf(x.toFloat(), z.toFloat(), (-y).toFloat())
 
     companion object {
+        /** Lar grafikkprogrammet seg lage på dette skjermkortet? (brukes av testen før ekte 3D slås på) */
+        fun programWorks(vs: String, fs: String): Boolean {
+            val st = IntArray(1)
+            fun sh(type: Int, src: String): Int {
+                val id = GLES30.glCreateShader(type); GLES30.glShaderSource(id, src); GLES30.glCompileShader(id)
+                GLES30.glGetShaderiv(id, GLES30.GL_COMPILE_STATUS, st, 0)
+                return if (st[0] == 0) { GLES30.glDeleteShader(id); 0 } else id
+            }
+            val v = sh(GLES30.GL_VERTEX_SHADER, vs); val f = sh(GLES30.GL_FRAGMENT_SHADER, fs)
+            if (v == 0 || f == 0) return false
+            val p = GLES30.glCreateProgram(); GLES30.glAttachShader(p, v); GLES30.glAttachShader(p, f); GLES30.glLinkProgram(p)
+            GLES30.glGetProgramiv(p, GLES30.GL_LINK_STATUS, st, 0)
+            GLES30.glDeleteProgram(p); GLES30.glDeleteShader(v); GLES30.glDeleteShader(f)
+            return st[0] != 0
+        }
+
         const val VS = """#version 300 es
 in vec3 aPos; in vec3 aNrm; in vec4 aCol;
 uniform mat4 uMVP; uniform mat4 uModel;

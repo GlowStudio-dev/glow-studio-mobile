@@ -78,6 +78,12 @@ struct Plan3DView: UIViewRepresentable {
         if c.isWalking != walking { c.setWalk(walking, at: nil) }
     }
 
+    /// Når 3D-visningen lukkes mens du «går inne»: stopp gange-takten, ellers går den videre i bakgrunnen og bruker batteri.
+    static func dismantleUIView(_ v: SCNView, coordinator: Coordinator) {
+        coordinator.stopWalking()
+        v.isPlaying = false
+    }
+
     @MainActor
     final class Coordinator: NSObject, UIGestureRecognizerDelegate, SCNSceneRendererDelegate {
         /// Veggene og hvilken side som er inne – vegger mellom kameraet og rommet blir nesten borte (dukkehus, som PC og Android).
@@ -156,6 +162,11 @@ struct Plan3DView: UIViewRepresentable {
                 if let oc = orbitCam { v.pointOfView = oc }
                 v.allowsCameraControl = true
             }
+        }
+
+        func stopWalking() {
+            link?.invalidate(); link = nil
+            input.x = 0; input.y = 0
         }
 
         private func applyLook() {
@@ -761,15 +772,35 @@ func wallSegments(_ f: Floor) -> [WallSeg] {
     if let walls = f.walls, !walls.isEmpty {
         return walls.filter { $0.kind != "opening" }.map { WallSeg(x1: $0.x1, y1: $0.y1, x2: $0.x2, y2: $0.y2, kind: $0.kind, h: hmax, tex: $0.tex) }
     }
-    var out: [WallSeg] = []
-    var seen = Set<String>()
+    // Kanter på samme linje deles ved alle hjørner, og hver bit tegnes én gang – også når to rom bare deler en del
+    // av en vegg (ellers flimrer den i 3D). Samme regel som på PC-en.
+    struct Seg { let t1: Double; let t2: Double; let h: Double }
+    var lines: [String: (ux: Double, uy: Double, off: Double, segs: [Seg])] = [:]
     for r in f.rooms where r.outdoor != true {
         let pts: [[Double]] = r.poly ?? [[r.x, r.y], [r.x + r.w, r.y], [r.x + r.w, r.y + r.h], [r.x, r.y + r.h]]
         for i in pts.indices {
             let a = pts[i], b = pts[(i + 1) % pts.count]
-            let k1 = String(format: "%.2f,%.2f", a[0], a[1]), k2 = String(format: "%.2f,%.2f", b[0], b[1])
-            let key = k1 < k2 ? k1 + "|" + k2 : k2 + "|" + k1
-            if seen.insert(key).inserted { out.append(WallSeg(x1: a[0], y1: a[1], x2: b[0], y2: b[1], kind: "wall", h: r.height ?? 2.5, tex: nil)) }
+            let dx = b[0] - a[0], dy = b[1] - a[1], ln = hypot(dx, dy)
+            if ln < 1e-6 { continue }
+            var ux = dx / ln, uy = dy / ln
+            if ux < -1e-9 || (abs(ux) <= 1e-9 && uy < 0) { ux = -ux; uy = -uy }
+            let off = -uy * a[0] + ux * a[1]
+            let key = String(format: "%.3f,%.3f,%.2f", ux, uy, off)
+            let ta = a[0] * ux + a[1] * uy, tb = b[0] * ux + b[1] * uy
+            var e = lines[key] ?? (ux, uy, off, [])
+            e.segs.append(Seg(t1: min(ta, tb), t2: max(ta, tb), h: r.height ?? 2.5))
+            lines[key] = e
+        }
+    }
+    var out: [WallSeg] = []
+    for (_, e) in lines.sorted(by: { $0.key < $1.key }) {
+        let cuts = Array(Set(e.segs.flatMap { [($0.t1 * 1000).rounded() / 1000, ($0.t2 * 1000).rounded() / 1000] })).sorted()
+        for (t1, t2) in zip(cuts, cuts.dropFirst()) where t2 - t1 >= 0.01 {
+            let mid = (t1 + t2) / 2
+            let hs = e.segs.filter { $0.t1 - 1e-3 <= mid && mid <= $0.t2 + 1e-3 }.map(\.h)
+            guard let h = hs.max() else { continue }
+            out.append(WallSeg(x1: t1 * e.ux - e.off * e.uy, y1: t1 * e.uy + e.off * e.ux,
+                               x2: t2 * e.ux - e.off * e.uy, y2: t2 * e.uy + e.off * e.ux, kind: "wall", h: h, tex: nil))
         }
     }
     return out
