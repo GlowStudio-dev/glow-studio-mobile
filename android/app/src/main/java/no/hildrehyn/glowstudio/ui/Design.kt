@@ -63,8 +63,9 @@ fun GlowBackground(colors: List<Color>, modifier: Modifier = Modifier, content: 
     val c1 by animateColorAsState(c[minOf(1, c.size - 1)], tween(800), label = "c1")
     Box(modifier.fillMaxSize().background(Glow.bg)) {
         Canvas(Modifier.fillMaxSize().blur(110.dp)) {
-            drawCircle(c0.copy(alpha = 0.34f), radius = size.width * 0.6f, center = Offset(size.width * 0.15f, size.height * 0.1f))
-            drawCircle(c1.copy(alpha = 0.24f), radius = size.width * 0.5f, center = Offset(size.width * 0.95f, size.height * 0.4f))
+            // dempet (stil B): bare et svakt fargeskjær øverst – ikke glød på glød
+            drawCircle(c0.copy(alpha = 0.16f), radius = size.width * 0.6f, center = Offset(size.width * 0.15f, size.height * 0.05f))
+            drawCircle(c1.copy(alpha = 0.10f), radius = size.width * 0.5f, center = Offset(size.width * 0.95f, size.height * 0.2f))
         }
         content()
     }
@@ -106,7 +107,7 @@ fun LightGlyph(icon: ImageVector, on: Boolean, color: Color, size: Dp = 42.dp, o
     val onNow by rememberUpdatedState(on)
     Box(
         Modifier.size(size).clip(CircleShape)
-            .background(if (on) Brush.linearGradient(listOf(color, color.copy(alpha = 0.75f))) else Brush.linearGradient(listOf(Color(0x26FFFFFF), Color(0x26FFFFFF))))
+            .background(if (on) color else Color(0x1AFFFFFF))
             .then(if (onClick != null) Modifier.pointerInput(Unit) { detectTapGestures { Haptics.toggle(view, !onNow); onClick() } } else Modifier),
         contentAlignment = Alignment.Center
     ) { Icon(icon, null, tint = if (on) Color.Black.copy(alpha = 0.75f) else Color.White.copy(alpha = 0.85f), modifier = Modifier.size(size * 0.5f)) }

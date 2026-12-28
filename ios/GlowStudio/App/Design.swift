@@ -44,9 +44,9 @@ private struct GlowBackgroundLayer: View, Equatable {
             GeometryReader { geo in
                 let w = geo.size.width, h = geo.size.height
                 ZStack {
-                    Circle().fill(c[0].opacity(0.32)).frame(width: w * 1.1).offset(x: -w * 0.35, y: -h * 0.38)
-                    Circle().fill(c[min(1, c.count - 1)].opacity(0.24)).frame(width: w * 0.95).offset(x: w * 0.42, y: -h * 0.12)
-                    if c.count > 2 { Circle().fill(c[2].opacity(0.16)).frame(width: w).offset(x: -w * 0.1, y: h * 0.42) }
+                    // dempet (stil B): bare et svakt fargeskjær øverst – ikke glød på glød
+                    Circle().fill(c[0].opacity(0.16)).frame(width: w * 1.1).offset(x: -w * 0.35, y: -h * 0.42)
+                    Circle().fill(c[min(1, c.count - 1)].opacity(0.10)).frame(width: w * 0.95).offset(x: w * 0.42, y: -h * 0.2)
                 }
                 .blur(radius: 90)
                 .frame(width: w, height: h)
@@ -141,8 +141,7 @@ struct LightGlyph: View {
             .symbolRenderingMode(.hierarchical)
             .foregroundStyle(on ? Color.black.opacity(0.75) : .white.opacity(0.85))
             .frame(width: size, height: size)
-            .background(Circle().fill(on ? AnyShapeStyle(color.gradient) : AnyShapeStyle(Color.white.opacity(0.14))))
-            .background(Circle().fill(RadialGradient(colors: [color.opacity(on ? 0.5 : 0), .clear], center: .center, startRadius: size * 0.3, endRadius: size * 0.75)).padding(-size * 0.25))
+            .background(Circle().fill(on ? AnyShapeStyle(color) : AnyShapeStyle(Color.white.opacity(0.10))))   // ingen glorie rundt
     }
 }
 
