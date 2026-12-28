@@ -518,5 +518,12 @@
 "Style": "Style",
 "Glow": "Glow",
 "Muted": "Muted",
-"Clean": "Clean"
+"Clean": "Clean",
+"As before the power cut (same colour and brightness)": "As before the power cut (same colour and brightness)",
+"Off or on as before": "Off or on as before",
+"Normal white light (Hue default)": "Normal white light (Hue default)",
+"Custom": "Custom",
+"Use \u201cAs before the power cut\u201d for all lights": "Use “As before the power cut” for all lights",
+"What should the light do when the power comes back (or you flip the wall switch)?": "What should the light do when the power comes back (or you flip the wall switch)?",
+"When the power comes back": "When the power comes back"
 }

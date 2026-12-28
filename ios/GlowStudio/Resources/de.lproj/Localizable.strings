@@ -838,3 +838,10 @@
 "Glow" = "Leuchten";
 "Muted" = "Gedämpft";
 "Clean" = "Schlicht";
+
+"As before the power cut (same colour and brightness)" = "Wie vor dem Stromausfall (gleiche Farbe und Helligkeit)";
+"Off or on as before" = "Aus oder an wie vorher";
+"Normal white light (Hue default)" = "Normales weißes Licht (Hue-Standard)";
+"Custom" = "Benutzerdefiniert";
+"Use “As before the power cut” for all lights" = "„Wie vor dem Stromausfall“ für alle Lampen";
+"What should the light do when the power comes back (or you flip the wall switch)?" = "Was soll die Lampe tun, wenn der Strom zurückkommt (oder du den Wandschalter betätigst)?";

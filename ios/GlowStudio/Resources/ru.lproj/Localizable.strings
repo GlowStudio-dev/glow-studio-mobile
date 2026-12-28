@@ -632,7 +632,7 @@
 "Vacation mode is on for %lld rooms. Have a good trip!" = "Режим отпуска включён для комнат: %lld. Хорошей поездки!";
 "What should the lights do when the power comes back (or you flip the wall switch)?" = "Что делать лампам, когда вернётся электричество (или вы щёлкнете выключателем)?";
 "When the first person comes home" = "Когда первый приходит домой";
-"When the power comes back" = "Когда вернётся электричество";
+"When the power comes back" = "Когда вернётся питание";
 "White light" = "Белый свет";
 "old" = "старая";
 "«%@» was added to %@." = "«%@» добавлена в %@.";
@@ -838,3 +838,10 @@
 "Glow" = "Сияние";
 "Muted" = "Приглушённый";
 "Clean" = "Чистый";
+
+"As before the power cut (same colour and brightness)" = "Как до отключения (тот же цвет и яркость)";
+"Off or on as before" = "Выключена или включена, как раньше";
+"Normal white light (Hue default)" = "Обычный белый свет (по умолчанию Hue)";
+"Custom" = "Свой вариант";
+"Use “As before the power cut” for all lights" = "«Как до отключения» для всех ламп";
+"What should the light do when the power comes back (or you flip the wall switch)?" = "Что должна делать лампа, когда вернётся питание (или вы включите выключатель)?";

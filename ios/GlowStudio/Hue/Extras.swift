@@ -255,9 +255,9 @@ enum Extras {
 
     // MARK: lampeveiviser
     static let powerupPresets: [(String, String)] = [
-        ("safety", String(localized: "Normal light (recommended)")),
-        ("powerfail", String(localized: "As before the power cut")),
-        ("last_on_state", String(localized: "Last colour and brightness")),
+        ("powerfail", String(localized: "As before the power cut (same colour and brightness)")),
+        ("last_on_state", String(localized: "Off or on as before")),
+        ("safety", String(localized: "Normal white light (Hue default)")),
     ]
 
     /// Scener der den gamle lampen er med: den nye får samme innstilling.
@@ -513,9 +513,11 @@ extension HueStore {
 
     // MARK: lampeveiviser
     func setPowerup(_ ids: [String], preset: String) async throws {
-        if demo { return }
-        guard let c = client else { throw HueError.notConnected }
-        for id in ids where lights[id]?.powerup == true { try await c.put("light", id, ["powerup": ["preset": preset]]) }
+        if !demo {
+            guard let c = client else { throw HueError.notConnected }
+            for id in ids where lights[id]?.powerup == true { try await c.put("light", id, ["powerup": ["preset": preset]]) }
+        }
+        for id in ids where lights[id]?.powerup == true { lights[id]?.powerupPreset = preset }
     }
 
     /// Dagslys (ca. 5500 K, full styrke) eller glødelampe (ca. 2200 K, dempet).

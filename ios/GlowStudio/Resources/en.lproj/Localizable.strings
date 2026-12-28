@@ -646,3 +646,10 @@
 "Glow" = "Glow";
 "Muted" = "Muted";
 "Clean" = "Clean";
+
+"As before the power cut (same colour and brightness)" = "As before the power cut (same colour and brightness)";
+"Off or on as before" = "Off or on as before";
+"Normal white light (Hue default)" = "Normal white light (Hue default)";
+"Custom" = "Custom";
+"Use “As before the power cut” for all lights" = "Use “As before the power cut” for all lights";
+"What should the light do when the power comes back (or you flip the wall switch)?" = "What should the light do when the power comes back (or you flip the wall switch)?";

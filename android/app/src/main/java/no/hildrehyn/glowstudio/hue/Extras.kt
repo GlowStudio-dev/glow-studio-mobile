@@ -206,7 +206,7 @@ object Extras {
             sunEditable = ln == "schedule" && cfg.has("when_extended") && cfg.has("what"))
     }
 
-    val powerupPresets = listOf("safety" to "Normal light (recommended)", "powerfail" to "As before the power cut", "last_on_state" to "Last colour and brightness")
+    val powerupPresets = listOf("powerfail" to "As before the power cut (same colour and brightness)", "last_on_state" to "Off or on as before", "safety" to "Normal white light (Hue default)")
 
     fun replacePlan(scenes: List<JSONObject>, old: String, new: String): List<Pair<String, JSONArray>> = scenes.mapNotNull { s ->
         val acts = (s.optJSONArray("actions") ?: JSONArray()).objs()

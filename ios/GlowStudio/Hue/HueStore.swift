@@ -34,6 +34,7 @@ struct HueLight: Identifiable, Hashable {
     var gradientPoints = 0       // gradient-lamper (Play-lysstripe, Festavia …): hvor mange farger lampen kan vise samtidig
     var gradient: [Color] = []
     var powerup = false          // støtter innstilling for hva lampen gjør etter strømbrudd
+    var powerupPreset = ""      // safety, powerfail, last_on_state eller custom
     var reachable = true         // false når lampen ikke svarer (f.eks. strømmen er slått av på veggbryteren) – «Ikke tilkoblet»
 }
 
@@ -520,6 +521,7 @@ final class HueStore: ObservableObject {
                     }
                 }
                 ls[id]?.powerup = l["powerup"] != nil
+                ls[id]?.powerupPreset = (l["powerup"] as? [String: Any])?["preset"] as? String ?? ""
                 if let dev = ls[id]?.device, offline.contains(dev) { ls[id]?.reachable = false }
             }
             // det du nettopp har endret selv beholdes (Bridge kan svare med eldre verdier et øyeblikk)

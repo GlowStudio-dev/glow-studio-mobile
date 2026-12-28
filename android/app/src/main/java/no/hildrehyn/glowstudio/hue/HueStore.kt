@@ -29,7 +29,8 @@ data class Light(
     val hasColor: Boolean = true, val hasCT: Boolean = true, val mirekMin: Double = 153.0, val mirekMax: Double = 500.0,
     val archetype: String = "", val effects: List<String> = emptyList(), val device: String = "",
     val gradientPoints: Int = 0, val gradient: List<Color> = emptyList(), val powerup: Boolean = false,
-    val reachable: Boolean = true      // false når lampen ikke svarer (strømmen av på veggbryteren) – «Ikke tilkoblet»
+    val reachable: Boolean = true,     // false når lampen ikke svarer (strømmen av på veggbryteren) – «Ikke tilkoblet»
+    val powerupPreset: String = ""     // hva lampen gjør når strømmen kommer tilbake: safety, powerfail, last_on_state, custom
 )
 
 data class Scene(val id: String, val name: String, val group: String, val colors: List<Color>, val lastUsed: Long = 0, val idV1: String? = null,
@@ -396,7 +397,7 @@ class HueStore(app: Application) : AndroidViewModel(app) {
             (o.optJSONObject("gradient")?.optJSONArray("points") ?: JSONArray()).objs().mapNotNull { p ->
                 p.optJSONObject("color")?.optJSONObject("xy")?.let { ColorMath.xy(it.optDouble("x"), it.optDouble("y")) }
             },
-            o.has("powerup"))
+            o.has("powerup"), powerupPreset = o.optJSONObject("powerup")?.optString("preset") ?: "")
     }
 
     // ------------------------------------------------------------ hendelser (endringer med en gang)

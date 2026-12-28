@@ -375,6 +375,23 @@ fun LampEditDialog(store: HueStore, id: String, onDone: () -> Unit) {
                     }
                 }
                 Text(tr("Room and zones are saved as soon as you change them."), fontSize = 12.sp, color = Dim)
+                // hva lampen gjør når strømmen kommer tilbake (f.eks. når du slår på veggbryteren) – som i Hue-appen
+                if (l.powerup) {
+                    var pu by remember { mutableStateOf(l.powerupPreset) }
+                    Text(tr("When the power comes back"), fontWeight = FontWeight.SemiBold)
+                    Extras.powerupPresets.forEach { (k, label) ->
+                        Row(Modifier.fillMaxWidth().clickable {
+                            val old = pu; pu = k
+                            store.setPowerup(listOf(id), k) { ok -> if (!ok) pu = old; note = if (ok) tr("Saved.") else tr("Could not save") }
+                        }, verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(pu == k, null)
+                            Text(tr(label))
+                        }
+                    }
+                    TextButton({
+                        store.setPowerup(st.lights.values.filter { it.powerup }.map { it.id }, "powerfail") { ok -> if (ok) pu = "powerfail"; note = if (ok) tr("Saved.") else tr("Could not save") }
+                    }) { Text(tr("Use “As before the power cut” for all lights")) }
+                }
                 TextButton({ store.identify(id) }) { Text(tr("Blink to find")) }
                 note?.let { Text((if (it == tr("Saved.")) "✓ " else "⚠ ") + it, fontSize = 13.sp,
                     color = if (it == tr("Saved.")) Color(0xFF4ADE80) else Color(0xFFFFA94D)) }

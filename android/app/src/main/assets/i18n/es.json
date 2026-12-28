@@ -816,5 +816,12 @@
 "Minute": "Minuto",
 "Glow": "Brillo",
 "Muted": "Suave",
-"Clean": "Limpio"
+"Clean": "Limpio",
+"As before the power cut (same colour and brightness)": "Como antes del corte (mismo color y brillo)",
+"Off or on as before": "Apagada o encendida como antes",
+"Normal white light (Hue default)": "Luz blanca normal (estándar de Hue)",
+"Custom": "Personalizado",
+"Use \u201cAs before the power cut\u201d for all lights": "Usar «Como antes del corte» en todas las luces",
+"What should the light do when the power comes back (or you flip the wall switch)?": "¿Qué debe hacer la luz cuando vuelve la corriente (o usas el interruptor)?",
+"When the power comes back": "Cuando vuelve la corriente"
 }

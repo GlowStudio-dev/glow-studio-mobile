@@ -838,3 +838,10 @@
 "Glow" = "Glød";
 "Muted" = "Dempet";
 "Clean" = "Ren";
+
+"As before the power cut (same colour and brightness)" = "Som før strømbruddet (samme farge og styrke)";
+"Off or on as before" = "Av eller på som før";
+"Normal white light (Hue default)" = "Vanlig hvitt lys (Hue-standard)";
+"Custom" = "Egendefinert";
+"Use “As before the power cut” for all lights" = "Bruk «Som før strømbruddet» for alle lamper";
+"What should the light do when the power comes back (or you flip the wall switch)?" = "Hva skal lampen gjøre når strømmen kommer tilbake (eller du slår på veggbryteren)?";

@@ -337,6 +337,23 @@ struct LampEditSheet: View {
                     } header: { Text(String(localized: "Zones")) }
                     footer: { Text(String(localized: "Room and zones are saved as soon as you change them.")) }
                 }
+                // hva lampen gjør når strømmen kommer tilbake (f.eks. når du slår på veggbryteren) – som i Hue-appen
+                if hue.lights[lightId]?.powerup == true {
+                    Section {
+                        Picker(String(localized: "When the power comes back"), selection: Binding(
+                            get: { hue.lights[lightId]?.powerupPreset ?? "" },
+                            set: { v in Task { do { try await hue.setPowerup([lightId], preset: v); saved() } catch { note = "⚠︎ " + error.localizedDescription } } })) {
+                            if !(Extras.powerupPresets.map(\.0)).contains(hue.lights[lightId]?.powerupPreset ?? "") { Text(String(localized: "Custom")).tag(hue.lights[lightId]?.powerupPreset ?? "") }
+                            ForEach(Extras.powerupPresets, id: \.0) { Text($0.1).tag($0.0) }
+                        }
+                        .pickerStyle(.inline).labelsHidden()
+                        Button(String(localized: "Use “As before the power cut” for all lights")) {
+                            let all = hue.lights.values.filter(\.powerup).map(\.id)
+                            Task { do { try await hue.setPowerup(all, preset: "powerfail"); saved() } catch { note = "⚠︎ " + error.localizedDescription } }
+                        }
+                    } header: { Text(String(localized: "When the power comes back")) }
+                    footer: { Text(String(localized: "What should the light do when the power comes back (or you flip the wall switch)?")) }
+                }
                 Section { Button(String(localized: "Blink to find")) { hue.identify(lightId) } }
                 if let note {
                     Section {
