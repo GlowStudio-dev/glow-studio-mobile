@@ -729,23 +729,7 @@ final class HueStore: ObservableObject {
             self?.groupBusy.remove(g)
             _ = last
         }
-        // Bridge skalerer lampene i gruppen (forskjellene blir stående, f.eks. Gang 25 % og Stue 34 %).
-        // 0,7 s etter at du har sluppet: samme styrke på hver lampe, én etter én (likt Windows-appen, som virker).
-        equalizeTask[g]?.cancel()
-        equalizeTask[g] = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 700_000_000)
-            guard !Task.isCancelled, let self else { return }
-            while self.groupBusy.contains(g) { try? await Task.sleep(nanoseconds: 150_000_000) }   // vent til siste gruppebeskjed er sendt
-            guard !Task.isCancelled else { return }
-            let body: [String: Any] = ["dimming": ["brightness": max(1, brightness)], "on": ["on": true]]
-            self.equalizing.formUnion(ids + [g])
-            defer { self.equalizing.subtract(ids + [g]); self.touch(ids + [g]) }
-            for id in ids {
-                guard !Task.isCancelled else { return }
-                self.lights[id]?.brightness = brightness
-                try? await c.put("light", id, body)
-            }
-        }
+        // Som i Hue-appen: én beskjed til hele gruppen – Bridgen skalerer lampene og forskjellene mellom dem blir stående.
     }
     private var equalizeTask: [String: Task<Void, Never>] = [:]
     private var groupPending: [String: Double] = [:]
