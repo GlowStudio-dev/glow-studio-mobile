@@ -145,14 +145,14 @@ struct RoomCard: View {
                 ZStack {
                     Color(white: 0.10).opacity(0.85)
                     if lit2 {
-                        LinearGradient(colors: [(cols.first ?? blend).opacity(0.40), (cols.last ?? blend).opacity(0.18), .white.opacity(0.03)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                        LinearGradient(colors: [(cols.first ?? blend).opacity(0.16), .white.opacity(0.03)], startPoint: .topLeading, endPoint: .bottomTrailing)
                     }
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .strokeBorder(lit2 ? blend.opacity(0.55) : Color.white.opacity(0.06), lineWidth: 1)
+                    .strokeBorder(lit2 ? blend.opacity(0.35) : Color.white.opacity(0.06), lineWidth: 1)
             )
             .opacity(lit2 ? 1 : 0.78)          // rom som er av eller ikke kan nås: nedtonet
             .animation(.easeInOut(duration: 0.35), value: on)

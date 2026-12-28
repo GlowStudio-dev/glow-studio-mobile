@@ -95,8 +95,8 @@ fun RoomCard(store: HueStore, st: HueState, r: Room, onClick: () -> Unit) {
     Column(Modifier.fillMaxWidth()
         .alpha(if (lit2) 1f else 0.78f)
         .clip(RoundedCornerShape(22.dp)).background(Color(0xFF17161A))
-        .then(if (lit2) Modifier.background(Brush.linearGradient(listOf(c0.copy(alpha = 0.40f), c0.copy(alpha = 0.18f), Color.White.copy(alpha = 0.03f)))) else Modifier)
-        .border(1.dp, if (lit2) blend.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.06f), RoundedCornerShape(22.dp))
+        .then(if (lit2) Modifier.background(Brush.linearGradient(listOf(c0.copy(alpha = 0.16f), Color.White.copy(alpha = 0.03f)))) else Modifier)
+        .border(1.dp, if (lit2) blend.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.06f), RoundedCornerShape(22.dp))
         .clickable { onClick() }.padding(horizontal = 18.dp, vertical = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             LightGlyph(Symbols.room(r.archetype, r.isZone), lit2, blend, size = 44.dp)
