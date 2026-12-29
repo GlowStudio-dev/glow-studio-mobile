@@ -274,6 +274,18 @@ final class HueStore: ObservableObject {
             if let on = (d["on"] as? [String: Any])?["on"] as? Bool { bufOn[id] = on }
             if let b = (d["dimming"] as? [String: Any])?["brightness"] as? Double { bufBri[id] = b }
             scheduleFlush()
+        case "scene" where type == "update" && Set(d.keys).isSubset(of: ["id", "id_v1", "type", "status"]):
+            // en scene ble satt (her, i Hue-appen eller av en automasjon): bare «sist brukt» endres –
+            // oppdater den ene scenen i stedet for å hente alt fra Bridgen på nytt (det ga hakk på Hjem)
+            guard let i = scenes.firstIndex(where: { $0.id == id }), let st = d["status"] as? [String: Any] else { return }
+            var s = scenes[i]
+            if let act = st["active"] as? String { s.active = act == "static" || act == "dynamic_palette"; s.dynamic = act == "dynamic_palette" }
+            let t = SceneUsage.parse(st["last_recall"] as? String)
+            if t > s.lastUsed { s.lastUsed = t }
+            if s != scenes[i] {
+                var list = scenes; list[i] = s
+                scenes = SceneUsage.sort(list)
+            }
         case "scene", "room", "zone", "light", "device":
             // nye eller slettede ting: hent alt på nytt litt senere (samler flere endringer)
             refreshSoon?.cancel()

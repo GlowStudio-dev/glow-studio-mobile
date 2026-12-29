@@ -5,6 +5,9 @@ import CryptoKit
 /// Har du «Hvile» i både «1. etasje» og «Stue», lyser lampene de har felles likt. Endrer du den ene
 /// (her, på PC-en eller i Hue-appen), følger de andre med. Den som er endret, kjennes igjen på et
 /// fingeravtrykk vi husker fra forrige gang. Første gang brukes scenen med flest lamper.
+/// Scenene fra Bridgen (bare tekst og tall) – trygt å lese i bakgrunnen.
+struct SceneBox: @unchecked Sendable { let list: [[String: Any]]; init(_ l: [[String: Any]]) { list = l } }
+
 enum SceneSync {
     static func fold(_ s: String) -> String {
         s.trimmingCharacters(in: .whitespaces).folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
@@ -15,6 +18,12 @@ enum SceneSync {
         for a in s["actions"] as? [[String: Any]] ?? [] {
             if let lid = (a["target"] as? [String: Any])?["rid"] as? String { m[lid] = a["action"] as? [String: Any] ?? [:] }
         }
+        return m
+    }
+
+    static func fingerprints(_ list: [[String: Any]]) -> [String: String] {
+        var m: [String: String] = [:]
+        for s in list { if let id = s["id"] as? String { m[id] = fingerprint(s) } }
         return m
     }
 
@@ -41,7 +50,7 @@ enum SceneSync {
         return true
     }
 
-    struct Change { let id: String; let body: [String: Any] }
+    struct Change: @unchecked Sendable { let id: String; let body: [String: Any] }
 
     /// Tilpasser en innstilling til lampa (har farge, har hvittone). Gradient og effekter tas bort.
     static func fit(_ action: [String: Any], _ cap: (Bool, Bool)?) -> [String: Any] {
@@ -129,21 +138,26 @@ extension HueStore {
         let used = Dictionary(uniqueKeysWithValues: scenes.map { ($0.id, $0.lastUsed) })
         let caps = lights.mapValues { ($0.hasColor, $0.hasCT) }
         let preferred = mine ? UserDefaults.standard.string(forKey: "GlowSceneSavedId") : nil
-        let todo = SceneSync.plan(raw, snapshot: snap, lastUsed: used, caps: caps, preferred: preferred)
+        // sammenligningen (alle scenene, med fingeravtrykk) gjøres i bakgrunnen – på hovedtråden ga den et hakk på Hjem én gang i minuttet
+        let box = SceneBox(raw)
+        let (todo, fresh0) = await Task.detached(priority: .utility) { () -> ([SceneSync.Change], [String: String]) in
+            let t = SceneSync.plan(box.list, snapshot: snap, lastUsed: used, caps: caps, preferred: preferred)
+            return (t, t.isEmpty ? SceneSync.fingerprints(box.list) : [:])
+        }.value
         if mine { UserDefaults.standard.removeObject(forKey: "GlowSceneSavedId") }
-        func save(_ list: [[String: Any]]) {
-            var m: [String: String] = [:]
-            for s in list { if let id = s["id"] as? String { m[id] = SceneSync.fingerprint(s) } }
+        func save(_ list: [[String: Any]]) async {
+            let b = SceneBox(list)
+            let m = await Task.detached(priority: .utility) { SceneSync.fingerprints(b.list) }.value
             UserDefaults.standard.set(m, forKey: "GlowAlikeSnap")
         }
-        guard !todo.isEmpty else { save(raw); return }
+        guard !todo.isEmpty else { UserDefaults.standard.set(fresh0, forKey: "GlowAlikeSnap"); return }
         alikeBusy = true
         defer { alikeBusy = false }
         UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "GlowAlikeLast")
         UserDefaults.standard.set(true, forKey: "GlowAlikeSyncing")
         for ch in todo { try? await c.put("scene", ch.id, ch.body) }
         UserDefaults.standard.set(false, forKey: "GlowAlikeSyncing")
-        if let fresh = try? await c.get("scene") { save(fresh) }
+        if let fresh = try? await c.get("scene") { await save(fresh) }
         setLink(String(localized: "\(todo.count) scenes with the same name were made alike."), hideAfter: 3)
         await refresh()
     }

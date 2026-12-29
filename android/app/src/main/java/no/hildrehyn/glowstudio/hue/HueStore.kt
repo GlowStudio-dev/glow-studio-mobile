@@ -557,7 +557,23 @@ class HueStore(app: Application) : AndroidViewModel(app) {
                     d.optJSONObject("dimming")?.let { bufBri[id] = it.optDouble("brightness") }
                     scheduleFlush()
                 }
-                "scene", "room", "zone", "device" -> {
+                "scene" -> if (type == "update" && d.keys().asSequence().all { it in setOf("id", "id_v1", "type", "status") }) {
+                    // en scene ble satt (her, i Hue-appen eller av en automasjon): bare «sist brukt» endres –
+                    // oppdater den ene scenen i stedet for å hente alt fra Bridgen på nytt
+                    val i = st.scenes.indexOfFirst { it.id == id }
+                    val status = d.optJSONObject("status")
+                    if (i >= 0 && status != null) {
+                        var sc = st.scenes[i]
+                        status.optString("active").takeIf { it.isNotEmpty() }?.let { a -> sc = sc.copy(active = a == "static" || a == "dynamic_palette", dynamic = a == "dynamic_palette") }
+                        val t = runCatching { java.time.Instant.parse(status.optString("last_recall")).toEpochMilli() }.getOrDefault(0L)
+                        if (t > sc.lastUsed) sc = sc.copy(lastUsed = t)
+                        if (sc != st.scenes[i]) state.value = st.copy(scenes = st.scenes.toMutableList().also { it[i] = sc })
+                    }
+                } else {
+                    refreshSoon?.cancel()
+                    refreshSoon = viewModelScope.launch { delay(800); refresh() }
+                }
+                "room", "zone", "device" -> {
                     refreshSoon?.cancel()
                     refreshSoon = viewModelScope.launch { delay(800); refresh() }
                 }
