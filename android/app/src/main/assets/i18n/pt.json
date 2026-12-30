@@ -823,5 +823,11 @@
 "Custom": "Personalizado",
 "Use \u201cAs before the power cut\u201d for all lights": "Usar «Como antes da falha» em todas as luzes",
 "What should the light do when the power comes back (or you flip the wall switch)?": "O que a luz deve fazer quando a energia voltar (ou ligar o interruptor)?",
-"When the power comes back": "Quando a energia voltar"
+"When the power comes back": "Quando a energia voltar",
+"Give all the same colour": "Dar a todas a mesma cor",
+"Colour for all lights": "Cor para todas as luzes",
+"Brightness for all": "Brilho para todas",
+"Use this colour and brightness on all lights": "Usar esta cor e brilho em todas as luzes",
+"Then change the one light that should stand out. Hold a light to use its colour on all.": "Depois mude a luz que deve se destacar. Segure uma luz para usar a cor dela em todas.",
+"Then change the one light that should stand out.": "Depois mude a luz que deve se destacar."
 }

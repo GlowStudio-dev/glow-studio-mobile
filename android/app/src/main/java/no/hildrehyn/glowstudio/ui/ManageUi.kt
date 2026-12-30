@@ -217,12 +217,34 @@ fun SceneEditorDialog(store: HueStore, s: Scene, onDone: () -> Unit) {
         }
     }
     fun change(id: String, d: SceneLamp) { lamps = lamps + (id to d); if (live) store.previewLamp(id, d) }
+    // én farge og lysstyrke på alle lampene med ett trykk – endre etterpå den ene som skal skille seg ut
+    fun changeAll(f: (SceneLamp) -> SceneLamp) {
+        lamps = lamps.mapValues { f(it.value) }
+        if (live) lamps.forEach { (id, d) -> store.previewLamp(id, d) }
+    }
     AlertDialog(onDismissRequest = onDone, title = { Text(tr("Edit scene")) },
         text = {
             Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(name, { name = it.take(32) }, Modifier.fillMaxWidth(), label = { Text(tr("Name")) }, singleLine = true)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(tr("Show on the lights while I adjust"), Modifier.weight(1f), fontSize = 14.sp); Switch(live, { live = it })
+                }
+                lamps.values.firstOrNull()?.let { first ->
+                    Column(Modifier.fillMaxWidth().glassCard(corner = 14.dp).padding(10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(tr("Give all the same colour"), Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                            Box(Modifier.size(28.dp).clip(CircleShape).background(ColorMath.hex(first.hex)).clickable { picking = if (picking == "*all") null else "*all" })
+                        }
+                        if (picking == "*all") Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            ColorWheel(ColorMath.hex(first.hex), Modifier.size(200.dp)) { c -> changeAll { it.copy(hex = ColorMath.toHex(c), on = true) } }
+                            Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                whites.forEach { h -> Box(Modifier.size(24.dp).clip(CircleShape).background(ColorMath.hex(h)).clickable { changeAll { it.copy(hex = h, on = true) } }) }
+                            }
+                        }
+                        Text(tr("Brightness for all"), fontSize = 13.sp, color = Color.White.copy(alpha = 0.7f))
+                        Slider(first.bri.toFloat(), { v -> changeAll { it.copy(bri = v.toDouble()) } }, valueRange = 1f..100f)
+                        Text(tr("Then change the one light that should stand out."), fontSize = 12.sp, color = Color.White.copy(alpha = 0.6f))
+                    }
                 }
                 lamps.entries.sortedBy { st.lights[it.key]?.name ?: "" }.forEach { (id, d) ->
                     val l = st.lights[id] ?: return@forEach
@@ -239,6 +261,7 @@ fun SceneEditorDialog(store: HueStore, s: Scene, onDone: () -> Unit) {
                             Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 whites.forEach { h -> Box(Modifier.size(24.dp).clip(CircleShape).background(ColorMath.hex(h)).clickable { change(id, d.copy(hex = h)) }) }
                             }
+                            TextButton({ changeAll { it.copy(hex = d.hex, bri = d.bri, on = true) } }) { Text(tr("Use this colour and brightness on all lights")) }
                         }
                         Slider(d.bri.toFloat(), { change(id, d.copy(bri = it.toDouble())) }, valueRange = 1f..100f, enabled = d.on)
                     }

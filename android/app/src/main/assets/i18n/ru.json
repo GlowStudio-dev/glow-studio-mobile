@@ -823,5 +823,11 @@
 "Custom": "Свой вариант",
 "Use \u201cAs before the power cut\u201d for all lights": "«Как до отключения» для всех ламп",
 "What should the light do when the power comes back (or you flip the wall switch)?": "Что должна делать лампа, когда вернётся питание (или вы включите выключатель)?",
-"When the power comes back": "Когда вернётся питание"
+"When the power comes back": "Когда вернётся питание",
+"Give all the same colour": "Один цвет для всех",
+"Colour for all lights": "Цвет для всех ламп",
+"Brightness for all": "Яркость для всех",
+"Use this colour and brightness on all lights": "Этот цвет и яркость для всех ламп",
+"Then change the one light that should stand out. Hold a light to use its colour on all.": "Затем измените лампу, которая должна выделяться. Удерживайте лампу, чтобы применить её цвет ко всем.",
+"Then change the one light that should stand out.": "Затем измените лампу, которая должна выделяться."
 }

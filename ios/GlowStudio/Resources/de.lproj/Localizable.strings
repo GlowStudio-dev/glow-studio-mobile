@@ -845,3 +845,10 @@
 "Custom" = "Benutzerdefiniert";
 "Use “As before the power cut” for all lights" = "„Wie vor dem Stromausfall“ für alle Lampen";
 "What should the light do when the power comes back (or you flip the wall switch)?" = "Was soll die Lampe tun, wenn der Strom zurückkommt (oder du den Wandschalter betätigst)?";
+
+"Give all the same colour" = "Allen dieselbe Farbe geben";
+"Colour for all lights" = "Farbe für alle Lampen";
+"Brightness for all" = "Helligkeit für alle";
+"Use this colour and brightness on all lights" = "Diese Farbe und Helligkeit für alle Lampen";
+"Then change the one light that should stand out. Hold a light to use its colour on all." = "Ändere dann die eine Lampe, die herausstechen soll. Halte eine Lampe gedrückt, um ihre Farbe für alle zu nutzen.";
+"Then change the one light that should stand out." = "Ändere dann die eine Lampe, die herausstechen soll.";

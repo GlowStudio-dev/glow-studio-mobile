@@ -540,6 +540,19 @@ struct SceneEditorView: View {
         NavigationStack {
             Form {
                 Section(String(localized: "Name")) { TextField(String(localized: "Name"), text: $name) }
+                // én farge og lysstyrke på alle lampene med ett trykk – endre etterpå den ene som skal skille seg ut
+                Section {
+                    ColorPicker(String(localized: "Colour for all lights"), selection: Binding(
+                        get: { Color(hex: drafts[order.first ?? ""]?.hex ?? "FFD6A0") },
+                        set: { c in for id in order { drafts[id]?.hex = c.hexString; drafts[id]?.on = true }; changed() }), supportsOpacity: false)
+                    HStack {
+                        Text(String(localized: "Brightness for all"))
+                        Slider(value: Binding(get: { drafts[order.first ?? ""]?.brightness ?? 70 },
+                                              set: { v in for id in order { drafts[id]?.brightness = v } }), in: 1...100,
+                               onEditingChanged: { e in if !e { changed() } })
+                    }
+                } header: { Text(String(localized: "Give all the same colour")) }
+                footer: { Text(String(localized: "Then change the one light that should stand out. Hold a light to use its colour on all.")) }
                 Section {
                     Toggle(String(localized: "Show on the lights while I adjust"), isOn: $live)
                     ForEach(order, id: \.self) { id in
@@ -553,6 +566,12 @@ struct SceneEditorView: View {
                                     Toggle("", isOn: Binding(get: { drafts[id]?.on ?? true }, set: { drafts[id]?.on = $0; changed() })).labelsHidden()
                                 }
                                 Slider(value: Binding(get: { drafts[id]?.brightness ?? 70 }, set: { drafts[id]?.brightness = $0 }), in: 1...100, onEditingChanged: { e in if !e { changed() } })
+                            }
+                            .contextMenu {
+                                Button(String(localized: "Use this colour and brightness on all lights"), systemImage: "square.on.square") {
+                                    if let d = drafts[id] { for o in order { drafts[o]?.hex = d.hex; drafts[o]?.brightness = d.brightness; drafts[o]?.on = true } }
+                                    changed()
+                                }
                             }
                         }
                     }

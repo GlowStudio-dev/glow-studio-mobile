@@ -525,5 +525,11 @@
 "Custom": "Custom",
 "Use \u201cAs before the power cut\u201d for all lights": "Use “As before the power cut” for all lights",
 "What should the light do when the power comes back (or you flip the wall switch)?": "What should the light do when the power comes back (or you flip the wall switch)?",
-"When the power comes back": "When the power comes back"
+"When the power comes back": "When the power comes back",
+"Give all the same colour": "Give all the same colour",
+"Colour for all lights": "Colour for all lights",
+"Brightness for all": "Brightness for all",
+"Use this colour and brightness on all lights": "Use this colour and brightness on all lights",
+"Then change the one light that should stand out. Hold a light to use its colour on all.": "Then change the one light that should stand out. Hold a light to use its colour on all.",
+"Then change the one light that should stand out.": "Then change the one light that should stand out."
 }
