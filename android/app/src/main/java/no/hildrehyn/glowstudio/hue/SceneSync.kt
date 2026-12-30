@@ -63,7 +63,7 @@ object SceneSync {
         return a
     }
 
-    /** Lamper som bare finnes i én av scenene får fargene fra kilden etter tur, så scenene ser like ut i alle rom. */
+    /** Scener med samme navn holdes like: felles lamper får samme innstilling, farger deles aldri ut «etter tur» (se [changes]). */
     fun plan(scenes: List<JSONObject>, snapshot: Map<String, String>, lastUsed: Map<String, Long> = emptyMap(),
              caps: Map<String, Pair<Boolean, Boolean>> = emptyMap(), preferred: String? = null): List<Change> {
         val out = mutableListOf<Change>()
@@ -76,20 +76,43 @@ object SceneSync {
             if (mine != null) { out += changes(mine, group, acts, caps); continue }
             val changed = group.filter { s -> snapshot[s.optString("id")]?.let { it != fingerprint(s) } ?: false }
             val pool = changed.ifEmpty { group }
-            val src = pool.maxWith(compareBy<JSONObject>({ acts[it.optString("id")]?.size ?: 0 }, { lastUsed[it.optString("id")] ?: 0L }))
-            // Er gruppen allerede lik ut fra én av scenene, gjør vi ingenting – ellers kunne PC og telefon
-            // rette på hverandre i ring, fordi de ser hverandres endringer som «endret av deg».
-            if (group.any { changes(it, group, acts, caps).isEmpty() }) continue
+            // flest lamper; ved likt antall avgjør scene-ID – likt i alle appene, så de aldri velger hver sin kilde
+            val src = pool.maxWith(compareBy<JSONObject>({ acts[it.optString("id")]?.size ?: 0 }, { it.optString("id") }))
+            // Kilden bestemmes likt i alle appene, og er gruppen alt lik kilden, blir det ingen endringer – så PC og
+            // telefon retter ikke på hverandre i ring. Før holdt det at én hvilken som helst scene «stemte» (Stue mot
+            // sonen), og da ble det ikke oppdaget at sonen hadde andre farger i gangen enn rommet Gang.
             out += changes(src, group, acts, caps)
         }
         return out
     }
 
-    /** Innstillingen minst 70 % av lampene har – ellers null (flerfarget scene). Én lampe som skiller seg ut, teller ikke. */
+    /** Romsligere enn [same]: varmhvitt 2058 K og 2203 K, eller 55 % og 60 %, regnes som samme «hovedfarge». */
+    fun near(a: JSONObject, b: JSONObject): Boolean {
+        val onA = a.optJSONObject("on")?.optBoolean("on", true) ?: true
+        val onB = b.optJSONObject("on")?.optBoolean("on", true) ?: true
+        if (onA != onB) return false
+        if (!onA) return true
+        val ba = a.optJSONObject("dimming")?.optDouble("brightness"); val bb = b.optJSONObject("dimming")?.optDouble("brightness")
+        if (ba != null && bb != null && !ba.isNaN() && !bb.isNaN() && abs(ba - bb) > 10) return false
+        val xa = a.optJSONObject("color")?.optJSONObject("xy"); val xb = b.optJSONObject("color")?.optJSONObject("xy")
+        val ma = a.optJSONObject("color_temperature")?.optDouble("mirek"); val mb = b.optJSONObject("color_temperature")?.optDouble("mirek")
+        if (xa != null && xb != null) return abs(xa.optDouble("x") - xb.optDouble("x")) <= 0.03 && abs(xa.optDouble("y") - xb.optDouble("y")) <= 0.03
+        if (ma != null && mb != null && xa == null && xb == null) return abs(ma - mb) <= 40
+        return (xa == null) == (xb == null) && (ma == null) == (mb == null)
+    }
+
+    /** Innstillingen minst 70 % av lampene har (omtrent) – ellers null (flerfarget scene, f.eks. Fest). */
     fun mainAction(vals: List<JSONObject>): JSONObject? {
         var best: JSONObject? = null; var nBest = 0
-        for (v in vals) { val n = vals.count { same(v, it) }; if (n > nBest) { best = v; nBest = n } }
+        for (v in vals) { val n = vals.count { near(v, it) }; if (n > nBest) { best = v; nBest = n } }
         return if (vals.isNotEmpty() && nBest >= 0.7 * vals.size) best else null
+    }
+
+    /** Innstillingen flest lamper har (ved likt antall: lampen med lavest ID). */
+    fun commonAction(vals: List<JSONObject>): JSONObject? {
+        var best: JSONObject? = null; var nBest = 0
+        for (v in vals) { val n = vals.count { same(v, it) }; if (n > nBest) { best = v; nBest = n } }
+        return best
     }
 
     /** Hva som må endres for at de andre scenene skal bli lik [src]. Paletten kopieres ikke (Bridge skriver den om). */
@@ -97,23 +120,24 @@ object SceneSync {
                 caps: Map<String, Pair<Boolean, Boolean>>): List<Change> {
         val sid = src.optString("id"); val sa = acts[sid] ?: return emptyList()
         val order = sa.keys.sorted().mapNotNull { sa[it] }
-        val main = mainAction(order)
+        val main = mainAction(order); val common = commonAction(order)
         val out = mutableListOf<Change>()
         for (t in group) {
             val tid = t.optString("id"); if (tid == sid) continue
             val ta = acts[tid]?.toMutableMap() ?: continue
             var diff = false
-            // Deler scenene lamper (et rom i en sone), røres de andre lampene ikke – før fikk de kildens farger
-            // «etter tur», og da kunne en lampe i gangen få Ensis ups lilla. Uten felles lamper (stue og kjøkken):
-            // fargen de fleste lampene i kilden har; flerfargede scener (Fest) etter tur. Som på PC-en.
+            // Deler scenene lamper (rom i en sone), røres de andre lampene ikke. Uten felles lamper: har kilden én
+            // hovedfarge, får lampene den (målrommets eget unntak beholdes); er kilden flerfarget (Fest), beholder
+            // lampene farger kilden har, ellers fargen flest har. Aldri «etter tur» – da kunne en lampe i gangen
+            // få Ensis ups lilla. Samme regel som PC og iPhone.
             val shares = ta.keys.any { it in sa }
-            val own = ta.keys.filter { it !in sa }.sorted()
+            val tmain = mainAction(ta.keys.sorted().mapNotNull { ta[it] })
             for ((lid, a) in ta.toMap()) {
                 val want = sa[lid] ?: when {
-                    shares || order.isEmpty() -> continue
-                    main != null -> fit(main, caps[lid])
-                    lid in own -> fit(order[own.indexOf(lid) % order.size], caps[lid])
-                    else -> continue
+                    shares || common == null -> continue
+                    main != null -> { if (tmain != null && !near(a, tmain)) continue; fit(main, caps[lid]) }
+                    order.any { near(a, it) } -> continue
+                    else -> fit(common!!, caps[lid])
                 }
                 if (!same(a, want)) { ta[lid] = want; diff = true }
             }

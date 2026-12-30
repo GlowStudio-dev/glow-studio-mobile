@@ -62,8 +62,8 @@ enum SceneSync {
         return a
     }
 
-    /// Lamper som bare finnes i én av scenene (f.eks. «Fest» i stua og på kjøkkenet), får fargene fra kilden etter tur,
-    /// så scenene ser like ut i alle rom – samme regel som PC og Android.
+    /// Scener med samme navn holdes like: felles lamper får samme innstilling, og farger deles aldri ut «etter tur»
+    /// (se `changes`) – samme regel som PC og Android.
     static func plan(_ scenes: [[String: Any]], snapshot: [String: String], lastUsed: [String: Double] = [:],
                      caps: [String: (Bool, Bool)] = [:], preferred: String? = nil) -> [Change] {
         var groups: [String: [[String: Any]]] = [:]
@@ -87,24 +87,49 @@ enum SceneSync {
             guard let src = pool.max(by: { a, b in
                 let ia = a["id"] as? String ?? "", ib = b["id"] as? String ?? ""
                 let na = acts[ia]?.count ?? 0, nb = acts[ib]?.count ?? 0
-                return na != nb ? na < nb : (lastUsed[ia] ?? 0) < (lastUsed[ib] ?? 0)
+                return na != nb ? na < nb : ia < ib      // likt antall: scene-ID avgjør – likt i alle appene
             }) else { continue }
-            // Er gruppen allerede lik ut fra én av scenene, gjør vi ingenting – ellers kunne PC og telefon
-            // rette på hverandre i ring, fordi de ser hverandres endringer som «endret av deg».
-            if group.contains(where: { changes(from: $0, group: group, acts: acts, caps: caps).isEmpty }) { continue }
+            // Kilden bestemmes likt i alle appene, og er gruppen alt lik kilden, blir det ingen endringer – så PC og
+            // telefon retter ikke på hverandre i ring. Før holdt det at én hvilken som helst scene «stemte» (Stue mot
+            // sonen), og da ble det ikke oppdaget at sonen hadde andre farger i gangen enn rommet Gang.
             out += changes(from: src, group: group, acts: acts, caps: caps)
         }
         return out
     }
 
-    /// Innstillingen minst 70 % av lampene har – ellers nil (flerfarget scene). Én lampe som skiller seg ut, teller ikke.
+    /// Romsligere enn `same`: varmhvitt 2058 K og 2203 K, eller 55 % og 60 %, regnes som samme «hovedfarge».
+    static func near(_ a: [String: Any], _ b: [String: Any]) -> Bool {
+        let onA = (a["on"] as? [String: Any])?["on"] as? Bool ?? true, onB = (b["on"] as? [String: Any])?["on"] as? Bool ?? true
+        if onA != onB { return false }
+        if !onA { return true }
+        if let x = (a["dimming"] as? [String: Any])?["brightness"] as? Double, let y = (b["dimming"] as? [String: Any])?["brightness"] as? Double, abs(x - y) > 10 { return false }
+        let xa = (a["color"] as? [String: Any])?["xy"] as? [String: Any], xb = (b["color"] as? [String: Any])?["xy"] as? [String: Any]
+        let ma = (a["color_temperature"] as? [String: Any])?["mirek"] as? Double, mb = (b["color_temperature"] as? [String: Any])?["mirek"] as? Double
+        if let xa, let xb {
+            return abs(((xa["x"] as? Double) ?? 0) - ((xb["x"] as? Double) ?? 0)) <= 0.03 && abs(((xa["y"] as? Double) ?? 0) - ((xb["y"] as? Double) ?? 0)) <= 0.03
+        }
+        if let ma, let mb, xa == nil, xb == nil { return abs(ma - mb) <= 40 }
+        return (xa == nil) == (xb == nil) && (ma == nil) == (mb == nil)
+    }
+
+    /// Innstillingen minst 70 % av lampene har (omtrent) – ellers nil (flerfarget scene, f.eks. Fest).
     static func mainAction(_ vals: [[String: Any]]) -> [String: Any]? {
+        var best: [String: Any]? = nil, nBest = 0
+        for v in vals {
+            let n = vals.filter { near(v, $0) }.count
+            if n > nBest { best = v; nBest = n }
+        }
+        return !vals.isEmpty && Double(nBest) >= 0.7 * Double(vals.count) ? best : nil
+    }
+
+    /// Innstillingen flest lamper har (ved likt antall: lampen med lavest ID).
+    static func commonAction(_ vals: [[String: Any]]) -> [String: Any]? {
         var best: [String: Any]? = nil, nBest = 0
         for v in vals {
             let n = vals.filter { same(v, $0) }.count
             if n > nBest { best = v; nBest = n }
         }
-        return Double(nBest) >= 0.7 * Double(vals.count) && !vals.isEmpty ? best : nil
+        return best
     }
 
     /// Hva som må endres for at de andre scenene skal bli lik `src`. Paletten kopieres ikke (Bridge skriver den om).
@@ -112,23 +137,27 @@ enum SceneSync {
                         caps: [String: (Bool, Bool)]) -> [Change] {
         guard let sid = src["id"] as? String, let sa = acts[sid] else { return [] }
         let order = sa.keys.sorted().compactMap { sa[$0] }
-        let main = mainAction(order)
+        let main = mainAction(order), common = commonAction(order)
         var out: [Change] = []
         for t in group {
             guard let tid = t["id"] as? String, tid != sid, var ta = acts[tid] else { continue }
             var diff = false
-            // Deler scenene lamper (et rom i en sone), røres de andre lampene ikke – før fikk de kildens farger
-            // «etter tur», og da kunne en lampe i gangen få Ensis ups lilla. Uten felles lamper (stue og kjøkken):
-            // fargen de fleste lampene i kilden har; flerfargede scener (Fest) etter tur. Som på PC-en.
+            // Deler scenene lamper (rom i en sone), røres de andre lampene ikke. Uten felles lamper: har kilden én
+            // hovedfarge, får lampene den (målrommets eget unntak beholdes); er kilden flerfarget (Fest), beholder
+            // lampene farger kilden har, ellers fargen flest har. Aldri «etter tur» – da kunne en lampe i gangen
+            // få Ensis ups lilla. Samme regel som PC og Android.
             let shares = ta.keys.contains { sa[$0] != nil }
-            let own = ta.keys.filter { sa[$0] == nil }.sorted()
+            let tmain = mainAction(ta.keys.sorted().compactMap { ta[$0] })
             for (lid, a) in ta {
                 let want: [String: Any]
                 if let s = sa[lid] { want = s }
-                else if shares || order.isEmpty { continue }
-                else if let m = main { want = fit(m, caps[lid]) }
-                else if let i = own.firstIndex(of: lid) { want = fit(order[i % order.count], caps[lid]) }
-                else { continue }
+                else if shares || common == nil { continue }
+                else if let m = main {
+                    if let tm = tmain, !near(a, tm) { continue }
+                    want = fit(m, caps[lid])
+                }
+                else if order.contains(where: { near(a, $0) }) { continue }
+                else { want = fit(common!, caps[lid]) }
                 if !same(a, want) { ta[lid] = want; diff = true }
             }
             if !diff { continue }
