@@ -491,8 +491,15 @@ extension HueStore {
             }
         }
         guard !src.isEmpty else { throw HueError.bad(String(localized: "The scene has no colours that can be copied.")) }
+        // lamper som også er i kildescenen, beholder sin egen innstilling; lyser de fleste likt (Slapp av med
+        // Ensis up i lilla), får de andre den fargen – den ene som skiller seg ut, kopieres ikke. Som på PC-en.
+        var perLamp: [String: [String: Any]] = [:]
+        for x in raw["actions"] as? [[String: Any]] ?? [] {
+            if let rid = (x["target"] as? [String: Any])?["rid"] as? String, let a = x["action"] as? [String: Any] { perLamp[rid] = a }
+        }
+        let main = SceneSync.mainAction(src)
         let actions: [[String: Any]] = targets.enumerated().map { i, l in
-            var a = src[i % src.count]
+            var a = perLamp[l.id] ?? main ?? src[i % src.count]
             if a["color"] != nil && !l.hasColor {                        // hvit lampe: bruk varm hvit i stedet for farge
                 a.removeValue(forKey: "color")
                 if l.hasCT { a["color_temperature"] = ["mirek": 370] }

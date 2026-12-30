@@ -97,20 +97,37 @@ enum SceneSync {
         return out
     }
 
+    /// Innstillingen minst 70 % av lampene har – ellers nil (flerfarget scene). Én lampe som skiller seg ut, teller ikke.
+    static func mainAction(_ vals: [[String: Any]]) -> [String: Any]? {
+        var best: [String: Any]? = nil, nBest = 0
+        for v in vals {
+            let n = vals.filter { same(v, $0) }.count
+            if n > nBest { best = v; nBest = n }
+        }
+        return Double(nBest) >= 0.7 * Double(vals.count) && !vals.isEmpty ? best : nil
+    }
+
     /// Hva som må endres for at de andre scenene skal bli lik `src`. Paletten kopieres ikke (Bridge skriver den om).
     static func changes(from src: [String: Any], group: [[String: Any]], acts: [String: [String: [String: Any]]],
                         caps: [String: (Bool, Bool)]) -> [Change] {
         guard let sid = src["id"] as? String, let sa = acts[sid] else { return [] }
         let order = sa.keys.sorted().compactMap { sa[$0] }
+        let main = mainAction(order)
         var out: [Change] = []
         for t in group {
             guard let tid = t["id"] as? String, tid != sid, var ta = acts[tid] else { continue }
             var diff = false
+            // Deler scenene lamper (et rom i en sone), røres de andre lampene ikke – før fikk de kildens farger
+            // «etter tur», og da kunne en lampe i gangen få Ensis ups lilla. Uten felles lamper (stue og kjøkken):
+            // fargen de fleste lampene i kilden har; flerfargede scener (Fest) etter tur. Som på PC-en.
+            let shares = ta.keys.contains { sa[$0] != nil }
             let own = ta.keys.filter { sa[$0] == nil }.sorted()
             for (lid, a) in ta {
                 let want: [String: Any]
                 if let s = sa[lid] { want = s }
-                else if !order.isEmpty, let i = own.firstIndex(of: lid) { want = fit(order[i % order.count], caps[lid]) }
+                else if shares || order.isEmpty { continue }
+                else if let m = main { want = fit(m, caps[lid]) }
+                else if let i = own.firstIndex(of: lid) { want = fit(order[i % order.count], caps[lid]) }
                 else { continue }
                 if !same(a, want) { ta[lid] = want; diff = true }
             }

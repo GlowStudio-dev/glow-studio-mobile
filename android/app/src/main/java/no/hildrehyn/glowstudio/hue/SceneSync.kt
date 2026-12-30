@@ -85,19 +85,36 @@ object SceneSync {
         return out
     }
 
+    /** Innstillingen minst 70 % av lampene har – ellers null (flerfarget scene). Én lampe som skiller seg ut, teller ikke. */
+    fun mainAction(vals: List<JSONObject>): JSONObject? {
+        var best: JSONObject? = null; var nBest = 0
+        for (v in vals) { val n = vals.count { same(v, it) }; if (n > nBest) { best = v; nBest = n } }
+        return if (vals.isNotEmpty() && nBest >= 0.7 * vals.size) best else null
+    }
+
     /** Hva som må endres for at de andre scenene skal bli lik [src]. Paletten kopieres ikke (Bridge skriver den om). */
     fun changes(src: JSONObject, group: List<JSONObject>, acts: Map<String, Map<String, JSONObject>>,
                 caps: Map<String, Pair<Boolean, Boolean>>): List<Change> {
         val sid = src.optString("id"); val sa = acts[sid] ?: return emptyList()
         val order = sa.keys.sorted().mapNotNull { sa[it] }
+        val main = mainAction(order)
         val out = mutableListOf<Change>()
         for (t in group) {
             val tid = t.optString("id"); if (tid == sid) continue
             val ta = acts[tid]?.toMutableMap() ?: continue
             var diff = false
+            // Deler scenene lamper (et rom i en sone), røres de andre lampene ikke – før fikk de kildens farger
+            // «etter tur», og da kunne en lampe i gangen få Ensis ups lilla. Uten felles lamper (stue og kjøkken):
+            // fargen de fleste lampene i kilden har; flerfargede scener (Fest) etter tur. Som på PC-en.
+            val shares = ta.keys.any { it in sa }
             val own = ta.keys.filter { it !in sa }.sorted()
             for ((lid, a) in ta.toMap()) {
-                val want = sa[lid] ?: if (order.isNotEmpty() && lid in own) fit(order[own.indexOf(lid) % order.size], caps[lid]) else continue
+                val want = sa[lid] ?: when {
+                    shares || order.isEmpty() -> continue
+                    main != null -> fit(main, caps[lid])
+                    lid in own -> fit(order[own.indexOf(lid) % order.size], caps[lid])
+                    else -> continue
+                }
                 if (!same(a, want)) { ta[lid] = want; diff = true }
             }
             if (!diff) continue

@@ -367,9 +367,16 @@ fun HueStore.copyScene(s: Scene, to: Room, done: (Boolean) -> Unit) {
                 p.optJSONObject("color")?.let { json("on" to json("on" to true), "color" to it, "dimming" to (p.optJSONObject("dimming") ?: json("brightness" to 70))) }
             }
             require(src.isNotEmpty())
+            // lamper som også er i kildescenen, beholder sin egen innstilling; lyser de fleste likt (Slapp av med
+            // Ensis up i lilla), får de andre den fargen – den ene som skiller seg ut, kopieres ikke. Som på PC-en.
+            val perLamp = (raw.optJSONArray("actions") ?: JSONArray()).objs().mapNotNull { x ->
+                val rid = x.optJSONObject("target")?.optString("rid"); val a = x.optJSONObject("action")
+                if (rid.isNullOrEmpty() || a == null) null else rid to a
+            }.toMap()
+            val main = SceneSync.mainAction(src)
             val actions = JSONArray()
             targets.forEachIndexed { i, l ->
-                val a = JSONObject(src[i % src.size].toString())
+                val a = JSONObject((perLamp[l.id] ?: main ?: src[i % src.size]).toString())
                 if (a.has("color") && !l.hasColor) { a.remove("color"); if (l.hasCT) a.put("color_temperature", json("mirek" to 370)) }
                 if (a.has("color_temperature") && !l.hasCT) a.remove("color_temperature")
                 a.remove("gradient"); a.remove("effects")
