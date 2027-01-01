@@ -443,6 +443,7 @@ struct GroupEditSheet: View {
 // MARK: - scener: meny, redigering og import
 struct SceneMenuItems: View {
     @EnvironmentObject var hue: HueStore
+    @EnvironmentObject var apple: AppleHomeStore
     let scene: HueScene
     @Binding var editing: HueScene?
     @Binding var renaming: HueScene?
@@ -493,6 +494,34 @@ struct SceneMenuItems: View {
                 ShareRouter.shared.item = SharedText(text: String(localized: "«\(scene.name)» from Glow Studio. In Glow Studio: Scenes → Import scene, and paste this code:") + "\n\n" + code)
             }
         } label: { Label(String(localized: "Share scene"), systemImage: "square.and.arrow.up") }
+        // lager en scene i Apple Hjem med samme farger – Hue-lampene må være koblet til Apple Hjem (HomeKit eller Matter)
+        Button {
+            Task {
+                guard let raw = await hue.rawScene(scene.id) else {
+                    note = "⚠︎ " + String(localized: "Couldn't share the scene. Check the connection to the Bridge and try again."); return
+                }
+                var lamps: [AppleHomeStore.SceneLampState] = []
+                for a in raw["actions"] as? [[String: Any]] ?? [] {
+                    guard let rid = (a["target"] as? [String: Any])?["rid"] as? String, let l = hue.lights[rid] else { continue }
+                    let act = a["action"] as? [String: Any] ?? [:]
+                    var hex: String? = nil
+                    if let xy = (act["color"] as? [String: Any])?["xy"] as? [String: Any], let x = xy["x"] as? Double, let y = xy["y"] as? Double {
+                        hex = ColorMath.xyToColor(x: x, y: y).hexString
+                    }
+                    lamps.append(.init(name: l.name, on: (act["on"] as? [String: Any])?["on"] as? Bool ?? true,
+                                       brightness: (act["dimming"] as? [String: Any])?["brightness"] as? Double ?? 100,
+                                       hex: hex, mirek: (act["color_temperature"] as? [String: Any])?["mirek"] as? Double))
+                }
+                let room = hue.rooms.first { $0.id == scene.groupId }?.name
+                let title = room.map { "\(scene.name) – \($0)" } ?? scene.name
+                do {
+                    let (found, total) = try await apple.addSceneToAppleHome(name: String(title.prefix(32)), lamps: lamps)
+                    note = found == total ? String(localized: "«\(title)» is now in the Home app.")
+                                          : String(localized: "«\(title)» is now in the Home app (\(found) of \(total) lights were found there).")
+                    Haptics.success()
+                } catch { note = "⚠︎ " + error.localizedDescription }
+            }
+        } label: { Label(String(localized: "Add to Apple Home"), systemImage: "homekit") }
         if !hue.otherScenes(sameNameAs: scene).isEmpty {
             Button { Task { _ = await hue.makeScenesLike(scene) } } label: {
                 Label(String(localized: "Make all «\(scene.name)» scenes like this one"), systemImage: "equal.circle")

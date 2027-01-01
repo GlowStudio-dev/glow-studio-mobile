@@ -663,3 +663,9 @@
 
 "«%@» from Glow Studio. In Glow Studio: Scenes → Import scene, and paste this code:" = "«%@» from Glow Studio. In Glow Studio: Scenes → Import scene, and paste this code:";
 "Couldn't share the scene. Check the connection to the Bridge and try again." = "Couldn't share the scene. Check the connection to the Bridge and try again.";
+
+"Add to Apple Home" = "Add to Apple Home";
+"«%@» is now in the Home app." = "«%@» is now in the Home app.";
+"«%@» is now in the Home app (%lld of %lld lights were found there)." = "«%@» is now in the Home app (%lld of %lld lights were found there).";
+"No home was found in the Home app." = "No home was found in the Home app.";
+"None of the lights in this scene were found in the Home app. Connect the Hue Bridge to Apple Home in the Hue app first." = "None of the lights in this scene were found in the Home app. Connect the Hue Bridge to Apple Home in the Hue app first.";

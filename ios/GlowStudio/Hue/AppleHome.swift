@@ -193,6 +193,85 @@ final class AppleHomeStore: NSObject, ObservableObject, HMHomeManagerDelegate, H
         }
     }
 
+    // MARK: scener til Apple Hjem
+    /// Én lampe i en Glow-scene: navnet slik det står i Hue, og hvordan den skal lyse.
+    struct SceneLampState { let name: String; let on: Bool; let brightness: Double; let hex: String?; let mirek: Double? }
+
+    enum AppleSceneError: LocalizedError {
+        case noAccess, noHome, noLights
+        var errorDescription: String? {
+            switch self {
+            case .noAccess: String(localized: "Glow Studio doesn’t have access to Apple Home. Turn it on in Settings → Privacy → HomeKit.")
+            case .noHome: String(localized: "No home was found in the Home app.")
+            case .noLights: String(localized: "None of the lights in this scene were found in the Home app. Connect the Hue Bridge to Apple Home in the Hue app first.")
+            }
+        }
+    }
+
+    /// Venter til Apple Hjem har lastet hjemmene (første gang tar det et øyeblikk).
+    private func readyManager() async -> HMHomeManager? {
+        if manager == nil { start() }
+        for _ in 0..<40 {
+            if let m = manager, !m.homes.isEmpty || m.authorizationStatus.contains(.determined) && !m.authorizationStatus.contains(.authorized) { return m }
+            try? await Task.sleep(nanoseconds: 150_000_000)
+        }
+        return manager
+    }
+
+    /// Lager (eller oppdaterer) en scene i Apple Hjem med samme farge og lysstyrke på hver lampe.
+    /// Hue-lampene finnes i Apple Hjem når Bridgen er koblet dit (HomeKit eller Matter) – de kobles på navnet.
+    /// Returnerer (lamper funnet, lamper i scenen).
+    func addSceneToAppleHome(name: String, lamps: [SceneLampState]) async throws -> (Int, Int) {
+        guard let m = await readyManager() else { throw AppleSceneError.noAccess }
+        if m.authorizationStatus.contains(.determined) && !m.authorizationStatus.contains(.authorized) { throw AppleSceneError.noAccess }
+        guard let home = m.homes.first(where: { $0.isPrimary }) ?? m.homes.first else { throw AppleSceneError.noHome }
+        func key(_ s: String) -> String { s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).trimmingCharacters(in: .whitespaces) }
+        var byName: [String: HMService] = [:]
+        for acc in home.accessories {
+            for sv in acc.services where sv.serviceType == HMServiceTypeLightbulb {
+                byName[key(sv.name.isEmpty ? acc.name : sv.name)] = byName[key(sv.name.isEmpty ? acc.name : sv.name)] ?? sv
+                byName[key(acc.name)] = byName[key(acc.name)] ?? sv
+            }
+        }
+        var writes: [(HMCharacteristic, NSNumber)] = []
+        var found = 0
+        for l in lamps {
+            guard let sv = byName[key(l.name)] else { continue }
+            found += 1
+            func ch(_ t: String) -> HMCharacteristic? { sv.characteristics.first { $0.characteristicType == t } }
+            if let c = ch(HMCharacteristicTypePowerState) { writes.append((c, NSNumber(value: l.on))) }
+            guard l.on else { continue }
+            if let c = ch(HMCharacteristicTypeBrightness) { writes.append((c, NSNumber(value: Int(max(1, min(100, l.brightness.rounded())))))) }
+            if let hex = l.hex, let hc = ch(HMCharacteristicTypeHue), let sc = ch(HMCharacteristicTypeSaturation) {
+                var h: CGFloat = 0, sat: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+                UIColor(Color(hex: hex)).getHue(&h, saturation: &sat, brightness: &b, alpha: &a)
+                writes.append((hc, NSNumber(value: Double(h * 360))))
+                writes.append((sc, NSNumber(value: Double(sat * 100))))
+            } else if let mk = l.mirek ?? (l.hex == nil ? nil : 370), let c = ch(HMCharacteristicTypeColorTemperature) {
+                writes.append((c, NSNumber(value: Int(max(140, min(500, mk))))))
+            }
+        }
+        guard found > 0 else { throw AppleSceneError.noLights }
+        // finnes scenen fra før (samme navn), erstattes den – da kan du sende den på nytt etter endringer
+        if let old = home.actionSets.first(where: { key($0.name) == key(name) && $0.actionSetType == HMActionSetTypeUserDefined }) {
+            try await withCheckedThrowingContinuation { (k: CheckedContinuation<Void, Error>) in
+                home.removeActionSet(old) { e in if let e { k.resume(throwing: e) } else { k.resume() } }
+            }
+        }
+        let set: HMActionSet = try await withCheckedThrowingContinuation { k in
+            home.addActionSet(withName: name) { set, e in
+                if let set { k.resume(returning: set) } else { k.resume(throwing: e ?? AppleSceneError.noHome) }
+            }
+        }
+        for (c, v) in writes {
+            let act = HMCharacteristicWriteAction(characteristic: c, targetValue: v)
+            try? await withCheckedThrowingContinuation { (k: CheckedContinuation<Void, Error>) in
+                set.addAction(act) { e in if let e { k.resume(throwing: e) } else { k.resume() } }
+            }
+        }
+        return (found, lamps.count)
+    }
+
     func setOn(_ id: String, _ on: Bool) {
         lights[id]?.on = on
         write(id, [(HMCharacteristicTypePowerState, on)])
