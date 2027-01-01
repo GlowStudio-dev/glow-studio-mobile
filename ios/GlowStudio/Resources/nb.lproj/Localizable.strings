@@ -852,3 +852,6 @@
 "Use this colour and brightness on all lights" = "Bruk denne fargen og lysstyrken på alle lampene";
 "Then change the one light that should stand out. Hold a light to use its colour on all." = "Endre så den ene lampen som skal skille seg ut. Hold på en lampe for å bruke fargen dens på alle.";
 "Then change the one light that should stand out." = "Endre så den ene lampen som skal skille seg ut.";
+
+"«%@» from Glow Studio. In Glow Studio: Scenes → Import scene, and paste this code:" = "«%@» fra Glow Studio. I Glow Studio: Scener → Importer scene, og lim inn denne koden:";
+"Couldn't share the scene. Check the connection to the Bridge and try again." = "Kunne ikke dele scenen. Sjekk tilkoblingen til Bridgen og prøv igjen.";

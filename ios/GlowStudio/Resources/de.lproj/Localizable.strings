@@ -852,3 +852,6 @@
 "Use this colour and brightness on all lights" = "Diese Farbe und Helligkeit für alle Lampen";
 "Then change the one light that should stand out. Hold a light to use its colour on all." = "Ändere dann die eine Lampe, die herausstechen soll. Halte eine Lampe gedrückt, um ihre Farbe für alle zu nutzen.";
 "Then change the one light that should stand out." = "Ändere dann die eine Lampe, die herausstechen soll.";
+
+"«%@» from Glow Studio. In Glow Studio: Scenes → Import scene, and paste this code:" = "„%@“ aus Glow Studio. In Glow Studio: Szenen → Szene importieren, und diesen Code einfügen:";
+"Couldn't share the scene. Check the connection to the Bridge and try again." = "Die Szene konnte nicht geteilt werden. Prüfe die Verbindung zur Bridge und versuche es erneut.";

@@ -829,5 +829,7 @@
 "Brightness for all": "Brillo para todas",
 "Use this colour and brightness on all lights": "Usar este color y brillo en todas las luces",
 "Then change the one light that should stand out. Hold a light to use its colour on all.": "Luego cambia la luz que deba destacar. Mantén pulsada una luz para usar su color en todas.",
-"Then change the one light that should stand out.": "Luego cambia la luz que deba destacar."
+"Then change the one light that should stand out.": "Luego cambia la luz que deba destacar.",
+"\u00ab%@\u00bb from Glow Studio. In Glow Studio: Scenes \u2192 Import scene, and paste this code:": "«%@» de Glow Studio. En Glow Studio: Escenas → Importar escena, y pega este código:",
+"Couldn't share the scene. Check the connection to the Bridge and try again.": "No se pudo compartir la escena. Comprueba la conexión con el Bridge e inténtalo de nuevo."
 }

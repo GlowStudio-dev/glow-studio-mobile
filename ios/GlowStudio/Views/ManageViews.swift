@@ -473,10 +473,24 @@ struct SceneMenuItems: View {
         } label: { Label(String(localized: "Copy to"), systemImage: "plus.square.on.square") }
         Button {
             Task {
-                if let raw = await hue.rawScene(scene.id), let code = SceneShare.code(for: raw, name: scene.name) {
-                    UIPasteboard.general.string = code
-                    note = String(localized: "The scene code is copied. Send it to someone with Glow Studio.")
+                // før ble koden bare kopiert i det stille – og feilet hentingen, skjedde ingenting.
+                // Nå åpnes delingsvinduet (Meldinger, AirDrop, e-post …), og feil vises.
+                var raw = await hue.rawScene(scene.id)
+                if raw == nil && hue.demo {                                   // demo: lag scenen ut fra fargene
+                    var acts: [[String: Any]] = []
+                    for c in scene.colors {
+                        let p = Generator.xy(c.hexString)
+                        let act: [String: Any] = ["on": ["on": true], "dimming": ["brightness": 70.0], "color": ["xy": ["x": p.0, "y": p.1]]]
+                        acts.append(["action": act])
+                    }
+                    raw = ["actions": acts]
                 }
+                guard let raw, let code = SceneShare.code(for: raw, name: scene.name) else {
+                    note = "⚠︎ " + String(localized: "Couldn't share the scene. Check the connection to the Bridge and try again.")
+                    return
+                }
+                UIPasteboard.general.string = code
+                ShareRouter.shared.item = SharedText(text: String(localized: "«\(scene.name)» from Glow Studio. In Glow Studio: Scenes → Import scene, and paste this code:") + "\n\n" + code)
             }
         } label: { Label(String(localized: "Share scene"), systemImage: "square.and.arrow.up") }
         if !hue.otherScenes(sameNameAs: scene).isEmpty {
@@ -486,6 +500,21 @@ struct SceneMenuItems: View {
         }
         Button(role: .destructive) { Task { await hue.deleteScene(scene) } } label: { Label(String(localized: "Delete scene"), systemImage: "trash") }
     }
+}
+
+/// Tekst som skal deles med delingsvinduet (Meldinger, AirDrop, e-post …).
+struct SharedText: Identifiable { let id = UUID(); let text: String }
+
+@MainActor final class ShareRouter: ObservableObject {
+    static let shared = ShareRouter()
+    @Published var item: SharedText?
+}
+
+/// iOS sitt vanlige delingsvindu.
+struct ActivityView: UIViewControllerRepresentable {
+    let items: [Any]
+    func makeUIViewController(context: Context) -> UIActivityViewController { UIActivityViewController(activityItems: items, applicationActivities: nil) }
+    func updateUIViewController(_ vc: UIActivityViewController, context: Context) {}
 }
 
 /// Ark som henger på en skjerm og håndterer redigering / nytt navn for scenene.
@@ -502,10 +531,12 @@ struct SceneSheets: ViewModifier {
     @Binding var note: String?
     @State private var newName = ""
     @ObservedObject private var router = SceneDynamicRouter.shared
+    @ObservedObject private var share = ShareRouter.shared
 
     func body(content: Content) -> some View {
         content
             .sheet(item: $router.scene) { s in SceneDynamicSheet(scene: s) }
+            .sheet(item: $share.item) { t in ActivityView(items: [t.text]).presentationDetents([.medium, .large]) }
             .sheet(item: $editing) { s in SceneEditorView(scene: s) }
             .alert(String(localized: "Rename"), isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
                 TextField(String(localized: "Name"), text: $newName)

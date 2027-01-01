@@ -149,10 +149,10 @@ fun SceneActionsSheet(store: HueStore, s: Scene, onDismiss: () -> Unit, onNote: 
                     val code = raw?.let { SceneShare.code(it, s.name) }
                     if (code != null) {
                         (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Glow Studio", code))
-                        val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, code)
+                        val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, tr("«%@» from Glow Studio. In Glow Studio: Scenes → Import scene, and paste this code:", s.name) + "\n\n" + code)
                         ctx.startActivity(android.content.Intent.createChooser(send, tr("Share scene")))
                         onNote(tr("The scene code is copied. Send it to someone with Glow Studio."))
-                    }
+                    } else onNote("⚠︎ " + tr("Couldn't share the scene. Check the connection to the Bridge and try again."))   // før: ingenting skjedde
                 }
             }
             if (store.otherScenes(s).isNotEmpty()) SheetRow(Icons.Rounded.DragHandle, tr("Make all like this")) {
